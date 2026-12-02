@@ -10,6 +10,10 @@ import { useImageLoading } from "../hooks/useLoading";
 import { EventDetailSkeleton } from "../component/Skeleton";
 import "./EventDetail.css";
 import logo from "../image/lionsib.svg";
+// Функция A: отмена регистрации прямо на странице мероприятия.
+// Функция B: секция команд (капитан + одобрение заявок).
+import { apiRequest } from "../auth/apiClient";
+import TeamPanel from "./TeamPanel";
 
 const calculateDuration = (start, end) => {
   if (!start || !end) return "";
@@ -51,7 +55,7 @@ const EventDetail = () => {
   const { loaded: logoLoaded } = useImageLoading([logo]);
   const [dataReady, setDataReady] = useState(false);
 
-  // 🔥 Оптимизированный useEffect: зависит только от примитивных значений, чтобы избежать ложных срабатываний при новой ссылке на объект event
+  // 🔥 Оптимизированный useEffect: зависит только от примитивных значений
   useEffect(() => {
     if (
       event &&
@@ -134,6 +138,23 @@ const EventDetail = () => {
       setTimeout(() => setRegistrationSuccess(false), 3000);
     } catch (err) {
       setRegistrationError(err.message || "Произошла ошибка при регистрации");
+    }
+  };
+
+  // Функция A: отмена регистрации прямо на странице мероприятия.
+  // unsubscribeFromEvent из стора чистит selectedEvent — поэтому после DELETE
+  // перезапрашиваем детали, чтобы страница осталась на месте.
+  const [unregisterLoading, setUnregisterLoading] = useState(false);
+  const handleUnregister = async () => {
+    setUnregisterLoading(true);
+    try {
+      await apiRequest(`/events/${id}/unregister`, { method: "DELETE" });
+      await fetchEventById(id);
+      setRegistrationSuccess(false);
+    } catch (err) {
+      setRegistrationError(err.message || "Ошибка при отписке");
+    } finally {
+      setUnregisterLoading(false);
     }
   };
 
@@ -316,15 +337,24 @@ const EventDetail = () => {
                   </svg>
                   <h4>Вы успешно зарегистрированы!</h4>
                   <p>
-                    Роль:{" "}
+                    Роль: {" "}
                     {event.userRegistration?.role === "fan"
                       ? "Болельщик"
                       : "Участник"}
                   </p>
                   <p className="reg-date">
-                    Дата регистрации:{" "}
+                    Дата регистрации: {" "}
                     {formatDate(event.userRegistration?.registeredAt)}
                   </p>
+                  {/* Функция A: кнопка отмены регистрации */}
+                  <button
+                    onClick={handleUnregister}
+                    className="back-btn"
+                    disabled={unregisterLoading}
+                    style={{ marginTop: 12 }}
+                  >
+                    {unregisterLoading ? "Отписываем…" : "Отписаться от мероприятия"}
+                  </button>
                 </div>
               ) : (
                 <>
@@ -344,7 +374,7 @@ const EventDetail = () => {
                           <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
                         </svg>
                         <span>
-                          Участник{" "}
+                          Участник {" "}
                           {availableParticipants > 0 &&
                             `(${availableParticipants} ${pluralize(availableParticipants, "место", "места", "мест")})`}
                         </span>
@@ -417,6 +447,10 @@ const EventDetail = () => {
               )}
             </div>
           </div>
+
+          {/* Функция B: секция команд (капитан создаёт команду, пользователи
+              подают заявку, капитан одобряет/отклоняет) */}
+          <TeamPanel eventId={event.id} />
         </div>
       </div>
     </div>
