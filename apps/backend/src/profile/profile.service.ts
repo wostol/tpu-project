@@ -2,6 +2,13 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { OrderMapper } from "../shop/order-mapper";
 
+/**
+ * ProfileService — бизнес-логика профиля.
+ *
+ * Задача 2: уровень считается от user.lifetimePoints (всего заработано),
+ * а НЕ от user.totalPoints (текущий баланс). totalPoints уменьшается при
+ * покупке мерча — уровень не должен падать.
+ */
 @Injectable()
 export class ProfileService {
   constructor(
@@ -67,9 +74,10 @@ export class ProfileService {
       orderBy: { minPoints: "asc" },
     });
 
-    // Текущий уровень — максимальный, чей порог не выше баланса
+    // Задача 2: текущий уровень считается от lifetimePoints (не от totalPoints).
+    const pointsForLevel = user.lifetimePoints;
     const currentLevel =
-      [...levels].reverse().find((l) => l.minPoints <= user.totalPoints) ??
+      [...levels].reverse().find((l) => l.minPoints <= pointsForLevel) ??
       levels[0] ??
       null;
 
@@ -90,7 +98,8 @@ export class ProfileService {
       group: user.group,
       faculty: user.faculty,
       role: user.role,
-      totalPoints: user.totalPoints,
+      totalPoints: user.totalPoints,       // текущий баланс
+      lifetimePoints: user.lifetimePoints, // всего заработано — для уровня (задача 2)
 
       // snake_case — чтобы PointsTab/AchievementsTab читали без маппинга
       level: currentLevel

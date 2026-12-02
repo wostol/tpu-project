@@ -11,6 +11,7 @@ import { ShopModule } from './shop/shop.module'
 import { ProfileModule } from './profile/profile.module'
 import { LevelsModule } from './levels/levels.module'
 import { NotificationsModule } from './notifications/notifications.module'
+import { TeamsModule } from './teams/teams.module' // ← функция: команды с капитаном
 import { ServeStaticModule } from '@nestjs/serve-static'
 import { join } from 'path'
 /**
@@ -22,10 +23,14 @@ import { join } from 'path'
  *   - AuthModule     — JWT, guards, /api/auth/*
  *   - UsersModule    — /api/users, /api/user/me
  *   - EventsModule   — /api/events/*
+ *   - ShopModule     — /api/shop/*
+ *   - ProfileModule  — /api/profile/*
+ *   - LevelsModule   — /api/levels
+ *   - NotificationsModule — /api/notifications (если есть)
+ *   - TeamsModule    — /api/events/:id/teams, /api/teams/* (команды с капитаном)
  *
  * Глобально регистрирует:
- *   - JwtAuthGuard — все эндпоинты требуют JWT по умолчанию
- *     (чтобы сделать публичный — помечаем @Public())
+ *   - JwtAuthGuard — все эндпоинты требуют JWT по умолчанию (@Public() для публичных)
  *   - HttpExceptionFilter — единый формат ошибок
  */
 
@@ -45,6 +50,7 @@ import { join } from 'path'
     ProfileModule,
     LevelsModule,
     NotificationsModule,
+    TeamsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

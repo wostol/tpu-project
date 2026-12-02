@@ -7,6 +7,9 @@ import { UserRole } from '../../common/interfaces/auth-user.interface'
  * registeredEvents — массив ID мероприятий, на которые пользователь
  * зарегистрирован. Включается только когда это нужно (например,
  * для GET /api/user/me).
+ *
+ * Задача 2: добавлено lifetimePoints — всего заработано баллов за всё время.
+ * Уровень программы считается от lifetimePoints, а не от totalPoints.
  */
 export class UserResponseDto {
   id!: number
@@ -19,6 +22,7 @@ export class UserResponseDto {
   role!: UserRole
   group!: string | null
   faculty!: string | null
-  totalPoints!: number
+  totalPoints!: number       // текущий баланс (уменьшается при покупке)
+  lifetimePoints!: number    // всего заработано (только растёт) — для уровня
   registeredEvents?: number[]
 }

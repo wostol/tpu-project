@@ -14,6 +14,8 @@ import { UserResponseDto } from './dto/user-response.dto'
  * Не отвечает за:
  *   - Проверку пароля (это AuthService)
  *   - HTTP-слой (это UsersController)
+ *
+ * Задача 2: в toResponse добавлено lifetimePoints.
  */
 @Injectable()
 export class UsersService {
@@ -51,27 +53,28 @@ export class UsersService {
    * @param user — Prisma-объект пользователя
    * @param includeRegistrations — включить ли registeredEvents в ответ
    */
-private toResponse(
-  user: User & { registrations?: Pick<EventRegistration, 'eventId'>[] },
-  includeRegistrations: boolean,
-): UserResponseDto {
-  const middleName = user.middleName ?? ''
-  const name = [user.lastName, user.firstName, middleName].filter(Boolean).join(' ')
-  return {
-    id: user.id,
-    email: user.email,
-    firstName: user.firstName,
-    lastName: user.lastName,
-    middleName: user.middleName,
-    name,
-    username: user.username,
-    role: user.role as UserRole,
-    group: user.group,
-    faculty: user.faculty,
-    totalPoints: user.totalPoints,
-    ...(includeRegistrations && user.registrations
-      ? { registeredEvents: user.registrations.map((r) => r.eventId) }
-      : {}),
+  private toResponse(
+    user: User & { registrations?: Pick<EventRegistration, 'eventId'>[] },
+    includeRegistrations: boolean,
+  ): UserResponseDto {
+    const middleName = user.middleName ?? ''
+    const name = [user.lastName, user.firstName, middleName].filter(Boolean).join(' ')
+    return {
+      id: user.id,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      middleName: user.middleName,
+      name,
+      username: user.username,
+      role: user.role as UserRole,
+      group: user.group,
+      faculty: user.faculty,
+      totalPoints: user.totalPoints,
+      lifetimePoints: user.lifetimePoints, // задача 2
+      ...(includeRegistrations && user.registrations
+        ? { registeredEvents: user.registrations.map((r) => r.eventId) }
+        : {}),
+    }
   }
-}
 }

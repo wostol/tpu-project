@@ -16,6 +16,17 @@ interface OrderItemSnapshot {
   linePoints: number;
 }
 
+/**
+ * ShopService — бизнес-логика магазина.
+ *
+ * Задача 2 (инвариант): при оформлении заказа списывается ТОЛЬКО
+ * totalPoints (текущий баланс). lifetimePoints НЕ трогаем — он только растёт,
+ * и от него считается уровень программы. Так покупка мерча не снижает уровень.
+ *
+ * Соответственно, везде, где баллы НАЧИСЛЯЮТСЯ (seed, будущий admin-эндпоинт
+ * начисления за участие), нужно инкрементить ОБА поля: totalPoints и
+ * lifetimePoints.
+ */
 @Injectable()
 export class ShopService {
   constructor(
@@ -84,6 +95,7 @@ export class ShopService {
         include: { items: true },
       });
 
+      // Задача 2: списываем ТОЛЬКО totalPoints. lifetimePoints не трогаем.
       await tx.user.update({
         where: { id: userId },
         data: { totalPoints: { decrement: totalPoints } },
