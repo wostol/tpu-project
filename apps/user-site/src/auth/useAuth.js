@@ -1,6 +1,7 @@
 // hooks/useAuth.js
 import useAuthStore from './authStore';
 
+// Задача 1: добавлен isLoading — для скелетона во время checkAuth.
 const useAuth = () => {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const user = useAuthStore((state) => state.user);
@@ -15,6 +16,7 @@ const useAuth = () => {
     isAuthenticated,
     user,
     loading,
+    isLoading: loading, // задача 1: alias для семантики скелетона
     error,
     login,
     logout,

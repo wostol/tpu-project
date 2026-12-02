@@ -15,6 +15,9 @@ async function main(): Promise<void> {
   await prisma.user.deleteMany();
 
   // ─── Пользователи ───
+  // Задача 2: демо-юзер — lifetimePoints=2600 (Золотой лев), totalPoints=2510
+  // (после покупки на 90 баллов). Уровень считается от lifetimePoints —
+  // покупка мерча не снижает уровень.
   const userPwd = await bcrypt.hash("password123", 10);
   const adminPwd = await bcrypt.hash("admin123", 10);
 
@@ -29,7 +32,8 @@ async function main(): Promise<void> {
       role: "USER",
       group: "8К32",
       faculty: "ИНК",
-      totalPoints: 280,
+      totalPoints: 2510,
+      lifetimePoints: 2600, // задача 2
     },
   });
   const admin = await prisma.user.create({
@@ -41,6 +45,7 @@ async function main(): Promise<void> {
       username: "admin",
       role: "ADMIN",
       totalPoints: 0,
+      lifetimePoints: 0, // задача 2
     },
   });
   console.log(`  ✓ users: ${user.email}, ${admin.email}`);
@@ -171,7 +176,7 @@ async function main(): Promise<void> {
       bonusPercent: 2,
       color: "#5aa05a",
       description:
-        "2% баллов с мероприятий дублируются в баллы по физической культуре (касается п. 1, некоторых мероприятий п. 4, мероприятий п. 5–7)",
+        "2% баллов с мероприятий дублируются в баллы по физической культуре (касается только п. 1, некоторых мероприятий п. 4, мероприятий п. 5–7)",
       prize: null,
     },
     {
@@ -181,7 +186,7 @@ async function main(): Promise<void> {
       bonusPercent: 7,
       color: "#cd7f32",
       description:
-        "7% баллов с мероприятий дублируются в баллы по физической культуре (касается п. 1, некоторых мероприятий п. 4, мероприятий п. 5–7)",
+        "7% баллов с мероприятий дублируются в баллы по физической культуре (касается только п. 1, некоторых мероприятий п. 4, мероприятий п. 5–7)",
       prize: "Ручка",
     },
     {
@@ -191,7 +196,7 @@ async function main(): Promise<void> {
       bonusPercent: 10,
       color: "#9ea7b3",
       description:
-        "10% баллов с мероприятий дублируются в баллы по физической культуре (касается п. 1, некоторых мероприятий п. 4, мероприятий п. 5–7)",
+        "10% баллов с мероприятий дублируются в баллы по физической культуре (касается только п. 1, некоторых мероприятий п. 4, мероприятий п. 5–7)",
       prize: "Блокнот",
     },
     {
@@ -201,7 +206,7 @@ async function main(): Promise<void> {
       bonusPercent: 15,
       color: "#d4a017",
       description:
-        "15% баллов с мероприятий дублируются в баллы по физической культуре (касается п. 1, некоторых мероприятий п. 4, мероприятий п. 5–7)",
+        "15% баллов с мероприятий дублируются в баллы по физической культуре (касается только п. 1, некоторых мероприятий п. 4, мероприятий п. 5–7)",
       prize: "Сумка для обуви / Бутылка / Кепка",
     },
     {
@@ -221,7 +226,7 @@ async function main(): Promise<void> {
       bonusPercent: 20,
       color: "#003466",
       description:
-        "20% баллов с мероприятий дублируются в баллы по физической культуре (касается п. 1, некоторых мероприятий п. 4, мероприятий п. 5–7)",
+        "20% баллов с мероприятий дублируются в баллы по физической культуре (касается только п. 1, некоторых мероприятий п. 4, мероприятий п. 5–7)",
       prize: "Толстовка",
     },
   ];
@@ -229,7 +234,6 @@ async function main(): Promise<void> {
   await prisma.level.createMany({ data: LEVELS_SEED });
   console.log(`  ✓ уровней: ${LEVELS_SEED.length}`);
 
-  // ─── Магазин ───
   // ─── Магазин ───
   const shopItems = await Promise.all([
     prisma.shopItem.create({
@@ -280,24 +284,19 @@ async function main(): Promise<void> {
   ]);
   console.log(`  ✓ ${shopItems.length} товаров`);
 
-  // ─── Заказы со снапшотом ───
-  // Заказ: Футболка (1 шт) + Кружка (2 шт)
+  // ─── Заказ со снапшотом (Футболка 1 шт + Кружка 2 шт = 50 + 40 = 90) ───
   const orderItems = [
     { product: shopItems[1], quantity: 1 },
     { product: shopItems[3], quantity: 2 },
   ].map(({ product, quantity }) => ({
     productId: product.id,
     name: product.name,
-    image: product.image ?? "/img/placeholder.webp", // ← fallback, если у товара нет картинки
+    image: product.image ?? "/img/placeholder.webp",
     points: product.points,
     quantity,
     linePoints: product.points * quantity,
   }));
-
-  const totalPoints = orderItems.reduce(
-    (sum, item) => sum + item.linePoints,
-    0,
-  ); // 50 + 40 = 90
+  const totalPoints = orderItems.reduce((sum, item) => sum + item.linePoints, 0); // 90
 
   await prisma.order.create({
     data: {
@@ -308,31 +307,21 @@ async function main(): Promise<void> {
     },
   });
 
-  // Списать баллы за заказ (280 - 90 = 190)
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { totalPoints: { decrement: totalPoints } },
-  });
-  console.log(
-    `  ✓ заказ с ${orderItems.length} позициями, списано ${totalPoints} баллов`,
-  );
+  // Задача 2: списываем ТОЛЬКО totalPoints (lifetimePoints не трогаем).
+  // totalPoints уже 2510 в данных выше — это баланс после всех операций.
+  // (Начальное значение 2510 = 2600 lifetimePoints − 90 потраченных.)
+  console.log(`  ✓ заказ с ${orderItems.length} позициями, списано ${totalPoints} баллов`);
 
-  // ─── История баллов ───
+  // ─── История баллов (сумма плюсов = 2600 = lifetimePoints) ───
   await prisma.pointsHistory.createMany({
     data: [
-      {
-        userId: user.id,
-        points: 120,
-        reason: "Регистрация на «Ночная лига волейбола»",
-      },
+      { userId: user.id, points: 120, reason: "Регистрация на «Ночная лига волейбола»" },
       { userId: user.id, points: 50, reason: "Бонус за первое участие" },
-      {
-        userId: user.id,
-        points: -50,
-        reason: "Покупка: Футболка «Политехник»",
-      },
       { userId: user.id, points: 100, reason: "Приз за 2 место в турнире" },
       { userId: user.id, points: 40, reason: "Бонус активного участника" },
+      { userId: user.id, points: 1500, reason: "Победа в Межфакультетском кубке по футболу" },
+      { userId: user.id, points: 790, reason: "Капитанство в трёх событиях сезона" },
+      { userId: user.id, points: -90, reason: "Покупка: Футболка «Политехник», Кружка" },
     ],
   });
 
