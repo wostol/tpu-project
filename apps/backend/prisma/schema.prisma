@@ -27,15 +27,22 @@ model User {
   role         String   @default("USER")
   group        String?
   faculty      String?
-  totalPoints  Int      @default(0)
+  // Текущий баланс баллов — уменьшается при покупке в магазине.
+  totalPoints    Int      @default(0)
+  // ВСЕГО заработано баллов за всё время — только растёт.
+  // Уровень программы считается от lifetimePoints, а не от totalPoints:
+  // так покупка мерча не «снижает» уровень пользователя (задача 2).
+  lifetimePoints Int      @default(0)
   tpuId        Int?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  registrations EventRegistration[]
-  orders        Order[]
-  notifications Notification[]
-  pointsHistory PointsHistory[]
+  registrations   EventRegistration[]
+  orders          Order[]
+  notifications   Notification[]
+  pointsHistory   PointsHistory[]
+  teamsAsCaptain  Team[]      @relation("TeamCaptain")
+  teamMemberships TeamMember[]
 }
 
 model Event {
@@ -69,6 +76,7 @@ model Event {
   updatedAt            DateTime @updatedAt
 
   registrations EventRegistration[]
+  teams        Team[]
 }
 
 model EventRegistration {
@@ -158,4 +166,40 @@ model PointsHistory {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+// ─── Команды (функция: регистрация команды с капитаном) ────────────────────
+// Капитан создаёт команду на мероприятие → пользователи подают заявку на
+// вступление → капитан одобряет/отклоняет. Одобренный участник
+// авто-регистрируется на мероприятие (EventRegistration participant).
+// TeamMember.isCaptain фиксирует капитанство — для бонуса +30 баллов
+// при начислении за событие.
+model Team {
+  id         Int      @id @default(autoincrement())
+  eventId    Int
+  name       String
+  captainId  Int
+  createdAt  DateTime @default(now())
+
+  event    Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  captain  User  @relation("TeamCaptain", fields: [captainId], references: [id], onDelete: Cascade)
+  members  TeamMember[]
+
+  @@unique([eventId, name])
+  @@index([eventId])
+}
+
+model TeamMember {
+  id        Int      @id @default(autoincrement())
+  teamId    Int
+  userId    Int
+  status    String   @default("pending") // pending | approved | rejected
+  isCaptain Boolean  @default(false)
+  joinedAt  DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@index([teamId])
 }
