@@ -100,6 +100,59 @@ export const ShopSkeleton = ({ count = 8 }) => (
   </div>
 )
 
+// Задача 4/5: скелетон главной — наследует секции страницы (hero + сетки).
+export const HomeSkeleton = () => (
+  <div className='skeleton-home'>
+    <div className='skeleton-home-hero'></div>
+    <div className='skeleton-home-grid'>
+      {[...Array(3)].map((_, i) => (
+        <div key={i} className='skeleton-home-card'></div>
+      ))}
+    </div>
+    <div className='skeleton-home-grid skeleton-home-grid--4'>
+      {[...Array(4)].map((_, i) => (
+        <div key={i} className='skeleton-home-card'></div>
+      ))}
+    </div>
+  </div>
+)
+
+// Задача 4: скелетон страницы «Правила и уровни» — таблица + матрица + блоки.
+export const LevelsSkeleton = () => (
+  <div className='skeleton-levels'>
+    <div className='skeleton-levels-title' />
+    <div className='skeleton-levels-table'>
+      {[...Array(6)].map((_, i) => (
+        <div key={i} className='skeleton-levels-row' />
+      ))}
+    </div>
+    <div className='skeleton-levels-matrix' />
+    <div className='skeleton-levels-block' />
+  </div>
+)
+
+// Задача 4: скелетон деталей заказа — шапка + состав + итог.
+export const OrderDetailSkeleton = () => (
+  <div className='skeleton-order-detail'>
+    <div className='skeleton-order-head'>
+      <div className='skeleton-order-id' />
+      <div className='skeleton-order-status' />
+    </div>
+    <div className='skeleton-order-items'>
+      {[...Array(2)].map((_, i) => (
+        <div key={i} className='skeleton-order-item'>
+          <div className='skeleton-order-thumb' />
+          <div className='skeleton-order-line'>
+            <div className='skeleton-order-name' />
+            <div className='skeleton-order-meta' />
+          </div>
+        </div>
+      ))}
+    </div>
+    <div className='skeleton-order-total' />
+  </div>
+)
+
 // Базовый скелетон-контейнер для обёртки страниц
 export const PageSkeleton = ({ children, className = '' }) => (
   <div className={`skeleton-page-container ${className}`}>{children}</div>

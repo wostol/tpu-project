@@ -2,60 +2,41 @@ import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 
 /*
- * Прокрутка при клиентской навигации: к якорю или наверх страницы.
+ * ScrollToHash — плавная прокрутка при клиентской навигации.
  *
- * Проблемы (ревью):
- *   1. <Link to="/levels#reglament-title"> из подвала меняет маршрут,
- *      но браузер сам не прокручивает страницу к секции — хэш-фрагмент
- *      обрабатывается только при полной загрузке документа, а SPA-переходы
- *      остаются без него.
- *   2. Переходы между вкладками личного кабинета меняют ТОЛЬКО
- *      ?параметры (/profile?tab=overview → /profile?tab=orders):
- *      pathname и hash не меняются, эффект с зависимостями
- *      [pathname, hash] не перезапускался — и страница не
- *      прокручивалась наверх при смене вкладки. Теперь search входит
- *      в зависимости эффекта.
- *
- * Подключение в App.jsx (внутрь <Router>, рядом с <Routes>) — не менялось:
- *
- *   import ScrollToHash from "./component/ScrollToHash";
- *   ...
- *   <Router basename={BASE_URL}>
- *     <ScrollToHash offset={88} />   {/* высота фиксированного хедера *\/}
- *     <LoadingProvider>
- *       <AppContent />
- *     </LoadingProvider>
- *   </Router>
+ * УЛУЧШЕНИЕ (задача 3): применяется ко ВСЕМ страницам, потому что компонент
+ * вставлен один раз в App.jsx внутри <Router> рядом с <Routes>. Не нужно
+ * добавлять его на каждую страницу вручную.
  *
  * Поведение:
- *   - есть хэш  → плавная прокрутка к элементу с учётом высоты хедера;
- *   - нет хэша  → переход (смена страницы ИЛИ смена ?параметров,
- *                 например вкладки профиля) начинается сверху страницы;
- *   - элемент может появиться позже (данные грузятся асинхронно) —
- *     попытки прокрутки повторяются несколько кадров;
- *   - prefers-reduced-motion прокрутка мгновенная, без анимации.
+ *   - смена маршрута БЕЗ якоря → плавная прокрутка наверх страницы
+ *     (раньше было behavior:'auto' — мгновенно, «прыгало»);
+ *   - смена ?параметров (вкладки профиля /profile?tab=...) → тоже наверх;
+ *   - есть якорь (#how-it-works, #rules) → плавная прокрутка к элементу
+ *     с учётом высоты фиксированного хедера, с повторными попытками
+ *     (секция может появиться позже — данные грузятся асинхронно);
+ *   - prefers-reduced-motion → мгновенная прокрутка без анимации.
  */
 
 const ScrollToHash = ({ offset = 88 }) => {
   const { pathname, search, hash } = useLocation();
 
   useEffect(() => {
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+
     if (!hash) {
-      // Обычный переход без якоря — начинаем сверху страницы.
-      // search в зависимостях: покрывает смену вкладок /profile?tab=...
-      window.scrollTo({ top: 0, behavior: "auto" });
+      window.scrollTo({
+        top: 0,
+        behavior: prefersReducedMotion ? "auto" : "smooth",
+      });
       return;
     }
 
     const targetId = decodeURIComponent(hash.slice(1));
     if (!targetId) return;
 
-    const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-
-    // Секция могла ещё не отрендериться (LevelsPage грузит данные) —
-    // повторяем попытку в течение ~1 секунды кадровыми шагами
     let attempts = 0;
     let rafId = 0;
 

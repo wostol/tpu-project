@@ -1,386 +1,129 @@
 /* ========================================
-   Skeleton Loading Styles
-   Предотвращают скачки контента при загрузке
+   Skeleton Loading Styles  (задача 4)
+   Улучшения:
+   - градиентная волна в цветах бренда ТПУ (navy/gold) вместо серого;
+   - анимация плавнее (background-size 400% + ease-in-out);
+   - prefers-reduced-motion → без анимации (static fill);
+   - скелетоны наследуют структуру блоков страницы (фикс. высоты/сетки).
    ======================================== */
 
-/* Анимация волны слева направо */
 @keyframes skeleton-wave {
-  0% {
-    background-position: -100% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
 }
 
-/* Базовый стиль для всех скелетон-элементов */
 [class^="skeleton-"],
 [class*=" skeleton-"] {
   position: relative;
   overflow: hidden;
   background: linear-gradient(
     90deg,
-    #f0f0f0 0%,
-    #e0e0e0 50%,
-    #f0f0f0 100%
+    rgba(0, 52, 102, 0.06) 0%,
+    rgba(212, 160, 23, 0.12) 50%,
+    rgba(0, 52, 102, 0.06) 100%
   );
-  background-size: 200% 100%;
-  animation: skeleton-wave 1.8s ease-in-out infinite;
+  background-size: 400% 100%;
+  animation: skeleton-wave 1.4s ease-in-out infinite;
   border-radius: 8px;
 }
 
-/* ===== Скелетон карточки мероприятия ===== */
-.skeleton-event-card {
-  display: flex;
-  flex-direction: column;
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 52, 102, 0.08);
-  height: 380px; /* Фиксированная высота как у реальной карточки */
+@media (prefers-reduced-motion: reduce) {
+  [class^="skeleton-"],
+  [class*=" skeleton-"] {
+    animation: none;
+    background: rgba(0, 52, 102, 0.08);
+  }
 }
 
-.skeleton-image {
-  width: 100%;
-  height: 200px;
-}
+.skeleton-event-card { display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(0, 52, 102, 0.08); height: 380px; }
+.skeleton-image { width: 100%; height: 200px; }
+.skeleton-content { padding: 20px; flex: 1; display: flex; flex-direction: column; gap: 12px; }
+.skeleton-title { width: 85%; height: 24px; border-radius: 6px; }
+.skeleton-date { width: 60%; height: 16px; border-radius: 4px; }
+.skeleton-description { width: 100%; height: 40px; border-radius: 6px; }
+.skeleton-footer { margin-top: auto; display: flex; justify-content: flex-end; }
+.skeleton-button { width: 120px; height: 36px; border-radius: 8px; }
 
-.skeleton-content {
-  padding: 20px;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
+.skeleton-events-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 24px; width: 100%; }
 
-.skeleton-title {
-  width: 85%;
-  height: 24px;
-  border-radius: 6px;
-}
+.skeleton-profile { max-width: 800px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 24px; }
+.skeleton-profile-header { display: flex; align-items: center; gap: 20px; padding-bottom: 20px; border-bottom: 1px solid #e0e0e0; }
+.skeleton-avatar { width: 80px; height: 80px; border-radius: 50%; flex-shrink: 0; }
+.skeleton-profile-info { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.skeleton-name { width: 200px; height: 28px; border-radius: 6px; }
+.skeleton-email { width: 280px; height: 18px; border-radius: 4px; }
+.skeleton-profile-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.skeleton-stat-item { height: 100px; border-radius: 12px; }
+.skeleton-profile-content { display: flex; flex-direction: column; gap: 12px; }
+.skeleton-list-item { width: 100%; height: 60px; border-radius: 8px; }
 
-.skeleton-date {
-  width: 60%;
-  height: 16px;
-  border-radius: 4px;
-}
+.skeleton-cart { display: grid; grid-template-columns: 1fr 350px; gap: 24px; max-width: 1200px; margin: 0 auto; padding: 20px; }
+.skeleton-cart-items { display: flex; flex-direction: column; gap: 16px; }
+.skeleton-cart-item { display: flex; gap: 16px; padding: 16px; border-radius: 12px; background: #fafafa; }
+.skeleton-cart-image { width: 100px; height: 100px; border-radius: 8px; flex-shrink: 0; }
+.skeleton-cart-info { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.skeleton-cart-title { width: 70%; height: 20px; border-radius: 6px; }
+.skeleton-cart-price { width: 40%; height: 18px; border-radius: 4px; }
+.skeleton-cart-summary { padding: 20px; border-radius: 12px; background: #fafafa; display: flex; flex-direction: column; gap: 12px; height: fit-content; }
+.skeleton-summary-line { width: 100%; height: 16px; border-radius: 4px; }
+.skeleton-summary-total { width: 100%; height: 24px; border-radius: 6px; margin-top: 8px; }
+.skeleton-checkout-button { width: 100%; height: 48px; border-radius: 8px; margin-top: 12px; }
 
-.skeleton-description {
-  width: 100%;
-  height: 40px;
-  border-radius: 6px;
-}
+.skeleton-event-detail { max-width: 900px; margin: 0 auto; padding: 20px; }
+.skeleton-detail-image { width: 100%; height: 400px; border-radius: 16px; margin-bottom: 24px; }
+.skeleton-detail-content { display: flex; flex-direction: column; gap: 16px; }
+.skeleton-detail-title { width: 80%; height: 36px; border-radius: 8px; }
+.skeleton-detail-date { width: 50%; height: 18px; border-radius: 4px; }
+.skeleton-detail-description { width: 100%; height: 16px; border-radius: 4px; }
+.skeleton-detail-description-line { width: 100%; height: 16px; border-radius: 4px; }
+.skeleton-register-button { width: 200px; height: 48px; border-radius: 8px; margin-top: 16px; }
 
-.skeleton-footer {
-  margin-top: auto;
-  display: flex;
-  justify-content: flex-end;
-}
+.skeleton-shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; width: 100%; }
+.skeleton-shop-item { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 12px; background: #fafafa; }
+.skeleton-shop-image { width: 100%; height: 200px; border-radius: 8px; }
+.skeleton-shop-title { width: 90%; height: 20px; border-radius: 6px; }
+.skeleton-shop-price { width: 50%; height: 18px; border-radius: 4px; }
+.skeleton-shop-button { width: 100%; height: 40px; border-radius: 8px; margin-top: auto; }
 
-.skeleton-button {
-  width: 120px;
-  height: 36px;
-  border-radius: 8px;
-}
+.skeleton-home { display: flex; flex-direction: column; gap: 40px; padding: 24px 0; }
+.skeleton-home-hero { width: 100%; height: 280px; border-radius: 16px; }
+.skeleton-home-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.skeleton-home-card { height: 160px; border-radius: 14px; }
+.skeleton-home-grid--4 { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 900px) { .skeleton-home-grid, .skeleton-home-grid--4 { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .skeleton-home-grid, .skeleton-home-grid--4 { grid-template-columns: 1fr; } }
 
-/* ===== Сетка скелетонов для списка мероприятий ===== */
-.skeleton-events-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 24px;
-  width: 100%;
-}
+.skeleton-levels { max-width: 900px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 24px; }
+.skeleton-levels-title { width: 60%; height: 32px; border-radius: 8px; }
+.skeleton-levels-table { display: flex; flex-direction: column; gap: 10px; }
+.skeleton-levels-row { width: 100%; height: 56px; border-radius: 10px; }
+.skeleton-levels-matrix { width: 100%; height: 180px; border-radius: 12px; }
+.skeleton-levels-block { width: 100%; height: 120px; border-radius: 12px; }
 
-/* ===== Скелетон профиля ===== */
-.skeleton-profile {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
+.skeleton-order-detail { max-width: 800px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+.skeleton-order-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.skeleton-order-id { width: 140px; height: 28px; border-radius: 6px; }
+.skeleton-order-status { width: 120px; height: 24px; border-radius: 999px; }
+.skeleton-order-items { display: flex; flex-direction: column; gap: 14px; }
+.skeleton-order-item { display: flex; gap: 16px; padding: 16px; border-radius: 12px; background: #fafafa; }
+.skeleton-order-thumb { width: 72px; height: 72px; border-radius: 8px; flex-shrink: 0; }
+.skeleton-order-line { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.skeleton-order-name { width: 65%; height: 20px; border-radius: 6px; }
+.skeleton-order-meta { width: 40%; height: 16px; border-radius: 4px; }
+.skeleton-order-total { width: 100%; height: 60px; border-radius: 12px; }
 
-.skeleton-profile-header {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid #e0e0e0;
-}
+.skeleton-page-container { min-height: 60vh; width: 100%; padding: 20px; }
 
-.skeleton-avatar {
-  width: 80px;
-  height: 80px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.skeleton-profile-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.skeleton-name {
-  width: 200px;
-  height: 28px;
-  border-radius: 6px;
-}
-
-.skeleton-email {
-  width: 280px;
-  height: 18px;
-  border-radius: 4px;
-}
-
-.skeleton-profile-stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-}
-
-.skeleton-stat-item {
-  height: 100px;
-  border-radius: 12px;
-}
-
-.skeleton-profile-content {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.skeleton-list-item {
-  width: 100%;
-  height: 60px;
-  border-radius: 8px;
-}
-
-/* ===== Скелетон корзины ===== */
-.skeleton-cart {
-  display: grid;
-  grid-template-columns: 1fr 350px;
-  gap: 24px;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 20px;
-}
-
-.skeleton-cart-items {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.skeleton-cart-item {
-  display: flex;
-  gap: 16px;
-  padding: 16px;
-  border-radius: 12px;
-  background: #fafafa;
-}
-
-.skeleton-cart-image {
-  width: 100px;
-  height: 100px;
-  border-radius: 8px;
-  flex-shrink: 0;
-}
-
-.skeleton-cart-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 10px;
-}
-
-.skeleton-cart-title {
-  width: 70%;
-  height: 20px;
-  border-radius: 6px;
-}
-
-.skeleton-cart-price {
-  width: 40%;
-  height: 18px;
-  border-radius: 4px;
-}
-
-.skeleton-cart-summary {
-  padding: 20px;
-  border-radius: 12px;
-  background: #fafafa;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  height: fit-content;
-}
-
-.skeleton-summary-line {
-  width: 100%;
-  height: 16px;
-  border-radius: 4px;
-}
-
-.skeleton-summary-total {
-  width: 100%;
-  height: 24px;
-  border-radius: 6px;
-  margin-top: 8px;
-}
-
-.skeleton-checkout-button {
-  width: 100%;
-  height: 48px;
-  border-radius: 8px;
-  margin-top: 12px;
-}
-
-/* ===== Скелетон деталей мероприятия ===== */
-.skeleton-event-detail {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 20px;
-}
-
-.skeleton-detail-image {
-  width: 100%;
-  height: 400px;
-  border-radius: 16px;
-  margin-bottom: 24px;
-}
-
-.skeleton-detail-content {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.skeleton-detail-title {
-  width: 80%;
-  height: 36px;
-  border-radius: 8px;
-}
-
-.skeleton-detail-date {
-  width: 50%;
-  height: 18px;
-  border-radius: 4px;
-}
-
-.skeleton-detail-description {
-  width: 100%;
-  height: 16px;
-  border-radius: 4px;
-}
-
-.skeleton-detail-description-line {
-  width: 100%;
-  height: 16px;
-  border-radius: 4px;
-}
-
-.skeleton-register-button {
-  width: 200px;
-  height: 48px;
-  border-radius: 8px;
-  margin-top: 16px;
-}
-
-/* ===== Скелетон магазина ===== */
-.skeleton-shop-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 20px;
-  width: 100%;
-}
-
-.skeleton-shop-item {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 12px;
-  background: #fafafa;
-}
-
-.skeleton-shop-image {
-  width: 100%;
-  height: 200px;
-  border-radius: 8px;
-}
-
-.skeleton-shop-title {
-  width: 90%;
-  height: 20px;
-  border-radius: 6px;
-}
-
-.skeleton-shop-price {
-  width: 50%;
-  height: 18px;
-  border-radius: 4px;
-}
-
-.skeleton-shop-button {
-  width: 100%;
-  height: 40px;
-  border-radius: 8px;
-  margin-top: auto;
-}
-
-/* ===== Контейнер страницы ===== */
-.skeleton-page-container {
-  min-height: 60vh;
-  width: 100%;
-  padding: 20px;
-}
-
-/* ===== Адаптивность ===== */
 @media (max-width: 768px) {
-  .skeleton-cart {
-    grid-template-columns: 1fr;
-  }
-
-  .skeleton-cart-summary {
-    position: sticky;
-    bottom: 0;
-    background: white;
-    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.1);
-    z-index: 100;
-  }
-
-  .skeleton-profile-stats {
-    grid-template-columns: 1fr;
-  }
-
-  .skeleton-stat-item {
-    height: 80px;
-  }
-
-  .skeleton-events-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .skeleton-shop-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
+  .skeleton-cart { grid-template-columns: 1fr; }
+  .skeleton-cart-summary { position: sticky; bottom: 0; background: white; box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.1); z-index: 100; }
+  .skeleton-profile-stats { grid-template-columns: 1fr; }
+  .skeleton-stat-item { height: 80px; }
+  .skeleton-events-grid { grid-template-columns: 1fr; }
+  .skeleton-shop-grid { grid-template-columns: repeat(2, 1fr); }
 }
-
 @media (max-width: 480px) {
-  .skeleton-shop-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .skeleton-profile-header {
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-  }
-
-  .skeleton-profile-info {
-    align-items: center;
-  }
+  .skeleton-shop-grid { grid-template-columns: 1fr; }
+  .skeleton-profile-header { flex-direction: column; align-items: center; text-align: center; }
+  .skeleton-profile-info { align-items: center; }
 }

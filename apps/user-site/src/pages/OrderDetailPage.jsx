@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { apiRequest } from "../auth/apiClient";
 import { imageUrl } from "../config";
-import { ShopSkeleton } from "../component/Skeleton";
+import { OrderDetailSkeleton } from "../component/Skeleton"; // задача 4: matching-скелетон
 import cap from "../image/cap.png";
 import styles from "./OrderDetailPage.module.css";
 
@@ -47,7 +47,8 @@ const OrderDetailPage = () => {
     };
   }, [id]);
 
-  if (loading) return <ShopSkeleton count={3} />;
+  // Задача 4: matching-скелетон деталей заказа (был ShopSkeleton).
+  if (loading) return <OrderDetailSkeleton />;
   if (error) return <div className={styles.error}>{error}</div>;
   if (!order) return null;
 
