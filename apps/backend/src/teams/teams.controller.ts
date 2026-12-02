@@ -24,17 +24,27 @@ import type { AuthUser } from '../common/interfaces/auth-user.interface'
  * TeamsController — HTTP-слой команд.
  *
  * Endpoint'ы:
- *   GET    /api/events/:id/teams              — список команд мероприятия (optional auth)
- *   POST   /api/events/:id/teams              — капитан создаёт команду (auth)
- *   POST   /api/teams/:id/join                — подать заявку на вступление (auth)
+ *   GET    /api/teams/my                         — мои команды (капитан/участник) (auth)
+ *   GET    /api/events/:id/teams                 — список команд мероприятия (optional auth)
+ *   POST   /api/events/:id/teams                 — капитан создаёт команду (auth)
+ *   POST   /api/teams/:id/join                   — подать заявку на вступление (auth)
  *   POST   /api/teams/:id/members/:userId/approve — капитан одобряет (auth)
  *   POST   /api/teams/:id/members/:userId/reject  — капитан отклоняет (auth)
- *   DELETE /api/teams/:id/leave               — выйти / распустить команду (auth)
+ *   DELETE /api/teams/:id/leave                  — выйти / распустить команду (auth)
  */
 @ApiTags('teams')
 @Controller()
 export class TeamsController {
   constructor(private readonly teamsService: TeamsService) {}
+
+  // ─── Мои команды (ДО 'teams/:id' — порядок маршрутов) ─────────────────
+  @Get('teams/my')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Мои команды (капитан/участник)' })
+  async listMy(@CurrentUser() user: AuthUser) {
+    return this.teamsService.listMy(user)
+  }
 
   // ─── Команды мероприятия ──────────────────────────────────────────────
   @Get('events/:id/teams')

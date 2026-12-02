@@ -19,10 +19,7 @@ import type { AuthUser } from '../common/interfaces/auth-user.interface'
  *   - approveMember / rejectMember: капитан одобряет (→ approved +
  *     авто-регистрация на мероприятие) / отклоняет.
  *   - leaveTeam: участник выходит; капитан — распускает команду.
- *
- * TeamMember.isCaptain фиксирует капитанство — для бонуса +30 баллов
- * при начислении за событие (начисление — отдельный admin-флоу, тут
- * только фиксируется кто капитан).
+ *   - listMy: команды текущего пользователя (для вкладки «Мои команды»).
  */
 type TeamWithRelations = Team & {
   captain: Pick<User, 'id' | 'firstName' | 'lastName' | 'username'>
@@ -82,6 +79,31 @@ export class TeamsService {
     return teams.map((t) => this.toResponse(t, currentUser?.id ?? null))
   }
 
+  /**
+   * Команды текущего пользователя (где он капитан или участник, не rejected).
+   * Для вкладки «Мои команды» в профиле: капитан видит pending-заявки.
+   * Добавляет eventTitle — название мероприятия, к которому привязана команда.
+   */
+  async listMy(currentUser: AuthUser): Promise<(TeamResponseDto & { eventTitle: string })[]> {
+    const teams = await this.prisma.team.findMany({
+      where: {
+        OR: [
+          { captainId: currentUser.id },
+          { members: { some: { userId: currentUser.id, status: { not: 'rejected' } } } },
+        ],
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        event: { select: { id: true, title: true } },
+        ...this.include(),
+      },
+    })
+    return teams.map((t) => ({
+      ...this.toResponse(t as TeamWithRelations, currentUser.id),
+      eventTitle: t.event.title,
+    }))
+  }
+
   async createTeam(eventId: number, captain: AuthUser, name: string): Promise<TeamResponseDto> {
     const event = await this.prisma.event.findUnique({ where: { id: eventId }, select: { id: true } })
     if (!event) throw new NotFoundException('Мероприятие не найдено')
@@ -100,7 +122,6 @@ export class TeamsService {
           members: { create: { userId: captain.id, status: 'approved', isCaptain: true } },
         },
       })
-      // Капитан авто-регистрируется на мероприятие как участник.
       await tx.eventRegistration.upsert({
         where: { userId_eventId: { userId: captain.id, eventId } },
         update: { registrationType: 'participant', status: 'registered' },
