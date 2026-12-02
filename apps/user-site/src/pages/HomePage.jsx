@@ -5,10 +5,12 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import styles from "./HomePage.module.css";
 import useAuth from "../auth/useAuth";
 import heroImage from "../image/people.jpg";
+// Задача 5: реальные мероприятия и мерч из БД
+import { apiRequest } from "../auth/apiClient";
+import { imageUrl } from "../config";
+import { EventCardSkeleton } from "../component/Skeleton";
 
-/* GSAP + ScrollTrigger — скролл-анимации и parallax.
-   gsap уже подключен в проекте (Header, ExitButton) — расширяем,
-   а не добавляем новое. При prefers-reduced-motion ничего не анимируем. */
+/* GSAP + ScrollTrigger — скролл-анимации и parallax. */
 gsap.registerPlugin(ScrollTrigger);
 
 /* ---------- inline-SVG иконки (замена lucide-react) ---------- */
@@ -92,6 +94,22 @@ const PATHS = {
       <circle cx="12" cy="8" r="5" />
     </>
   ),
+  trophy: (
+    <>
+      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+      <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+      <path d="M4 22h16" />
+      <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+      <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+      <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+    </>
+  ),
+  mapPin: (
+    <>
+      <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+      <circle cx="12" cy="10" r="3" />
+    </>
+  ),
 };
 
 const Icon = ({ name, size = 18, strokeWidth = 2, className }) => (
@@ -111,7 +129,7 @@ const Icon = ({ name, size = 18, strokeWidth = 2, className }) => (
   </svg>
 );
 
-/* ---------- данные (из официального homepage.tsx) ---------- */
+/* ---------- данные (статичные — фолбэк при ошибке API) ---------- */
 const benefits = [
   {
     number: "01",
@@ -139,28 +157,22 @@ const benefits = [
   },
 ];
 
-const events = [
-  {
-    type: "Командный спорт",
-    title: "Турнир факультетов",
-    icon: "usersRound",
-    summary: "Командный формат: участие в турнире или поддержка игроков.",
-  },
-  {
-    type: "Волонтёрство",
-    title: "День спорта ТПУ",
-    icon: "handHeart",
-    summary: "Волонтёрская помощь при проведении мероприятия.",
-  },
-  {
-    type: "Тренировка",
-    title: "Открытая тренировка",
-    icon: "waves",
-    summary: "Спортивное занятие, открытое для участников программы.",
-  },
+// Фолбэк-мероприятия (если API недоступен). Иконка по категории.
+const EVENT_ICON_BY_CATEGORY = {
+  Футбол: "usersRound",
+  Баскетбол: "usersRound",
+  Волейбол: "usersRound",
+  Плавание: "waves",
+  Волонтёрство: "handHeart",
+  Тренировка: "waves",
+};
+const fallbackEvents = [
+  { type: "Командный спорт", title: "Турнир факультетов", icon: "usersRound", summary: "Командный формат: участие в турнире или поддержка игроков." },
+  { type: "Волонтёрство", title: "День спорта ТПУ", icon: "handHeart", summary: "Волонтёрская помощь при проведении мероприятия." },
+  { type: "Тренировка", title: "Открытая тренировка", icon: "waves", summary: "Спортивное занятие, открытое для участников программы." },
 ];
 
-const levels = [
+const fallbackLevels = [
   { threshold: "0", bonus: "2%" },
   { threshold: "500", bonus: "7%" },
   { threshold: "1 200", bonus: "10%" },
@@ -169,7 +181,7 @@ const levels = [
   { threshold: "5 000", bonus: "20%" },
 ];
 
-const merch = [
+const fallbackMerch = [
   { icon: "bookOpen", name: "Блокнот" },
   { icon: "glassWater", name: "Бутылка" },
   { icon: "shirt", name: "Футболка" },
@@ -180,48 +192,29 @@ const merch = [
 const seasonStats = [];
 
 const steps = [
-  {
-    n: "01",
-    title: "Войдите через ТПУ",
-    text: "Используйте аккаунт Томского политехнического университета.",
-    icon: "userRound",
-  },
-  {
-    n: "02",
-    title: "Выберите событие и роль",
-    text: "Запишитесь как участник, болельщик, волонтёр или капитан.",
-    icon: "ticket",
-  },
-  {
-    n: "03",
-    title: "Участвуйте и получайте баллы",
-    text: "Баллы начисляются за участие; их можно обменять на товары спортклуба.",
-    icon: "medal",
-  },
+  { n: "01", title: "Войдите через ТПУ", text: "Используйте аккаунт Томского политехнического университета.", icon: "userRound" },
+  { n: "02", title: "Выберите событие и роль", text: "Запишитесь как участник, болельщик, волонтёр или капитан.", icon: "ticket" },
+  { n: "03", title: "Участвуйте и получайте баллы", text: "Баллы начисляются за участие; их можно обменять на товары спортклуба.", icon: "medal" },
 ];
 
 const questions = [
-  {
-    q: "Как начисляются баллы?",
-    a: "За участие, поддержку команды, волонтёрство и капитанство начисляют 20–170 баллов — в зависимости от масштаба события.",
-  },
-  {
-    q: "Какие события дают зачёт по физическому воспитанию?",
-    a: "Баллы за отдельные типы мероприятий также засчитываются по физическому воспитанию. Условия указаны в карточке события.",
-  },
-  {
-    q: "Как и когда можно получить награду?",
-    a: "Баллы можно обменять на награды спортклуба. Порядок и сроки выдачи проверьте в правилах программы.",
-  },
-  {
-    q: "Можно ли отменить запись или заказ?",
-    a: "Условия отмены нужно проверить в правилах мероприятия или заказа.",
-  },
-  {
-    q: "Что будет, если не прийти на мероприятие?",
-    a: "Условия неявки нужно проверить в правилах конкретного события.",
-  },
+  { q: "Как начисляются баллы?", a: "За участие, поддержку команды, волонтёрство и капитанство начисляют 20–170 баллов — в зависимости от масштаба события." },
+  { q: "Какие события дают зачёт по физическому воспитанию?", a: "Баллы за отдельные типы мероприятий также засчитываются по физическому воспитанию. Условия указаны в карточке события." },
+  { q: "Как и когда можно получить награду?", a: "Баллы можно обменять на награды спортклуба. Порядок и сроки выдачи проверьте в правилах программы." },
+  { q: "Можно ли отменить запись или заказ?", a: "Условия отмены нужно проверить в правилах мероприятия или заказа." },
+  { q: "Что будет, если не прийти на мероприятие?", a: "Условия неявки нужно проверить в правилах конкретного события." },
 ];
+
+// ─── Задача 5: форматирование даты мероприятия ─────────────────────────────
+const formatEventDate = (iso) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const date = d.toLocaleString("ru-RU", { day: "numeric", month: "long" });
+  const time = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const year = d.getFullYear();
+  const nowYear = new Date().getFullYear();
+  return year !== nowYear ? `${date} ${year}, ${time}` : `${date}, ${time}`;
+};
 
 /* ---------- компонент ---------- */
 export default function HomePage() {
@@ -229,45 +222,108 @@ export default function HomePage() {
   const [openFaq, setOpenFaq] = useState(0);
   const rootRef = useRef(null);
 
+  // Задача 5: реальные мероприятия, мерч и уровни из БД.
+  const [events, setEvents] = useState(fallbackEvents);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [merch, setMerch] = useState(fallbackMerch);
+  const [merchLoading, setMerchLoading] = useState(true);
+  const [levels, setLevels] = useState(fallbackLevels);
+
   const handleLogin = () => {
     sessionStorage.setItem("returnUrl", "/events");
     login();
   };
 
+  // Задача 5: тянем мероприятия (ближайшие 3), товары (4) и уровни.
+  useEffect(() => {
+    let alive = true;
+
+    (async () => {
+      try {
+        const all = await apiRequest("/events");
+        if (!alive) return;
+        const now = Date.now();
+        const upcoming = (Array.isArray(all) ? all : [])
+          .filter((e) => new Date(e.startDate).getTime() >= now)
+          .sort((a, b) => new Date(a.startDate) - new Date(b.startDate))
+          .slice(0, 3)
+          .map((e) => ({
+            id: e.id,
+            type: e.category || e.eventType || "Мероприятие",
+            title: e.title,
+            icon: EVENT_ICON_BY_CATEGORY[e.category] || "usersRound",
+            summary: e.description,
+            points: e.participantPoints,
+            date: formatEventDate(e.startDate),
+            location: e.location,
+          }));
+        if (upcoming.length) setEvents(upcoming);
+      } catch (err) {
+        console.warn("[HomePage] events fetch failed, using fallback:", err?.message);
+      } finally {
+        if (alive) setEventsLoading(false);
+      }
+    })();
+
+    (async () => {
+      try {
+        const items = await apiRequest("/shop");
+        if (!alive) return;
+        const top = (Array.isArray(items) ? items : []).slice(0, 4).map((p) => ({
+          id: p.id,
+          name: p.name,
+          points: p.points,
+          image: imageUrl(p.image),
+        }));
+        if (top.length) setMerch(top);
+      } catch (err) {
+        console.warn("[HomePage] shop fetch failed, using fallback:", err?.message);
+      } finally {
+        if (alive) setMerchLoading(false);
+      }
+    })();
+
+    (async () => {
+      try {
+        const data = await apiRequest("/levels");
+        if (!alive) return;
+        const sorted = (Array.isArray(data) ? data : [])
+          .slice()
+          .sort((a, b) => a.minPoints - b.minPoints)
+          .map((l) => ({
+            threshold: l.minPoints.toLocaleString("ru-RU"),
+            bonus: `${l.bonusPercent}%`,
+          }));
+        if (sorted.length) setLevels(sorted);
+      } catch (err) {
+        console.warn("[HomePage] levels fetch failed, using fallback:", err?.message);
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   /* ---------- GSAP ScrollTrigger: parallax hero + reveal секций ---------- */
   useEffect(() => {
-    const reduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) return undefined;
 
     const ctx = gsap.context((self) => {
       const q = self.selector;
-
-      /* Parallax: фон hero медленно уезжает вниз, пока hero скроллится */
       gsap.to(q(`.${styles.heroBgImg}`), {
         yPercent: 16,
         ease: "none",
-        scrollTrigger: {
-          trigger: q(`.${styles.hero}`)[0],
-          start: "top top",
-          end: "bottom top",
-          scrub: true,
-        },
+        scrollTrigger: { trigger: q(`.${styles.hero}`)[0], start: "top top", end: "bottom top", scrub: true },
       });
-
-      /* Reveal: элементы секций поднимаются и проявляются при входе в кадр */
       q("[data-reveal]").forEach((el) => {
         gsap.from(el, {
           y: 26,
           autoAlpha: 0,
           duration: 0.7,
           ease: "power3.out",
-          scrollTrigger: {
-            trigger: el,
-            start: "top 88%",
-            once: true,
-          },
+          scrollTrigger: { trigger: el, start: "top 88%", once: true },
         });
       });
     }, rootRef);
@@ -276,9 +332,6 @@ export default function HomePage() {
   }, []);
 
   return (
-    /* page-home — глобальный (не module) класс: App.css снимает с
-       .container-page отступы на главной, чтобы hero шёл «от края
-       до края» под стеклянной шапкой */
     <div className={`${styles.loyalty} page-home`} ref={rootRef}>
       <style>{`
         html { scroll-behavior: smooth; }
@@ -292,9 +345,7 @@ export default function HomePage() {
         }
       `}</style>
 
-      <a href="#main-content" className={styles.skipLink}>
-        К основному содержанию
-      </a>
+      <a href="#main-content" className={styles.skipLink}>К основному содержанию</a>
 
       <main id="main-content">
         {/* HERO */}
@@ -307,8 +358,7 @@ export default function HomePage() {
           <div className={styles.heroInner}>
             <div className={styles.heroContent}>
               <h1 className={`${styles.heroTitle} tpu-enter tpu-enter-delay`}>
-                Баллы за участие
-                <br />в спорте <span className={styles.accent}>ТПУ</span>
+                Баллы за участие<br />в спорте <span className={styles.accent}>ТПУ</span>
               </h1>
               <p className={`${styles.heroText} tpu-enter tpu-enter-delay-2`}>
                 За участие, поддержку команды, волонтёрство и капитанство
@@ -324,16 +374,8 @@ export default function HomePage() {
                   Как это работает <Icon name="arrowUpRight" size={16} />
                 </a>
               </div>
-              <button
-                type="button"
-                className={styles.heroLogin}
-                onClick={handleLogin}
-              >
-                <Icon
-                  name="userRound"
-                  size={16}
-                  className={styles.heroLoginIcon}
-                />
+              <button type="button" className={styles.heroLogin} onClick={handleLogin}>
+                <Icon name="userRound" size={16} className={styles.heroLoginIcon} />
                 Вход через аккаунт ТПУ
               </button>
               {seasonStats.length > 0 && (
@@ -362,15 +404,9 @@ export default function HomePage() {
               </div>
               <div className={styles.benefitsRight}>
                 {benefits.map(({ number, icon, title, copy }) => (
-                  <article
-                    key={number}
-                    className={styles.benefitCard}
-                    data-reveal
-                  >
+                  <article key={number} className={styles.benefitCard} data-reveal>
                     <div className={styles.benefitHead}>
-                      <span className={styles.benefitIconWrap}>
-                        <Icon name={icon} size={18} />
-                      </span>
+                      <span className={styles.benefitIconWrap}><Icon name={icon} size={18} /></span>
                       <span className={styles.benefitNum}>{number}</span>
                     </div>
                     <h3 className={styles.cardTitleSerif}>{title}</h3>
@@ -401,39 +437,45 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* EVENTS */}
+        {/* EVENTS — задача 5: реальные мероприятия из БД */}
         <section id="events" className={styles.section}>
           <div className={styles.sectionInner}>
             <h2 className={styles.titleSerif}>Ближайшие мероприятия</h2>
             <div className={styles.eventsGrid}>
-              {events.map((event, index) => (
-                <article
-                  key={event.title}
-                  className={styles.eventCard}
-                  data-reveal
-                >
-                  <div
-                    className={`${styles.eventBanner} ${index === 1 ? styles.eventBannerAlt : ""}`}
-                  >
-                    <span
-                      className={`${styles.eventTag} ${index === 1 ? styles.eventTagAlt : ""}`}
-                    >
-                      <Icon name={event.icon} size={15} /> {event.type}
-                    </span>
-                  </div>
-                  <div className={styles.eventBody}>
-                    <h3 className={styles.eventTitle}>{event.title}</h3>
-                    <p className={styles.eventSummary}>{event.summary}</p>
-                    <Link to="/events" className={styles.eventBtn}>
-                      Как записаться <Icon name="arrowUpRight" size={14} />
-                    </Link>
-                  </div>
-                </article>
-              ))}
+              {eventsLoading ? (
+                <>
+                  {[...Array(3)].map((_, i) => (
+                    <EventCardSkeleton key={i} />
+                  ))}
+                </>
+              ) : (
+                events.map((event, index) => (
+                  <article key={event.id || event.title} className={styles.eventCard} data-reveal>
+                    <div className={`${styles.eventBanner} ${index === 1 ? styles.eventBannerAlt : ""}`}>
+                      <span className={`${styles.eventTag} ${index === 1 ? styles.eventTagAlt : ""}`}>
+                        <Icon name={event.icon} size={15} /> {event.type}
+                      </span>
+                    </div>
+                    <div className={styles.eventBody}>
+                      <h3 className={styles.eventTitle}>{event.title}</h3>
+                      {event.date && (
+                        <p className={styles.eventSummary} style={{ display: "flex", alignItems: "center", gap: 6, opacity: 0.85 }}>
+                          <Icon name="trophy" size={14} /> {event.points || 0} баллов · {event.date}
+                        </p>
+                      )}
+                      <p className={styles.eventSummary}>{event.summary}</p>
+                      <Link to="/events" className={styles.eventBtn}>
+                        Как записаться <Icon name="arrowUpRight" size={14} />
+                      </Link>
+                    </div>
+                  </article>
+                ))
+              )}
             </div>
             <div className={styles.eventsNote}>
-              Примеры форматов. Дата и время, место, баллы, статус и свободные
-              места, срок записи появятся из расписания.
+              {eventsLoading
+                ? "Загрузка мероприятий из расписания…"
+                : "Дата и время, место, баллы, статус и свободные места, срок записи — из расписания."}
             </div>
           </div>
         </section>
@@ -453,24 +495,14 @@ export default function HomePage() {
                 </a>
               </div>
               <div className={styles.levelsRight}>
-                <p className={styles.levelsHint}>
-                  Бонус к физическому воспитанию
-                </p>
+                <p className={styles.levelsHint}>Бонус к физическому воспитанию</p>
                 <ol className={styles.levelsList}>
                   {levels.map(({ threshold, bonus }, i) => (
-                    <li
-                      key={threshold}
-                      className={styles.levelItem}
-                      data-reveal
-                    >
-                      <span
-                        className={`${styles.levelNum} ${i === levels.length - 1 ? styles.levelNumLast : ""}`}
-                      >
+                    <li key={threshold} className={styles.levelItem} data-reveal>
+                      <span className={`${styles.levelNum} ${i === levels.length - 1 ? styles.levelNumLast : ""}`}>
                         {String(i + 1).padStart(2, "0")}
                       </span>
-                      <h3 className={styles.levelThreshold}>
-                        {threshold} баллов
-                      </h3>
+                      <h3 className={styles.levelThreshold}>{threshold} баллов</h3>
                       <span className={styles.levelBonus}>{bonus}</span>
                     </li>
                   ))}
@@ -478,49 +510,54 @@ export default function HomePage() {
               </div>
             </div>
             <div className={styles.levelsFoot}>
-              <p>
-                <span className={styles.strong}>Награды:</span> ручка, блокнот,
-                сумка, бутылка или кепка, футболка, худи.
-              </p>
+              <p><span className={styles.strong}>Награды:</span> ручка, блокнот, сумка, бутылка или кепка, футболка, худи.</p>
               <p>На уровне «Платиновый» — скидка 10% в ФОЦ.</p>
             </div>
           </div>
         </section>
 
-        {/* MERCH */}
+        {/* MERCH — задача 5: реальные товары из БД */}
         <section id="merch" className={styles.section}>
           <div className={styles.sectionInner}>
             <div className={styles.merchHeadRow}>
               <h2 className={styles.titleSerif}>Мерч за баллы</h2>
-              <p className={styles.merchIntro}>
-                Мерч спортклуба можно получить в обмен на баллы.
-              </p>
+              <p className={styles.merchIntro}>Мерч спортклуба можно получить в обмен на баллы.</p>
             </div>
             <div className={styles.merchGrid}>
-              {merch.map(({ icon, name }, index) => (
-                <article key={name} className={styles.merchCard} data-reveal>
-                  <div
-                    className={`${styles.merchTile} ${index % 2 === 0 ? "" : styles.merchTileAlt}`}
-                  >
-                    <div className={styles.merchTileBar} />
-                    <Icon
-                      name={icon}
-                      size={48}
-                      strokeWidth={1.2}
-                      className={styles.merchIcon}
-                    />
-                  </div>
-                  <div className={styles.merchName}>
-                    <h3>{name}</h3>
-                  </div>
-                </article>
-              ))}
+              {merchLoading ? (
+                [...Array(4)].map((_, i) => (
+                  <article key={i} className={styles.merchCard}>
+                    <div className={`${styles.merchTile} ${i % 2 === 0 ? "" : styles.merchTileAlt}`}>
+                      <div className={styles.merchTileBar} />
+                      <div style={{ width: 48, height: 48 }} className="skeleton-image" />
+                    </div>
+                    <div className={styles.merchName}><h3>&nbsp;</h3></div>
+                  </article>
+                ))
+              ) : (
+                merch.map(({ icon, name, image, points }, index) => (
+                  <article key={name} className={styles.merchCard} data-reveal>
+                    <div className={`${styles.merchTile} ${index % 2 === 0 ? "" : styles.merchTileAlt}`}>
+                      <div className={styles.merchTileBar} />
+                      {image ? (
+                        // eslint-disable-next-line jsx-a11y/alt-text
+                        <img src={image} alt={name} style={{ width: 48, height: 48, objectFit: "contain" }} />
+                      ) : (
+                        <Icon name={icon} size={48} strokeWidth={1.2} className={styles.merchIcon} />
+                      )}
+                    </div>
+                    <div className={styles.merchName}>
+                      <h3>{name}</h3>
+                      {typeof points === "number" && (
+                        <span style={{ fontSize: 12, opacity: 0.7 }}>{points} баллов</span>
+                      )}
+                    </div>
+                  </article>
+                ))
+              )}
             </div>
             <div className={styles.merchNote}>
-              <p>
-                При нехватке баллов покажем, сколько осталось до стоимости
-                товара.
-              </p>
+              <p>При нехватке баллов покажем, сколько осталось до стоимости товара.</p>
             </div>
           </div>
         </section>
@@ -530,10 +567,7 @@ export default function HomePage() {
           <div className={styles.sectionInner}>
             <div className={styles.faqGrid}>
               <div>
-                <h2 className={styles.titleSerif}>
-                  Вопросы
-                  <br />и ответы
-                </h2>
+                <h2 className={styles.titleSerif}>Вопросы<br />и ответы</h2>
               </div>
               <div className={styles.faqList}>
                 {questions.map(({ q, a }, i) => (
@@ -547,19 +581,10 @@ export default function HomePage() {
                         className={styles.faqQuestion}
                       >
                         {q}
-                        <Icon
-                          name="chevronDown"
-                          size={18}
-                          className={`${styles.faqChevron} ${openFaq === i ? styles.faqChevronOpen : ""}`}
-                        />
+                        <Icon name="chevronDown" size={18} className={`${styles.faqChevron} ${openFaq === i ? styles.faqChevronOpen : ""}`} />
                       </button>
                     </h3>
-                    <div
-                      id={`faq-panel-${i}`}
-                      role="region"
-                      hidden={openFaq !== i}
-                      className={styles.faqAnswer}
-                    >
+                    <div id={`faq-panel-${i}`} role="region" hidden={openFaq !== i} className={styles.faqAnswer}>
                       {a}
                     </div>
                   </div>
@@ -574,9 +599,7 @@ export default function HomePage() {
           <div className={styles.ctaInner}>
             <div>
               <h2 className={styles.ctaTitle}>Запись на мероприятие</h2>
-              <p className={styles.ctaText}>
-                Выберите событие и проверьте условия участия в его карточке.
-              </p>
+              <p className={styles.ctaText}>Выберите событие и проверьте условия участия в его карточке.</p>
             </div>
             <Link to="/events" className={styles.ctaBtn}>
               Смотреть мероприятия <Icon name="arrowRight" size={17} />
