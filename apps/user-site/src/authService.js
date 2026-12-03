@@ -32,7 +32,6 @@ async logout() {
     } catch (error) {
       console.warn('[AuthService] Server logout failed, but continuing with local cleanup:', error.message);
     }
-    // ❌ window.location.href = '/' удалён
   }
 
   async handleCallback(searchParams) {
@@ -73,7 +72,18 @@ async logout() {
     });
 
     if (!response.ok) {
-      throw new Error(`Ошибка ${response.status}`);
+      // B-002: раньше терялось тело ошибки бэкенда (NestJS отдаёт { message }
+      // или { message: [...] }). Теперь парсим и склеиваем массив.
+      let serverMessage = `Ошибка ${response.status}`;
+      try {
+        const errData = await response.json();
+        serverMessage = Array.isArray(errData.message)
+          ? errData.message.join("; ")
+          : (errData.message || serverMessage);
+      } catch {
+        /* тело не JSON — оставляем статус */
+      }
+      throw new Error(serverMessage);
     }
 
     const data = await response.json();

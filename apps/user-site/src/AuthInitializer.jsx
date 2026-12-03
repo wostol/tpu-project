@@ -1,8 +1,7 @@
 // components/AuthInitializer.jsx
-// Задача 1: остаётся как есть — зовёт checkAuth() на mount (proactive проверка
-// при входе на сайт) и показывает ProfileSkeleton пока loading=true.
-// После правок authStore: loading стартует true и сбрасывается только когда
-// бэкенд подтвердит сессию — UI не показывает «вышли» при валидной куке.
+// Зовёт checkAuth() на mount (proactive проверка при входе на сайт) и показывает
+// ProfileSkeleton пока loading=true. loading стартует true и сбрасывается только
+// когда бэкенд подтвердит сессию — UI не показывает «вышли» при валидной куке.
 import { useEffect, useRef } from 'react';
 import useAuthStore from './auth/authStore';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -12,12 +11,18 @@ import { ProfileSkeleton } from './component/Skeleton';
 const AuthInitializer = ({ children }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { checkAuth, handleAuthCallback, loading } = useAuthStore();
+  const { checkAuth, handleAuthCallback, loading, isAuthenticated } = useAuthStore();
   const processedRef = useRef(false);
 
   useEffect(() => {
     checkAuth();
   }, [checkAuth]);
+
+  // B-005: сброс processedRef после логаута — иначе в той же SPA-сессии
+  // (без reload) повторный OAuth-callback (?code=) не обработается.
+  useEffect(() => {
+    if (!isAuthenticated) processedRef.current = false;
+  }, [isAuthenticated]);
 
   useEffect(() => {
     const processCallback = async () => {
