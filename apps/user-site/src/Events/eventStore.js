@@ -14,7 +14,6 @@ const normalizeEvent = (raw) => {
   const reg = raw.userRegistration || {};
 
   return {
-    // 🔥 КРИТИЧЕСКОЕ ИСПРАВЛЕНИЕ: Fallback на raw.id, если uuid отсутствует
     id: raw.uuid || raw.id, 
     title: raw.title,
     description: raw.description || '',
@@ -76,24 +75,12 @@ const useEventStore = create((set, get) => ({
   fetchMyEvents: async () => {
     set({ loading: true, error: null });
     try {
-      const data = await apiRequest('/events', { method: 'GET' });
-      const registeredEvents = Array.isArray(data) ? data.filter(e => e.isRegistered) : [];
-      const normalized = registeredEvents.map(normalizeEvent).filter(Boolean);
-
-      const fullEvents = await Promise.all(
-        normalized.map(async (event) => {
-          try {
-            const fullEvent = await get().fetchEventById(event.id, true);
-            return fullEvent || event;
-          } catch (err) {
-            console.warn(`Не удалось загрузить детали для события ${event.id}:`, err);
-            return event;
-          }
-        })
-      );
-
-      set({ events: fullEvents, loading: false });
-      return fullEvents;
+      // Багфикс #2: готовый /events/my вместо загрузки всех событий и
+      // фильтрации на клиенте (меньше трафик, нет N+1 дозагрузки деталей).
+      const data = await apiRequest('/events/my', { method: 'GET' });
+      const normalized = (Array.isArray(data) ? data : []).map(normalizeEvent).filter(Boolean);
+      set({ events: normalized, loading: false });
+      return normalized;
     } catch (error) {
       set({ error: error.message, loading: false });
       return [];
@@ -117,7 +104,6 @@ const useEventStore = create((set, get) => ({
     
     const normalized = normalizeEvent(rawData);
 
-    // 🔥 ЗАЩИТА: если ID нет, не продолжаем
     if (!normalized || !normalized.id) {
       console.error('[eventStore] Event has no ID:', rawData);
       if (!skipLoadingState) {
@@ -203,7 +189,6 @@ updateEvent: (id, updates) => {
     }
   },
 
-  // 🔥 Полная очистка состояния при уходе со страницы
   clearSelectedEvent: () => set({ selectedEvent: null, error: null, loading: false }),
   clearError: () => set({ error: null }),
 }));

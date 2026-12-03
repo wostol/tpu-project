@@ -6,7 +6,7 @@ import { apiRequest } from "../auth/apiClient";
 import { imageUrl } from "../config";
 import { useCartStore, migrateLegacyCart, cartTotalCount } from "./cartStore";
 
-// ─── Уведомление (без изменений) ───
+// ─── Уведомление ───
 const Notification = ({ notification, onClose }) => {
   const [exiting, setExiting] = useState(false);
   useEffect(() => {
@@ -65,18 +65,15 @@ const Notification = ({ notification, onClose }) => {
 // ─── Страница магазина ───
 const ShopPage = () => {
   const [products, setProducts] = useState([]);
-  // Явные состояния: loading | ready | error. Скелетон = только loading.
   const [status, setStatus] = useState("loading");
   const [notifications, setNotifications] = useState([]);
 
   // Корзина — единый zustand-стор (localStorage: "sportclub-cart")
   const cartItems = useCartStore((s) => s.items);
   const addToCart = useCartStore((s) => s.add);
-
-  // Бейдж корзины в шапке — из стора
-  useEffect(() => {
-    updateHeaderBadge(cartTotalCount(cartItems));
-  }, [cartItems]);
+  // Багфикс #3: убрана прямая DOM-манипуляция бейджем корзины — Header
+  // уже реактивно читает useCartStore, ручное обновление .cart-badge
+  // дублировало логику и могло рассинхрониться.
 
   const loadProducts = useCallback(async () => {
     setStatus("loading");
@@ -91,20 +88,9 @@ const ShopPage = () => {
   }, []);
 
   useEffect(() => {
-    migrateLegacyCart(); // перенос старой корзины (ключ "cart"), после — удаление старого ключа
+    migrateLegacyCart();
     loadProducts();
   }, [loadProducts]);
-
-  const updateHeaderBadge = (count) => {
-    document.querySelectorAll(".cart-badge").forEach((badge) => {
-      if (count > 0) {
-        badge.textContent = count > 99 ? "99+" : count;
-        badge.style.display = "flex";
-      } else {
-        badge.style.display = "none";
-      }
-    });
-  };
 
   const addNotification = (title, message) => {
     const id = Date.now() + Math.random();
@@ -120,7 +106,6 @@ const ShopPage = () => {
     addNotification("Товар добавлен!", `${product.name} добавлен в корзину`);
   };
 
-  // СКЕЛЕТОН ТОЛЬКО ПО ДАННЫМ — никаких картинок в условии
   if (status === "loading") {
     return <ShopSkeleton count={3} />;
   }
