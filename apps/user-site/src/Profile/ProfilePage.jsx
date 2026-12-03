@@ -23,19 +23,6 @@ import ExitButton from "../component/ExitButton";
  *   Баллы      — полная история транзакций с фильтрами
  *   Заказы     — текущие заказы со статусом + история
  *   Настройки  — уведомления email/push, данные ТПУ (только чтение), выход
- *
- * Активная вкладка живёт в URL (?tab=...) — ссылками можно делиться,
- * ссылки «Вся история» из Обзора ведут прямо на нужную вкладку.
- *
- * Данные профиля: useProfile (файл ./useProfile.js, GET /profile/me)
- * даёт свежий баланс и ФИО — authStore может отставать после покупок
- * и начислений. Плоские поля из /profile/me накладываются поверх
- * auth-пользователя; вложенные ТПУ-данные (userInfo) есть только в user.
- *
- * Раздача данных во вкладки: ProfileDataContext (файл ./ProfileDataContext.jsx).
- * Вкладки больше не получают пропсов — каждая берёт ровно то, что ей нужно,
- * хуком useProfileData(). Это устраняет рассинхрон: раньше одна вкладка
- * читала bonus_percent, другая minPoints, а Обзор показывал id уровня.
  */
 const TABS = [
   { key: "overview", label: "Обзор", icon: "icon-home" },
@@ -45,10 +32,9 @@ const TABS = [
   { key: "settings", label: "Настройки", icon: "tab-settings" },
 ];
 
-// Маппинг старых значений ?tab= на новые вкладки
 const LEGACY_TAB_MAP = {
-  statictick: "points", // «Статистика» была историей операций → «Баллы»
-  notifications: "settings", // фид уведомлений больше не отдельная вкладка
+  statictick: "points",
+  notifications: "settings",
   mypoints: "points",
 };
 
@@ -108,8 +94,6 @@ function ProfilePage() {
   const [allLevels, setAllLevels] = useState([]);
   const [levelsLoading, setLevelsLoading] = useState(true);
   const { user, loading, logout } = useAuth();
-  // Свежий профиль из GET /profile/me: баланс меняется после покупок
-  // и начислений, а user из authStore обновляется реже
   const {
     profile,
     loading: profileLoading,
@@ -117,9 +101,6 @@ function ProfilePage() {
   } = useProfile();
   const navigate = useNavigate();
 
-  // Свежие плоские поля профиля поверх auth-пользователя.
-  // Фильтруем null/undefined, чтобы пустые поля ТПУ-профиля не затирали
-  // данные из auth-пользователя (userInfo и т.п. берутся только там)
   const mergedUser = useMemo(() => {
     if (!profile) return user;
     const fresh = Object.fromEntries(
@@ -130,10 +111,8 @@ function ProfilePage() {
     return { ...user, ...fresh };
   }, [user, profile]);
 
-  // Баланс — только User.totalPoints (в модели БД поля user.points нет)
   const totalPoints = mergedUser?.totalPoints || 0;
 
-  // Загрузка заказов
   useEffect(() => {
     const fetchOrders = async () => {
       try {
@@ -149,9 +128,6 @@ function ProfilePage() {
     fetchOrders();
   }, []);
 
-  // Загрузка уровней; при ошибке или пустом ответе бэкенда — локальный
-  // фолбэк (Таблица уровней программы), чтобы лестница и карточка уровня
-  // никогда не были пустыми
   useEffect(() => {
     const fetchLevels = async () => {
       try {
@@ -161,10 +137,7 @@ function ProfilePage() {
           normalized.length > 0 ? normalized : normalizeLevels(LEVELS_FALLBACK),
         );
       } catch (error) {
-        console.error(
-          "Ошибка загрузки уровней (использую локальный фолбэк):",
-          error,
-        );
+        console.error("Ошибка загрузки уровней (использую локальный фолбэк):", error);
         setAllLevels(normalizeLevels(LEVELS_FALLBACK));
       } finally {
         setLevelsLoading(false);
@@ -183,7 +156,6 @@ function ProfilePage() {
     }
   };
 
-  // ФИО из имеющихся полей: без отчества — из двух, пусто — из ТПУ или email
   const userFullName = useMemo(() => {
     const parts = [
       mergedUser?.lastName,
@@ -194,8 +166,6 @@ function ProfilePage() {
     return mergedUser?.name || mergedUser?.email || "Пользователь";
   }, [mergedUser]);
 
-  // Группа/институт приходят из ТПУ-данных auth-пользователя (userInfo),
-  // в /profile/me их нет — поэтому читаем из user, а не из mergedUser
   const userGroup =
     user?.userInfo?.studyInfo?.data?.studies?.[0]?.gruppa || "8К32";
   const userInstitute =
@@ -206,8 +176,6 @@ function ProfilePage() {
     ? "ИШИТР"
     : userInstitute;
 
-  // Текущий уровень: последний уровень, чей порог (minPoints — camelCase,
-  // как в модели Prisma и в ответе GET /levels) не выше баланса.
   const currentLevel = useMemo(() => {
     const sortedLevels = [...allLevels].sort(
       (a, b) => b.minPoints - a.minPoints,
@@ -219,51 +187,21 @@ function ProfilePage() {
     );
   }, [allLevels, totalPoints]);
 
-  // Следующий уровень (null — достигнут максимальный): считается один раз
-  // здесь, чтобы вкладки не дублировали эту логику
   const nextLevel = useMemo(
     () => allLevels.find((level) => level.minPoints > totalPoints) || null,
     [allLevels, totalPoints],
   );
 
-  // Личные достижения (пока захардкожены — бэкенд ещё не отдаёт их)
   const achievementsData = useMemo(
     () => [
-      {
-        id: 1,
-        icon: "🏅",
-        title: "Активный участник",
-        description: "Посетил 10+ мероприятий",
-        achieved: totalPoints >= 200,
-      },
-      {
-        id: 2,
-        icon: "🎓",
-        title: "Отличник",
-        description: "Высокая успеваемость",
-        achieved: false,
-      },
-      {
-        id: 3,
-        icon: "🌟",
-        title: "Звезда месяца",
-        description: "Лучший студент ноября",
-        achieved: false,
-      },
-      {
-        id: 4,
-        icon: "🔒",
-        title: "Лидер курса",
-        description: "Стань лучшим на потоке",
-        achieved: false,
-      },
+      { id: 1, icon: "🏅", title: "Активный участник", description: "Посетил 10+ мероприятий", achieved: totalPoints >= 200 },
+      { id: 2, icon: "🎓", title: "Отличник", description: "Высокая успеваемость", achieved: false },
+      { id: 3, icon: "🌟", title: "Звезда месяца", description: "Лучший студент ноября", achieved: false },
+      { id: 4, icon: "🔒", title: "Лидер курса", description: "Станьте лучшим на потоке", achieved: false },
     ],
     [totalPoints],
   );
 
-  // Единый объект профиля для всех вкладок: собирается один раз здесь
-  // и раздаётся через ProfileDataContext (см. ./ProfileDataContext.jsx).
-  // Новое поле для вкладок добавляется только сюда.
   const profileData = {
     user: mergedUser,
     userFullName,
@@ -279,7 +217,11 @@ function ProfilePage() {
     refreshProfile,
   };
 
-  if (loading || profileLoading || levelsLoading || ordersLoading) {
+  // Багфикс #7: гейт рендера только по auth+profile (loading || profileLoading).
+  // levels и orders грузятся в фоне на mount — они не должны блокировать
+  // показ профиля. Вкладки, которым нужны эти данные, покажут своё содержимое,
+  // когда они придут (currentLevel пересчитается реактивно через useMemo).
+  if (loading || profileLoading) {
     return (
       <div className="profile-page">
         <ProfileSkeleton />
@@ -294,7 +236,6 @@ function ProfilePage() {
         <ExitButton onLogout={handleLogout} />
       </header>
 
-      {/* Панель вкладок */}
       <div
         className="profile-tabs"
         role="tablist"
@@ -324,7 +265,6 @@ function ProfilePage() {
         role="tabpanel"
         aria-labelledby={`tab-${activeTab}`}
       >
-        {/* Все вкладки берут данные из контекста — пропсы не нужны */}
         <ProfileDataProvider value={profileData}>
           {activeTab === "overview" && <OverviewTab />}
           {activeTab === "achievements" && <AchievementsTab />}
