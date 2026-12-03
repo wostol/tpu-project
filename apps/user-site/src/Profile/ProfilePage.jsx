@@ -16,14 +16,6 @@ import { useProfile } from "./useProfile";
 import { ProfileDataProvider } from "./ProfileDataContext";
 import ExitButton from "../component/ExitButton";
 
-/*
- * Структура «хаба прогресса» (паттерн Duolingo + Steam):
- *   Обзор      — карточка уровня, прогресс до следующего, последние транзакции, ближайшая запись
- *   Достижения — личная лестница уровней и ачивки (правила — на публичной /levels)
- *   Баллы      — полная история транзакций с фильтрами
- *   Заказы     — текущие заказы со статусом + история
- *   Настройки  — уведомления email/push, данные ТПУ (только чтение), выход
- */
 const TABS = [
   { key: "overview", label: "Обзор", icon: "icon-home" },
   { key: "achievements", label: "Достижения", icon: "tab-ach" },
@@ -45,40 +37,11 @@ const normalizeTab = (raw) => {
 };
 
 const TAB_ICONS = {
-  overview: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" fill="currentColor" />
-    </svg>
-  ),
-  achievements: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"
-        fill="currentColor"
-      />
-    </svg>
-  ),
-  points: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M12 2L15 9H22L16 14L19 21L12 16.5L5 21L8 14L2 9H9L12 2Z"
-        fill="currentColor"
-      />
-    </svg>
-  ),
-  orders: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z"
-        fill="currentColor"
-      />
-    </svg>
-  ),
-  settings: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.61 3.61 0 0 1 8.4 12c0-1.98 1.62-3.6 3.6-3.6s3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" />
-    </svg>
-  ),
+  overview: (<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" fill="currentColor" /></svg>),
+  achievements: (<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z" fill="currentColor" /></svg>),
+  points: (<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L15 9H22L16 14L19 21L12 16.5L5 21L8 14L2 9H9L12 2Z" fill="currentColor" /></svg>),
+  orders: (<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z" fill="currentColor" /></svg>),
+  settings: (<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.61 3.61 0 0 1 8.4 12c0-1.98 1.62-3.6 3.6-3.6s3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" /></svg>),
 };
 
 function ProfilePage() {
@@ -166,15 +129,19 @@ function ProfilePage() {
     return mergedUser?.name || mergedUser?.email || "Пользователь";
   }, [mergedUser]);
 
+  // B-006: убраны фейковые подстановки «8К32»/«ИШИТР» — если данных ТПУ
+  // нет, показываем null (вкладки сами выведут «Нет данных»), а не чужую группу.
   const userGroup =
-    user?.userInfo?.studyInfo?.data?.studies?.[0]?.gruppa || "8К32";
+    user?.userInfo?.studyInfo?.data?.studies?.[0]?.gruppa ?? null;
   const userInstitute =
-    user?.userInfo?.studyInfo?.data?.studies?.[0]?.department || "ИШИТР";
-  const shortInstitute = userInstitute.includes(
-    "Инженерная школа информационных технологий",
-  )
-    ? "ИШИТР"
-    : userInstitute;
+    user?.userInfo?.studyInfo?.data?.studies?.[0]?.department ?? null;
+  const shortInstitute = userInstitute
+    ? (userInstitute.includes(
+        "Инженерная школа информационных технологий",
+      )
+      ? "ИШИТР"
+      : userInstitute)
+    : null;
 
   const currentLevel = useMemo(() => {
     const sortedLevels = [...allLevels].sort(
@@ -192,15 +159,9 @@ function ProfilePage() {
     [allLevels, totalPoints],
   );
 
-  const achievementsData = useMemo(
-    () => [
-      { id: 1, icon: "🏅", title: "Активный участник", description: "Посетил 10+ мероприятий", achieved: totalPoints >= 200 },
-      { id: 2, icon: "🎓", title: "Отличник", description: "Высокая успеваемость", achieved: false },
-      { id: 3, icon: "🌟", title: "Звезда месяца", description: "Лучший студент ноября", achieved: false },
-      { id: 4, icon: "🔒", title: "Лидер курса", description: "Станьте лучшим на потоке", achieved: false },
-    ],
-    [totalPoints],
-  );
+  // B-007: убраны захардкоженные фейковые ачивки — они не связаны с
+  // реальными событиями и вводят в заблуждение. Должны приходить с бэкенда.
+  const achievementsData = useMemo(() => [], []);
 
   const profileData = {
     user: mergedUser,
@@ -218,9 +179,6 @@ function ProfilePage() {
   };
 
   // Багфикс #7: гейт рендера только по auth+profile (loading || profileLoading).
-  // levels и orders грузятся в фоне на mount — они не должны блокировать
-  // показ профиля. Вкладки, которым нужны эти данные, покажут своё содержимое,
-  // когда они придут (currentLevel пересчитается реактивно через useMemo).
   if (loading || profileLoading) {
     return (
       <div className="profile-page">
