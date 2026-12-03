@@ -183,18 +183,27 @@ function CartPage() {
     }
 
     if (!isAuthenticated) {
-      addNotification("Нужна авторизация", "Пожалуйста, авторизуйтесь для оформления заказа");
+      addNotification(
+        "Нужна авторизация",
+        "Пожалуйста, авторизуйтесь для оформления заказа",
+      );
       return;
     }
 
     if (unavailableCount > 0) {
-      addNotification("Товары недоступны", "Часть товаров больше нет в каталоге. Удалите их из корзины.");
+      addNotification(
+        "Товары недоступны",
+        "Часть товаров больше нет в каталоге. Удалите их из корзины.",
+      );
       return;
     }
 
     if (userPoints < totalPointsCost) {
       const missingPoints = totalPointsCost - userPoints;
-      addNotification("Недостаточно баллов", `Нужно: ${totalPointsCost} баллов · у вас: ${userPoints} · не хватает: ${missingPoints}`);
+      addNotification(
+        "Недостаточно баллов",
+        `Нужно: ${totalPointsCost} баллов · у вас: ${userPoints} · не хватает: ${missingPoints}`,
+      );
       return;
     }
 
@@ -207,7 +216,11 @@ function CartPage() {
 
   const confirmCheckout = async () => {
     setCheckoutLoading(true);
-    setCheckoutDialog({ isOpen: false, totalPointsCost: 0, remainingPoints: 0 });
+    setCheckoutDialog({
+      isOpen: false,
+      totalPointsCost: 0,
+      remainingPoints: 0,
+    });
 
     try {
       const items = cartItems.map((i) => ({
@@ -224,18 +237,26 @@ function CartPage() {
       });
 
       clearCart();
-      await refreshProfile();
+      await refreshProfile(); // обновляет useProfile (для профиля)
+      await refreshUser(); // обновляет authStore (для Header) ← добавить
       navigate(`/profile/orders/${order.id}`);
     } catch (error) {
       console.error("Ошибка при оформлении заказа:", error);
-      addNotification("Ошибка оформления", error.message || "Попробуйте ещё раз");
+      addNotification(
+        "Ошибка оформления",
+        error.message || "Попробуйте ещё раз",
+      );
     } finally {
       setCheckoutLoading(false);
     }
   };
 
   const cancelCheckout = () => {
-    setCheckoutDialog({ isOpen: false, totalPointsCost: 0, remainingPoints: 0 });
+    setCheckoutDialog({
+      isOpen: false,
+      totalPointsCost: 0,
+      remainingPoints: 0,
+    });
   };
 
   if (productsStatus === "loading") {

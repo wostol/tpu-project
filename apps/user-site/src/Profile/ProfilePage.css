@@ -1,8 +1,8 @@
 /* ProfilePage.css - Стили только для хедера профиля */
-@import url('../fonts.css');
+@import url("../fonts.css");
 
 .profile-page {
-  font-family: 'Kontora';
+  font-family: "Kontora";
   max-width: 1200px;
   margin: 0 auto;
   padding: 0 20px;
@@ -21,83 +21,83 @@
 
 .profile-exit {
   grid-auto-flow: column;
-    font-family: 'Kontora';
-    display: grid;
-    grid-template-columns: min-content 1fr;
-    align-items: center;
-    border: 2px solid #1A4C8B;
-    color: #003466;
-    border-radius: 35px;
-    box-shadow: 0px 0px 4px 0px rgba(0, 0, 0, 0.25);
-    font-size: 15px;
-    font-weight: 400;
-    cursor: pointer;
-    min-width: 180px;
-    position: relative;
-    overflow: hidden;
-    background-color: transparent;
-    transition: color 0.5s ease;
+  font-family: "Kontora";
+  display: grid;
+  grid-template-columns: min-content 1fr;
+  align-items: center;
+  border: 2px solid #1a4c8b;
+  color: #003466;
+  border-radius: 35px;
+  box-shadow: 0px 0px 4px 0px rgba(0, 0, 0, 0.25);
+  font-size: 15px;
+  font-weight: 400;
+  cursor: pointer;
+  min-width: 180px;
+  position: relative;
+  overflow: hidden;
+  background-color: transparent;
+  transition: color 0.5s ease;
 }
 
 /* Анимированный фон с градиентом */
 .profile-exit::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: #1A4C8B;
-    transition: transform 1s cubic-bezier(0.4, 0, 0.2, 1);
-    transform: translateX(-100%);
-    z-index: 0;
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: #1a4c8b;
+  transition: transform 1s cubic-bezier(0.4, 0, 0.2, 1);
+  transform: translateX(-100%);
+  z-index: 0;
 }
 
 .profile-exit:hover::before {
-    transform: translateX(0);
+  transform: translateX(0);
 }
 
 /* Контейнер для иконки */
 .log-img {
-    width: 40px;
-    height: 40px;
-    position: relative;
-    z-index: 1;
-    transition: all 1.5s cubic-bezier(0.4, 0, 0.2, 1);
-    grid-column: 1 ;
-    justify-self: center;
+  width: 40px;
+  height: 40px;
+  position: relative;
+  z-index: 1;
+  transition: all 1.5s cubic-bezier(0.4, 0, 0.2, 1);
+  grid-column: 1;
+  justify-self: center;
 }
 
 .log {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 /* Текст */
 .profile-exit span:last-child {
-    position: relative;
-    z-index: 1;
-    transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
-    grid-column: 2 ;
-    justify-self: center;
-    white-space: nowrap;
+  position: relative;
+  z-index: 1;
+  transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  grid-column: 2;
+  justify-self: center;
+  white-space: nowrap;
 }
 
 .profile-exit:hover .log-img {
-    transform: translateX(calc(180px - 43px)); /* Сдвигаем вправо */
+  transform: translateX(calc(180px - 43px)); /* Сдвигаем вправо */
 }
 
 .profile-exit:hover span:last-child {
-    transform: translateX(calc(-100% - 20px)); /* Сдвигаем влево */
+  transform: translateX(calc(-100% - 20px)); /* Сдвигаем влево */
 }
 
 .profile-exit:hover {
-    color: #ffffff;
+  color: #ffffff;
 }
 
 .profile-title {
-  font-family: 'Kontora';
+  font-family: "Kontora";
   font-style: normal;
   font-weight: 700;
   font-size: 55px;
@@ -120,13 +120,13 @@
     height: 36px;
   }
 
-.profile-exit:hover .log-img {
+  .profile-exit:hover .log-img {
     transform: translateX(calc(180px - 43px)); /* Сдвигаем вправо */
-}
+  }
 
-.profile-exit:hover span:last-child {
+  .profile-exit:hover span:last-child {
     transform: translateX(calc(-100% - 20px)); /* Сдвигаем влево */
-}
+  }
 
   .profile-title {
     font-size: 45px;
@@ -161,13 +161,13 @@
     height: 32px;
   }
 
-.profile-exit:hover .log-img {
+  .profile-exit:hover .log-img {
     transform: translateX(calc(160px - 43px)); /* Сдвигаем вправо */
-}
+  }
 
-.profile-exit:hover span:last-child {
+  .profile-exit:hover span:last-child {
     transform: translateX(calc(-100% - 20px)); /* Сдвигаем влево */
-}
+  }
 }
 
 /* Мобильные устройства (до 480px) */
@@ -198,13 +198,13 @@
     height: 28px;
   }
 
-.profile-exit:hover .log-img {
+  .profile-exit:hover .log-img {
     transform: translateX(calc(140px - 43px)); /* Сдвигаем вправо */
-}
+  }
 
-.profile-exit:hover span:last-child {
+  .profile-exit:hover span:last-child {
     transform: translateX(calc(-100% - 20px)); /* Сдвигаем влево */
-}
+  }
 
   .profile-tabs {
     justify-content: center;
@@ -234,13 +234,13 @@
     height: 24px;
   }
 
-.profile-exit:hover .log-img {
+  .profile-exit:hover .log-img {
     transform: translateX(calc(130px - 43px)); /* Сдвигаем вправо */
-}
+  }
 
-.profile-exit:hover span:last-child {
+  .profile-exit:hover span:last-child {
     transform: translateX(calc(-100% - 20px)); /* Сдвигаем влево */
-}
+  }
 
   .tab-btn {
     min-width: 140px;
@@ -278,7 +278,7 @@
 }
 
 .student-name {
-  font-family: 'Kontora';
+  font-family: "Kontora";
   font-size: 32px;
   font-weight: 600;
   color: #003466;
@@ -286,7 +286,7 @@
 }
 
 .student-details {
-  font-family: 'Kontora';
+  font-family: "Kontora";
   font-size: 18px;
   color: rgba(0, 52, 102, 0.75);
   margin: 0;
@@ -424,7 +424,7 @@
 
 /* Кнопки табов */
 .tab-btn {
-  font-family: 'Kontora';
+  font-family: "Kontora";
   display: flex;
   align-items: center;
   gap: 10px;
@@ -552,5 +552,288 @@
   .tab-btn {
     padding: 9px 18px;
     font-size: 12px;
+  }
+}
+/* //-----------// */
+/*
+ * profile-progress.css
+ *
+ * Стили блока прогресса над вкладками личного кабинета.
+ * Блок показывает: уровень (ступень V…I + название + цвет), баланс,
+ * всего заработано, бонус к физ-ре и прогресс-бар до следующего уровня.
+ *
+ * Импортируется из ProfilePage.css одной строкой:
+ *   @import url("./profile-progress.css");
+ * …или вставляется целиком в конец ProfilePage.css.
+ *
+ * Палитра: navy #003466 (фирменный), accent green #28be46, светлая
+ * подложка для трека прогресс-бара. Контраст белый-на-navy ≥ 4.5:1.
+ */
+
+.profile-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0 0 24px;
+  padding: 0;
+  background: #ffffff;
+  border: 1px solid rgba(0, 52, 102, 0.12);
+  border-radius: 14px;
+  box-shadow: 0 4px 18px rgba(0, 30, 64, 0.08);
+  overflow: hidden;
+  font-family: "Kontora", system-ui, sans-serif;
+}
+
+/* ---------- шапка уровня ---------- */
+.profile-progress-level {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 22px;
+  color: #ffffff;
+}
+
+.profile-progress-tier {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  font-family: "Kontora", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.32);
+}
+
+.profile-progress-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile-progress-name-kicker {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.profile-progress-name-title {
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: #ffffff;
+  overflow-wrap: break-word;
+}
+
+/* ---------- строка из трёх статов ---------- */
+.profile-progress-stats {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  padding: 0 22px;
+}
+
+.profile-progress-stat {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  padding: 14px 12px;
+  min-width: 0;
+}
+
+.profile-progress-stat-divider {
+  width: 1px;
+  align-self: stretch;
+  background: rgba(0, 52, 102, 0.12);
+  margin: 8px 0;
+}
+
+.profile-progress-stat-label {
+  font-size: 12px;
+  line-height: 14px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: rgba(0, 30, 64, 0.6);
+}
+
+.profile-progress-stat-value {
+  font-size: 22px;
+  line-height: 26px;
+  font-weight: 700;
+  color: #003466;
+}
+
+.profile-progress-stat-value small {
+  font-size: 13px;
+  font-weight: 400;
+  color: rgba(0, 30, 64, 0.62);
+  margin-left: 2px;
+}
+
+/* ---------- прогресс-бар ---------- */
+.profile-progress-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 22px 16px;
+}
+
+.profile-progress-bar {
+  height: 8px;
+  width: 100%;
+  background: rgba(0, 52, 102, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.profile-progress-bar-fill {
+  height: 100%;
+  background: #003466;
+  border-radius: 999px;
+  transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.profile-progress-bar-meta {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 17px;
+  color: rgba(0, 30, 64, 0.6);
+}
+
+/* ---------- подпись под баром ---------- */
+.profile-progress-remaining {
+  margin: 0;
+  padding: 0 22px 18px;
+  font-size: 14px;
+  line-height: 18px;
+  color: rgba(0, 30, 64, 0.78);
+}
+
+.profile-progress-remaining strong {
+  color: #003466;
+  font-weight: 700;
+}
+
+.profile-progress-max {
+  margin: 0;
+  padding: 0 22px 18px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 700;
+  color: #28be46;
+  letter-spacing: 0.2px;
+}
+
+/* ================= адаптивность ================= */
+
+/* узкие десктопы / планшеты: статы остаются в ряд, но мельче */
+@media (max-width: 768px) {
+  .profile-progress {
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .profile-progress-level {
+    padding: 16px 18px;
+    gap: 12px;
+  }
+  .profile-progress-tier {
+    width: 44px;
+    height: 44px;
+    font-size: 16px;
+  }
+  .profile-progress-name-title {
+    font-size: 18px;
+    line-height: 22px;
+  }
+  .profile-progress-stats {
+    padding: 0 18px;
+  }
+  .profile-progress-stat {
+    padding: 12px 8px;
+  }
+  .profile-progress-stat-value {
+    font-size: 19px;
+    line-height: 23px;
+  }
+  .profile-progress-bar-wrap {
+    padding: 4px 18px 14px;
+  }
+  .profile-progress-remaining,
+  .profile-progress-max {
+    padding-left: 18px;
+    padding-right: 18px;
+    padding-bottom: 16px;
+  }
+}
+
+/* мобильные: три стата переносятся в столбец, делители — горизонтальные */
+@media (max-width: 560px) {
+  .profile-progress {
+    border-radius: 12px;
+  }
+  .profile-progress-stats {
+    flex-direction: column;
+    padding: 0;
+  }
+  .profile-progress-stat {
+    flex: 1 1 auto;
+    padding: 14px 18px;
+    align-items: flex-start;
+  }
+  .profile-progress-stat-divider {
+    width: auto;
+    height: 1px;
+    margin: 0 18px;
+    align-self: stretch;
+  }
+  .profile-progress-bar-meta {
+    flex-direction: row;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+}
+
+/* очень узкие экраны: шапка уровня компактнее */
+@media (max-width: 380px) {
+  .profile-progress-level {
+    padding: 14px 16px;
+  }
+  .profile-progress-tier {
+    width: 40px;
+    height: 40px;
+    font-size: 15px;
+  }
+  .profile-progress-name-title {
+    font-size: 16px;
+    line-height: 20px;
+  }
+  .profile-progress-stat-value {
+    font-size: 17px;
+    line-height: 21px;
+  }
+}
+
+/* уважение «уменьшить движение»: убираем анимацию ширины */
+@media (prefers-reduced-motion: reduce) {
+  .profile-progress-bar-fill {
+    transition: none;
   }
 }

@@ -1,67 +1,96 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 
 /*
- * ScrollToHash — плавная прокрутка при клиентской навигации.
- *
- * УЛУЧШЕНИЕ (задача 3): применяется ко ВСЕМ страницам, потому что компонент
- * вставлен один раз в App.jsx внутри <Router> рядом с <Routes>. Не нужно
- * добавлять его на каждую страницу вручную.
- *
- * Поведение:
- *   - смена маршрута БЕЗ якоря → плавная прокрутка наверх страницы
- *     (раньше было behavior:'auto' — мгновенно, «прыгало»);
- *   - смена ?параметров (вкладки профиля /profile?tab=...) → тоже наверх;
- *   - есть якорь (#how-it-works, #rules) → плавная прокрутка к элементу
- *     с учётом высоты фиксированного хедера, с повторными попытками
- *     (секция может появиться позже — данные грузятся асинхронно);
- *   - prefers-reduced-motion → мгновенная прокрутка без анимации.
- */
+ScrollToHash — прокрутка при клиентской навигации.
+Вставлен один раз в App.jsx внутри <Router> рядом с <Routes>.
 
-const ScrollToHash = ({ offset = 88 }) => {
+Поведение:
+- новый pathname без якоря → плавно наверх;
+- есть #якорь → прокрутка к элементу с учётом фиксированного хедера,
+  с повторными попытками (секция может появиться после загрузки данных);
+- сменились только ?параметры (вкладки профиля /profile?tab=...) →
+  НЕ наверх: прокрутка к якорю контента вкладок (searchAnchor),
+  чтобы пользователь видел меняющийся контент, а не блок баллов;
+  якорь не найден → позиция сохраняется, прыжка нет;
+- убрали #якорь на той же странице → наверх;
+- prefers-reduced-motion → мгновенно, без анимации.
+
+searchBehavior: "anchor" (по умолчанию) | "keep" | "top".
+*/
+const ScrollToHash = ({
+  offset = 88,
+  searchBehavior = "anchor",
+  searchAnchor = "[data-search-scroll]",
+}) => {
   const { pathname, search, hash } = useLocation();
+  const prev = useRef({ pathname, search, hash });
 
   useEffect(() => {
-    const prefersReducedMotion = window.matchMedia(
+    const reduce = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
+    const behavior = reduce ? "auto" : "smooth";
 
-    if (!hash) {
-      window.scrollTo({
-        top: 0,
-        behavior: prefersReducedMotion ? "auto" : "smooth",
-      });
+    const scrollToTop = () => window.scrollTo({ top: 0, behavior });
+    const scrollToElement = (el) => {
+      const top = el.getBoundingClientRect().top + window.scrollY - offset;
+      window.scrollTo({ top: Math.max(top, 0), behavior });
+    };
+
+    const prevLoc = prev.current;
+    const pathnameChanged = pathname !== prevLoc.pathname;
+    const searchChanged = search !== prevLoc.search;
+    const hashChanged = hash !== prevLoc.hash;
+    prev.current = { pathname, search, hash };
+
+    /* 1) якорь в URL — всегда приоритет */
+    if (hash) {
+      const targetId = decodeURIComponent(hash.slice(1));
+      if (!targetId) return;
+      let attempts = 0;
+      let rafId = 0;
+      const tryScroll = () => {
+        const el = document.getElementById(targetId);
+        if (el) {
+          scrollToElement(el);
+          return;
+        }
+        if (attempts++ < 60) rafId = requestAnimationFrame(tryScroll);
+      };
+      tryScroll();
+      return () => {
+        if (rafId) cancelAnimationFrame(rafId);
+      };
+    }
+
+    /* 2) новая страница — наверх */
+    if (pathnameChanged) {
+      scrollToTop();
       return;
     }
 
-    const targetId = decodeURIComponent(hash.slice(1));
-    if (!targetId) return;
-
-    let attempts = 0;
-    let rafId = 0;
-
-    const tryScroll = () => {
-      const element = document.getElementById(targetId);
-      if (element) {
-        const top =
-          element.getBoundingClientRect().top + window.scrollY - offset;
-        window.scrollTo({
-          top,
-          behavior: prefersReducedMotion ? "auto" : "smooth",
-        });
+    /* 3) сменились только ?параметры — вкладки, не новая страница */
+    if (searchChanged) {
+      if (searchBehavior === "top") {
+        scrollToTop();
         return;
       }
-      if (attempts++ < 60) {
-        rafId = requestAnimationFrame(tryScroll);
+      if (searchBehavior === "anchor") {
+        /* кадр, чтобы новая вкладка успела отрендериться */
+        const rafId = requestAnimationFrame(() => {
+          const el = document.querySelector(searchAnchor);
+          if (el) scrollToElement(el);
+          /* якоря нет — остаёмся на месте */
+        });
+        return () => cancelAnimationFrame(rafId);
       }
-    };
+      return; /* "keep" */
+    }
 
-    tryScroll();
-
-    return () => {
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }, [pathname, search, hash, offset]);
+    /* 4) убрали якорь на той же странице — наверх, как раньше */
+    if (hashChanged) scrollToTop();
+  }, [pathname, search, hash, offset, searchBehavior, searchAnchor]);
 
   return null;
 };

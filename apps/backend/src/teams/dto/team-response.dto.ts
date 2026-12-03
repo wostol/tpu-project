@@ -1,26 +1,28 @@
-/**
- * TeamResponseDto — то, что отдаётся наружу по команде.
- * КЛАССЫ (не интерфейсы): NestJS Swagger @ApiResponse({ type: [...] })
- * требует значение (класс), а не только тип (интерфейс).
- * myMembership заполняется для текущего пользователя (если он в команде).
- */
+import { ApiProperty } from "@nestjs/swagger";
+
 export class TeamMemberResponseDto {
-  id!: number
-  userId!: number
-  userName: string
-  status: 'pending' | 'approved' | 'rejected'
-  isCaptain: boolean
-  joinedAt: string
+  @ApiProperty() id!: number;
+  @ApiProperty() userId!: number;
+  @ApiProperty() userName!: string;
+  @ApiProperty({ enum: ["pending", "approved", "rejected"] })
+  status!: "pending" | "approved" | "rejected";
+  @ApiProperty() isCaptain!: boolean;
+  @ApiProperty({ description: "ISO-дата вступления" }) joinedAt!: string;
 }
 
 export class TeamResponseDto {
-  id!: number
-  eventId!: number
-  name!: string
-  captainId!: number
-  captainName: string
-  approvedCount: number
-  pendingCount: number
-  members: TeamMemberResponseDto[]
-  myMembership: { status: string; isCaptain: boolean } | null
+  @ApiProperty() id!: number;
+  @ApiProperty() eventId!: number;
+  @ApiProperty() name!: string;
+  @ApiProperty() captainId!: number;
+  @ApiProperty() captainName!: string;
+  @ApiProperty() approvedCount!: number;
+  @ApiProperty() pendingCount!: number;
+  @ApiProperty({ type: [TeamMemberResponseDto] })
+  members!: TeamMemberResponseDto[];
+  @ApiProperty({
+    nullable: true,
+    description: "Статус текущего пользователя в команде (если он в ней)",
+  })
+  myMembership!: { status: string; isCaptain: boolean } | null;
 }

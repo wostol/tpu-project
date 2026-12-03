@@ -53,7 +53,7 @@ const ToggleRow = ({ id, title, description, checked, disabled, onChange }) => (
  * (useProfileData) — пропсы не нужны.
  */
 const SettingsTab = () => {
-  const { user, userFullName, userGroup, userInstitute, logout } =
+  const { user, userFullName, userGroup, userFaculty, logout } =
     useProfileData();
   const [prefs, setPrefs] = useState(loadPrefs);
   const [pushState, setPushState] = useState("default"); // default | granted | denied | unsupported
@@ -114,7 +114,7 @@ const SettingsTab = () => {
     { label: "ФИО", value: userFullName },
     { label: "Email", value: user?.email || "—" },
     { label: "Учебная группа", value: userGroup },
-    { label: "Институт", value: userInstitute },
+    { label: "Институт", value: userFaculty },
     { label: "Роль", value: "Учащийся" },
   ];
 

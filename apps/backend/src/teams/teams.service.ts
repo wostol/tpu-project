@@ -26,11 +26,20 @@ export class TeamsService {
   // их не принимает. `as const` только на значениях orderBy ('desc'/'asc').
   private include() {
     return {
-      captain: { select: { id: true, firstName: true, lastName: true, username: true } },
+      captain: {
+        select: { id: true, firstName: true, lastName: true, username: true },
+      },
       members: {
         orderBy: [{ isCaptain: 'desc' as const }, { joinedAt: 'asc' as const }],
         include: {
-          user: { select: { id: true, firstName: true, lastName: true, username: true } },
+          user: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              username: true,
+            },
+          },
         },
       },
     }
@@ -52,20 +61,25 @@ export class TeamsService {
       name: team.name,
       captainId: team.captainId,
       captainName: userName(team.captain),
-      approvedCount: members.filter((m) => m.status === 'approved').length,
-      pendingCount: members.filter((m) => m.status === 'pending').length,
+      approvedCount: members.filter((m) => m.status === "approved").length,
+      pendingCount: members.filter((m) => m.status === "pending").length,
       members,
-      myMembership: mine ? { status: mine.status, isCaptain: mine.isCaptain } : null,
-    }
+      myMembership: mine
+        ? { status: mine.status, isCaptain: mine.isCaptain }
+        : null,
+    };
   }
 
-  async listForEvent(eventId: number, currentUser: AuthUser | null): Promise<TeamResponseDto[]> {
+  async listForEvent(
+    eventId: number,
+    currentUser: AuthUser | null,
+  ): Promise<TeamResponseDto[]> {
     const teams = await this.prisma.team.findMany({
       where: { eventId },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: "asc" },
       include: this.include(),
-    })
-    return teams.map((t) => this.toResponse(t, currentUser?.id ?? null))
+    });
+    return teams.map((t) => this.toResponse(t, currentUser?.id ?? null));
   }
 
   async listMy(currentUser: AuthUser): Promise<(TeamResponseDto & { eventTitle: string })[]> {
@@ -73,29 +87,43 @@ export class TeamsService {
       where: {
         OR: [
           { captainId: currentUser.id },
-          { members: { some: { userId: currentUser.id, status: { not: 'rejected' } } } },
+          {
+            members: {
+              some: { userId: currentUser.id, status: { not: "rejected" } },
+            },
+          },
         ],
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
       include: {
         event: { select: { id: true, title: true } },
         ...this.include(),
       },
-    })
+    });
     return teams.map((t) => ({
       ...this.toResponse(t, currentUser.id),
       eventTitle: t.event.title,
-    }))
+    }));
   }
 
-  async createTeam(eventId: number, captain: AuthUser, name: string): Promise<TeamResponseDto> {
-    const event = await this.prisma.event.findUnique({ where: { id: eventId }, select: { id: true } })
-    if (!event) throw new NotFoundException('Мероприятие не найдено')
+  async createTeam(
+    eventId: number,
+    captain: AuthUser,
+    name: string,
+  ): Promise<TeamResponseDto> {
+    const event = await this.prisma.event.findUnique({
+      where: { id: eventId },
+      select: { id: true },
+    });
+    if (!event) throw new NotFoundException("Мероприятие не найдено");
 
     const existingCaptain = await this.prisma.teamMember.findFirst({
       where: { userId: captain.id, team: { eventId }, isCaptain: true },
-    })
-    if (existingCaptain) throw new BadRequestException('Вы уже капитан команды на этом мероприятии')
+    });
+    if (existingCaptain)
+      throw new BadRequestException(
+        "Вы уже капитан команды на этом мероприятии",
+      );
 
     const team = await this.prisma.$transaction(async (tx) => {
       const created = await tx.team.create({
@@ -103,16 +131,23 @@ export class TeamsService {
           eventId,
           name,
           captainId: captain.id,
-          members: { create: { userId: captain.id, status: 'approved', isCaptain: true } },
+          members: {
+            create: { userId: captain.id, status: "approved", isCaptain: true },
+          },
         },
-      })
+      });
       await tx.eventRegistration.upsert({
         where: { userId_eventId: { userId: captain.id, eventId } },
-        update: { registrationType: 'participant', status: 'registered' },
-        create: { userId: captain.id, eventId, registrationType: 'participant', status: 'registered' },
-      })
-      return created
-    })
+        update: { registrationType: "participant", status: "registered" },
+        create: {
+          userId: captain.id,
+          eventId,
+          registrationType: "participant",
+          status: "registered",
+        },
+      });
+      return created;
+    });
 
     const fresh = await this.prisma.team.findUnique({ where: { id: team.id }, include: this.include() })
     return this.toResponse(fresh, captain.id)
@@ -122,79 +157,122 @@ export class TeamsService {
     const team = await this.prisma.team.findUnique({
       where: { id: teamId },
       include: this.include(),
-    })
-    if (!team) throw new NotFoundException('Команда не найдена')
+    });
+    if (!team) throw new NotFoundException("Команда не найдена");
 
     const existing = (team as any).members.find((m: any) => m.userId === user.id)
     if (existing) {
-      if (existing.status === 'rejected') {
-        await this.prisma.teamMember.update({ where: { id: existing.id }, data: { status: 'pending' } })
+      if (existing.status === "rejected") {
+        await this.prisma.teamMember.update({
+          where: { id: existing.id },
+          data: { status: "pending" },
+        });
       } else {
-        throw new BadRequestException('Вы уже в этой команде')
+        throw new BadRequestException("Вы уже в этой команде");
       }
     } else {
       const reg = await this.prisma.eventRegistration.findUnique({
         where: { userId_eventId: { userId: user.id, eventId: team.eventId } },
-      })
-      if (reg) throw new BadRequestException('Вы уже зарегистрированы на это мероприятие индивидуально')
+      });
+      if (reg)
+        throw new BadRequestException(
+          "Вы уже зарегистрированы на это мероприятие индивидуально",
+        );
 
       await this.prisma.teamMember.create({
-        data: { teamId, userId: user.id, status: 'pending', isCaptain: false },
-      })
+        data: { teamId, userId: user.id, status: "pending", isCaptain: false },
+      });
     }
 
     const fresh = await this.prisma.team.findUnique({ where: { id: teamId }, include: this.include() })
     return this.toResponse(fresh, user.id)
   }
 
-  async setMemberStatus(teamId: number, targetUserId: number, captain: AuthUser, status: 'approved' | 'rejected'): Promise<TeamResponseDto> {
-    const team = await this.prisma.team.findUnique({ where: { id: teamId }, select: { id: true, captainId: true, eventId: true } })
-    if (!team) throw new NotFoundException('Команда не найдена')
-    if (team.captainId !== captain.id) throw new ForbiddenException('Управлять заявками может только капитан')
+  async setMemberStatus(
+    teamId: number,
+    targetUserId: number,
+    captain: AuthUser,
+    status: "approved" | "rejected",
+  ): Promise<TeamResponseDto> {
+    const team = await this.prisma.team.findUnique({
+      where: { id: teamId },
+      select: { id: true, captainId: true, eventId: true },
+    });
+    if (!team) throw new NotFoundException("Команда не найдена");
+    if (team.captainId !== captain.id)
+      throw new ForbiddenException("Управлять заявками может только капитан");
 
-    const member = await this.prisma.teamMember.findUnique({ where: { teamId_userId: { teamId, userId: targetUserId } } })
-    if (!member) throw new NotFoundException('Заявка не найдена')
-    if (status === 'approved' && member.status === 'approved') throw new BadRequestException('Участник уже одобрен')
+    const member = await this.prisma.teamMember.findUnique({
+      where: { teamId_userId: { teamId, userId: targetUserId } },
+    });
+    if (!member) throw new NotFoundException("Заявка не найдена");
+    if (status === "approved" && member.status === "approved")
+      throw new BadRequestException("Участник уже одобрен");
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.teamMember.update({ where: { id: member.id }, data: { status } })
-      if (status === 'approved') {
+      await tx.teamMember.update({
+        where: { id: member.id },
+        data: { status },
+      });
+      if (status === "approved") {
         await tx.eventRegistration.upsert({
-          where: { userId_eventId: { userId: targetUserId, eventId: team.eventId } },
-          update: { registrationType: 'participant', status: 'registered' },
-          create: { userId: targetUserId, eventId: team.eventId, registrationType: 'participant', status: 'registered' },
-        })
+          where: {
+            userId_eventId: { userId: targetUserId, eventId: team.eventId },
+          },
+          update: { registrationType: "participant", status: "registered" },
+          create: {
+            userId: targetUserId,
+            eventId: team.eventId,
+            registrationType: "participant",
+            status: "registered",
+          },
+        });
       }
-    })
+    });
 
     const fresh = await this.prisma.team.findUnique({ where: { id: teamId }, include: this.include() })
     return this.toResponse(fresh, captain.id)
   }
 
-  async leaveTeam(teamId: number, user: AuthUser): Promise<{ ok: true; deleted?: boolean }> {
-    const team = await this.prisma.team.findUnique({ where: { id: teamId }, select: { id: true, captainId: true, eventId: true } })
-    if (!team) throw new NotFoundException('Команда не найдена')
+  async leaveTeam(
+    teamId: number,
+    user: AuthUser,
+  ): Promise<{ ok: true; deleted?: boolean }> {
+    const team = await this.prisma.team.findUnique({
+      where: { id: teamId },
+      select: { id: true, captainId: true, eventId: true },
+    });
+    if (!team) throw new NotFoundException("Команда не найдена");
 
     if (team.captainId === user.id) {
-      const memberUserIds = await this.prisma.teamMember.findMany({ where: { teamId }, select: { userId: true } })
+      const memberUserIds = await this.prisma.teamMember.findMany({
+        where: { teamId },
+        select: { userId: true },
+      });
       await this.prisma.$transaction(async (tx) => {
         await tx.team.delete({ where: { id: teamId } })
         for (const m of memberUserIds) {
-          await tx.eventRegistration.deleteMany({ where: { userId: m.userId, eventId: team.eventId } })
+          await tx.eventRegistration.deleteMany({
+            where: { userId: m.userId, eventId: team.eventId },
+          });
         }
-      })
-      return { ok: true, deleted: true }
+      });
+      return { ok: true, deleted: true };
     }
 
-    const member = await this.prisma.teamMember.findUnique({ where: { teamId_userId: { teamId, userId: user.id } } })
-    if (!member) throw new NotFoundException('Вы не в этой команде')
+    const member = await this.prisma.teamMember.findUnique({
+      where: { teamId_userId: { teamId, userId: user.id } },
+    });
+    if (!member) throw new NotFoundException("Вы не в этой команде");
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.teamMember.delete({ where: { id: member.id } })
-      if (member.status === 'approved') {
-        await tx.eventRegistration.deleteMany({ where: { userId: user.id, eventId: team.eventId } })
+      await tx.teamMember.delete({ where: { id: member.id } });
+      if (member.status === "approved") {
+        await tx.eventRegistration.deleteMany({
+          where: { userId: user.id, eventId: team.eventId },
+        });
       }
-    })
-    return { ok: true }
+    });
+    return { ok: true };
   }
 }

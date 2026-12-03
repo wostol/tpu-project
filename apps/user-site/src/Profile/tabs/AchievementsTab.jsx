@@ -22,7 +22,7 @@ const RulesIcon = () => (
 
 /*
  * Вкладка «Достижения» — личная витрина (паттерн Steam):
- *  - лестница уровней с личным статусом (пройден / текущий / заблокирован);
+ *  - лестница уровней с личным статусом (пройден / заблокирован);
  *  - приз и бонус к физ-ре для каждого уровня;
  *  - сетка достижений;
  *  - мост к публичной странице «Правила и уровни» (/levels), где лежат
@@ -31,24 +31,20 @@ const RulesIcon = () => (
  *
  * Данные берутся из ProfileDataContext (useProfileData) — пропсы не нужны.
  *
- * ИСПРАВЛЕННЫЙ КРАШ (AchievementsTab.jsx:107 «Cannot read properties of
- * undefined (reading 'toLocaleString')»): вкладка читала level.minPoints,
- * хотя нормализованные уровни отдавали snake_case min_points, поэтому
- * minPoints был undefined. Теперь поля уровней везде camelCase (minPoints,
- * bonusPercent — как в модели Prisma и в GET /levels), плюс числовые поля
- * подстрахованы значениями по умолчанию — вкладка не упадёт, даже если
- * бэкенд вернёт неполный объект уровня.
+ * Уровень считается по lifetimePoints (всего заработано за всё время),
+ * а не по totalPoints (текущий баланс): иначе покупка мерча «опускала»
+ * пользователя на уровень ниже, что противоречит логике программы лояльности.
  */
 const AchievementsTab = () => {
-  const { totalPoints, currentLevel, allLevels, achievements } =
+  const { lifetimePoints, currentLevel, allLevels, achievements } =
     useProfileData();
 
   const levels = Array.isArray(allLevels) ? allLevels : [];
   const achievementsList = Array.isArray(achievements) ? achievements : [];
 
-  // Определяем статус для каждого уровня
+  // Статус уровня по всего заработанному (lifetimePoints), не по балансу.
   const getLevelStatus = (levelMinPoints) => {
-    if (totalPoints >= levelMinPoints) return "completed";
+    if (lifetimePoints >= levelMinPoints) return "completed";
     return "locked";
   };
 
@@ -65,7 +61,7 @@ const AchievementsTab = () => {
             const status = getLevelStatus(minPoints);
             const isCurrent = currentLevel?.id === level?.id;
             const pointsNeeded =
-              minPoints > totalPoints ? minPoints - totalPoints : 0;
+              minPoints > lifetimePoints ? minPoints - lifetimePoints : 0;
 
             // Ступень уровня на лестнице: римская цифра V…I из Таблицы
             // уровней (считается по позиции среди уровней, НЕ по id из БД);
