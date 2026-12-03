@@ -73,8 +73,6 @@ const Notification = ({ notification, onClose }) => {
 };
 
 function CartPage() {
-  // Корзина — единый zustand-стор (localStorage: "sportclub-cart").
-  // Хранятся только { productId, quantity }; названия/цены — из каталога.
   const cartItems = useCartStore((s) => s.items);
   const setQuantity = useCartStore((s) => s.setQuantity);
   const removeItem = useCartStore((s) => s.remove);
@@ -100,9 +98,8 @@ function CartPage() {
 
   const userPoints = isAuthenticated ? (profile?.totalPoints ?? 0) : 0;
 
-  // Загружаем каталог: корзина хранит только id, данные товара берём отсюда
   useEffect(() => {
-    migrateLegacyCart(); // перенос старой корзины (ключ "cart"), после — удаление старого ключа
+    migrateLegacyCart();
 
     const loadProducts = async () => {
       setProductsStatus("loading");
@@ -119,18 +116,8 @@ function CartPage() {
     loadProducts();
   }, []);
 
-  // Бейдж корзины в шапке — из стора
-  useEffect(() => {
-    const count = cartTotalCount(cartItems);
-    document.querySelectorAll(".cart-badge").forEach((badge) => {
-      if (count > 0) {
-        badge.textContent = count > 99 ? "99+" : count;
-        badge.style.display = "flex";
-      } else {
-        badge.style.display = "none";
-      }
-    });
-  }, [cartItems]);
+  // B-003: убрана прямая DOM-манипуляция бейджем корзины — Header уже
+  // реактивно читает useCartStore. Дублирующая логика убрана.
 
   const addNotification = (title, message) => {
     const id = Date.now() + Math.random();
@@ -141,7 +128,6 @@ function CartPage() {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   };
 
-  // Строки корзины = позиции стора + данные товара из каталога
   const rows = useMemo(
     () =>
       cartItems.map((ci) => ({
@@ -151,7 +137,6 @@ function CartPage() {
     [cartItems, products],
   );
 
-  // Сумма считается по АКТУАЛЬНЫМ ценам каталога, а не по данным из localStorage
   const totalPointsCost = rows.reduce(
     (sum, r) => sum + (r.product ? r.product.points * r.quantity : 0),
     0,
@@ -192,27 +177,24 @@ function CartPage() {
 
   const handleCheckout = () => {
     if (rows.length === 0) {
-      alert("Корзина пуста");
+      // B-008: alert() → addNotification (не блокирует UI)
+      addNotification("Корзина пуста", "Добавьте товары, чтобы оформить заказ");
       return;
     }
 
     if (!isAuthenticated) {
-      alert("Пожалуйста, авторизуйтесь для оформления заказа");
+      addNotification("Нужна авторизация", "Пожалуйста, авторизуйтесь для оформления заказа");
       return;
     }
 
     if (unavailableCount > 0) {
-      alert(
-        "Часть товаров больше недоступна в каталоге. Удалите их из корзины.",
-      );
+      addNotification("Товары недоступны", "Часть товаров больше нет в каталоге. Удалите их из корзины.");
       return;
     }
 
     if (userPoints < totalPointsCost) {
       const missingPoints = totalPointsCost - userPoints;
-      alert(
-        `Недостаточно баллов!\nНужно: ${totalPointsCost} баллов\nУ вас: ${userPoints} баллов\nНе хватает: ${missingPoints} баллов`,
-      );
+      addNotification("Недостаточно баллов", `Нужно: ${totalPointsCost} баллов · у вас: ${userPoints} · не хватает: ${missingPoints}`);
       return;
     }
 
@@ -225,14 +207,9 @@ function CartPage() {
 
   const confirmCheckout = async () => {
     setCheckoutLoading(true);
-    setCheckoutDialog({
-      isOpen: false,
-      totalPointsCost: 0,
-      remainingPoints: 0,
-    });
+    setCheckoutDialog({ isOpen: false, totalPointsCost: 0, remainingPoints: 0 });
 
     try {
-      // Контракт бэкенда: только id и количество. Сумму и списание делает сервер.
       const items = cartItems.map((i) => ({
         productId: i.productId,
         quantity: i.quantity,
@@ -246,29 +223,19 @@ function CartPage() {
         body: JSON.stringify({ items }),
       });
 
-      // Успех: чистим корзину и перечитываем баланс из БД
       clearCart();
       await refreshProfile();
-
-      // Переходим на страницу оформленного заказа
       navigate(`/profile/orders/${order.id}`);
     } catch (error) {
       console.error("Ошибка при оформлении заказа:", error);
-      addNotification(
-        "Ошибка оформления",
-        error.message || "Попробуйте ещё раз",
-      );
+      addNotification("Ошибка оформления", error.message || "Попробуйте ещё раз");
     } finally {
       setCheckoutLoading(false);
     }
   };
 
   const cancelCheckout = () => {
-    setCheckoutDialog({
-      isOpen: false,
-      totalPointsCost: 0,
-      remainingPoints: 0,
-    });
+    setCheckoutDialog({ isOpen: false, totalPointsCost: 0, remainingPoints: 0 });
   };
 
   if (productsStatus === "loading") {
@@ -369,7 +336,6 @@ function CartPage() {
                   </div>
                 </div>
               ) : (
-                // Товар удалили из каталога, пока лежал в корзине
                 <div key={row.productId} className={styles.cartItem}>
                   <div className={styles.cartItemImage}>
                     <div className={styles.imagePlaceholder}></div>
@@ -486,7 +452,7 @@ function CartPage() {
             <div className={styles.pointsNote}>
               <p>
                 Все товары приобретаются за баллы. Баллы можно заработать,
-                выполняя задания и участвуя в активностях.
+                участвуя в мероприятиях спортклуба.
               </p>
             </div>
 
@@ -499,7 +465,6 @@ function CartPage() {
         </div>
       )}
 
-      {/* Диалог подтверждения удаления товара */}
       <ConfirmDialog
         isOpen={deleteDialog.isOpen}
         title="Удаление товара"
@@ -519,7 +484,6 @@ function CartPage() {
         cancelText="Отмена"
       />
 
-      {/* Контейнер уведомлений */}
       <div className={styles.notificationContainer}>
         {notifications.map((notification) => (
           <Notification
