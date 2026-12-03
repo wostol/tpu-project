@@ -5,50 +5,39 @@ import {
   ForbiddenException,
 } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
-import type { Team, TeamMember, User } from '@prisma/client'
-import type { TeamResponseDto, TeamMemberResponseDto } from './dto/team-response.dto'
+import { TeamResponseDto, TeamMemberResponseDto } from './dto/team-response.dto'
 import type { AuthUser } from '../common/interfaces/auth-user.interface'
 
 /**
  * TeamsService — бизнес-логика команд.
- *
  * Функция: регистрация команды с капитаном + одобрение заявок.
- *   - createTeam: капитан создаёт команду → авто-одобрен как участник +
- *     isCaptain, и авто-регистрируется на мероприятие (participant).
- *   - joinTeam: пользователь подаёт заявку (pending).
- *   - approveMember / rejectMember: капитан одобряет (→ approved +
- *     авто-регистрация на мероприятие) / отклоняет.
- *   - leaveTeam: участник выходит; капитан — распускает команду.
- *   - listMy: команды текущего пользователя (для вкладки «Мои команды»).
  */
-type TeamWithRelations = Team & {
-  captain: Pick<User, 'id' | 'firstName' | 'lastName' | 'username'>
-  members: (TeamMember & { user: Pick<User, 'id' | 'firstName' | 'lastName' | 'username'> })[]
-}
-
-function userName(u: Pick<User, 'firstName' | 'lastName' | 'username'>): string {
-  const parts = [u.lastName, u.firstName].filter(Boolean)
-  return parts.length ? parts.join(' ') : u.username || 'Пользователь'
+function userName(u: { firstName?: string; lastName?: string; username?: string }): string {
+  const parts = [u?.lastName, u?.firstName].filter(Boolean)
+  return parts.length ? parts.join(' ') : u?.username || 'Пользователь'
 }
 
 @Injectable()
 export class TeamsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  // Возвращает include для Prisma-запросов команд.
+  // БЕЗ `as const` на объекте — иначе массивы становятся readonly и Prisma
+  // их не принимает. `as const` только на значениях orderBy ('desc'/'asc').
   private include() {
     return {
       captain: { select: { id: true, firstName: true, lastName: true, username: true } },
       members: {
-        orderBy: [{ isCaptain: 'desc' }, { joinedAt: 'asc' }],
+        orderBy: [{ isCaptain: 'desc' as const }, { joinedAt: 'asc' as const }],
         include: {
           user: { select: { id: true, firstName: true, lastName: true, username: true } },
         },
       },
-    } as const
+    }
   }
 
-  private toResponse(team: TeamWithRelations, currentUserId: number | null): TeamResponseDto {
-    const members: TeamMemberResponseDto[] = team.members.map((m) => ({
+  private toResponse(team: any, currentUserId: number | null): TeamResponseDto {
+    const members: TeamMemberResponseDto[] = (team.members || []).map((m: any) => ({
       id: m.id,
       userId: m.userId,
       userName: userName(m.user),
@@ -79,11 +68,6 @@ export class TeamsService {
     return teams.map((t) => this.toResponse(t, currentUser?.id ?? null))
   }
 
-  /**
-   * Команды текущего пользователя (где он капитан или участник, не rejected).
-   * Для вкладки «Мои команды» в профиле: капитан видит pending-заявки.
-   * Добавляет eventTitle — название мероприятия, к которому привязана команда.
-   */
   async listMy(currentUser: AuthUser): Promise<(TeamResponseDto & { eventTitle: string })[]> {
     const teams = await this.prisma.team.findMany({
       where: {
@@ -99,7 +83,7 @@ export class TeamsService {
       },
     })
     return teams.map((t) => ({
-      ...this.toResponse(t as TeamWithRelations, currentUser.id),
+      ...this.toResponse(t, currentUser.id),
       eventTitle: t.event.title,
     }))
   }
@@ -131,7 +115,7 @@ export class TeamsService {
     })
 
     const fresh = await this.prisma.team.findUnique({ where: { id: team.id }, include: this.include() })
-    return this.toResponse(fresh as TeamWithRelations, captain.id)
+    return this.toResponse(fresh, captain.id)
   }
 
   async joinTeam(teamId: number, user: AuthUser): Promise<TeamResponseDto> {
@@ -141,7 +125,7 @@ export class TeamsService {
     })
     if (!team) throw new NotFoundException('Команда не найдена')
 
-    const existing = team.members.find((m) => m.userId === user.id)
+    const existing = (team as any).members.find((m: any) => m.userId === user.id)
     if (existing) {
       if (existing.status === 'rejected') {
         await this.prisma.teamMember.update({ where: { id: existing.id }, data: { status: 'pending' } })
@@ -160,7 +144,7 @@ export class TeamsService {
     }
 
     const fresh = await this.prisma.team.findUnique({ where: { id: teamId }, include: this.include() })
-    return this.toResponse(fresh as TeamWithRelations, user.id)
+    return this.toResponse(fresh, user.id)
   }
 
   async setMemberStatus(teamId: number, targetUserId: number, captain: AuthUser, status: 'approved' | 'rejected'): Promise<TeamResponseDto> {
@@ -184,7 +168,7 @@ export class TeamsService {
     })
 
     const fresh = await this.prisma.team.findUnique({ where: { id: teamId }, include: this.include() })
-    return this.toResponse(fresh as TeamWithRelations, captain.id)
+    return this.toResponse(fresh, captain.id)
   }
 
   async leaveTeam(teamId: number, user: AuthUser): Promise<{ ok: true; deleted?: boolean }> {
@@ -194,7 +178,7 @@ export class TeamsService {
     if (team.captainId === user.id) {
       const memberUserIds = await this.prisma.teamMember.findMany({ where: { teamId }, select: { userId: true } })
       await this.prisma.$transaction(async (tx) => {
-        await tx.team.delete({ where: { id: teamId } }) // cascade: members
+        await tx.team.delete({ where: { id: teamId } })
         for (const m of memberUserIds) {
           await tx.eventRegistration.deleteMany({ where: { userId: m.userId, eventId: team.eventId } })
         }
