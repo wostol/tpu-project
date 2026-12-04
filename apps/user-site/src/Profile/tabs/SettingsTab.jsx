@@ -3,10 +3,11 @@ import styles from "./ProfileTabs.module.css";
 import ExitButton from "../../component/ExitButton";
 import ConfirmDialog from "../../component/ConfirmDialog";
 import { useProfileData } from "../ProfileDataContext";
+import { Lock, Bell, Mail, ArrowUpRight, Info } from "./icons";
 
 const STORAGE_KEY = "sportclub-notifications";
 
-// Значения по умолчанию: email включён, push выключен
+// По умолчанию: email включён, push выключен
 const DEFAULTS = { email: true, push: false };
 
 const loadPrefs = () => {
@@ -18,15 +19,21 @@ const loadPrefs = () => {
   }
 };
 
+const TPU_LK_URL = "https://lk.tpu.ru/";
+
 /*
- * Переключатель в стиле iOS: роль switch + aria-checked,
- * полностью управляется с клавиатурой (обычная <button>).
+ * Переключатель в стиле бренда: зелёный трек, навигационный кружок,
+ * role=switch + aria-checked, полностью управляется с клавиатуры
+ * (button по умолчанию реагирует на Enter/Space). disabled — для
+ * push, когда браузер запретил или не поддерживает уведомления.
  */
 const ToggleRow = ({ id, title, description, checked, disabled, onChange }) => (
-  <div className={styles.settingsToggleRow}>
-    <div className={styles.settingsToggleInfo}>
-      <h4 id={id}>{title}</h4>
-      <p>{description}</p>
+  <div className={styles.toggleRow}>
+    <div className={styles.toggleInfo}>
+      <h4 className={styles.toggleTitle} id={id}>
+        {title}
+      </h4>
+      <p className={styles.toggleDesc}>{description}</p>
     </div>
     <button
       type="button"
@@ -34,11 +41,13 @@ const ToggleRow = ({ id, title, description, checked, disabled, onChange }) => (
       aria-checked={checked}
       aria-labelledby={id}
       disabled={disabled}
-      className={`${styles.settingsSwitch} ${checked ? styles.settingsSwitchOn : ""}`}
+      className={`${styles.switchTrack} ${
+        checked ? styles.switchOn : ""
+      } ${disabled ? styles.switchDisabled : ""}`}
       onClick={() => !disabled && onChange(!checked)}
     >
-      <span className={styles.settingsSwitchKnob} aria-hidden="true" />
-      <span className={styles.settingsSwitchState} aria-hidden="true">
+      <span className={styles.switchKnob} aria-hidden="true" />
+      <span className={styles.switchState} aria-hidden="true">
         {checked ? "Вкл" : "Выкл"}
       </span>
     </button>
@@ -46,11 +55,10 @@ const ToggleRow = ({ id, title, description, checked, disabled, onChange }) => (
 );
 
 /*
- * Вкладка «Настройки»: каналы уведомлений, данные профиля из ТПУ
- * (только чтение) и выход из аккаунта.
+ * Вкладка «Настройки»: каналы уведомлений с живым превью, данные ТПУ
+ * (только чтение) и выход из аккаунта в danger-строке.
  *
- * Данные пользователя и выход берутся из ProfileDataContext
- * (useProfileData) — пропсы не нужны.
+ * Данные пользователя и logout берутся из ProfileDataContext.
  */
 const SettingsTab = () => {
   const { user, userFullName, userGroup, userFaculty, logout } =
@@ -67,7 +75,6 @@ const SettingsTab = () => {
     }
   }, []);
 
-  // Сохраняем выбор мгновенно — настройки не требуют «кнопки сохранить»
   const updatePrefs = (next) => {
     setPrefs(next);
     try {
@@ -84,7 +91,6 @@ const SettingsTab = () => {
       updatePrefs({ ...prefs, push: false });
       return;
     }
-    // Разрешение на push запрашиваем в момент включения
     if (!("Notification" in window)) {
       setPushState("unsupported");
       updatePrefs({ ...prefs, push: false });
@@ -109,32 +115,36 @@ const SettingsTab = () => {
       });
   };
 
-  // Данные ТПУ — только чтение
-  const profileRows = [
+  const tpuRows = [
     { label: "ФИО", value: userFullName },
     { label: "Email", value: user?.email || "—" },
-    { label: "Учебная группа", value: userGroup },
-    { label: "Институт", value: userFaculty },
+    { label: "Учебная группа", value: userGroup, chip: true },
+    { label: "Институт", value: userFaculty, chip: true },
     { label: "Роль", value: "Учащийся" },
+    { label: "Статус", value: "Синхронизировано с ТПУ" },
   ];
+
+  const pushDisabled = pushState === "denied" || pushState === "unsupported";
 
   return (
     <div className={styles.settingsTab}>
-      {/* Уведомления */}
+      {/* ----- УВЕДОМЛЕНИЯ ----- */}
       <section
         className={styles.settingsSection}
         aria-label="Настройки уведомлений"
       >
-        <h3 className={styles.settingsSectionTitle}>Уведомления</h3>
-        <p className={styles.settingsSectionHint}>
-          Выберите, как сообщать о начислении баллов, новых событиях и изменении
-          статуса заказов.
-        </p>
+        <div className={styles.settingsSectionHead}>
+          <h2 className={styles.settingsSectionTitle}>Уведомления</h2>
+          <p className={styles.settingsSectionHint}>
+            Выберите, как сообщать о начислении баллов, новых событиях и
+            изменении статуса заказов. Настройки применяются сразу.
+          </p>
+        </div>
 
         <ToggleRow
           id="notif-email"
           title="Email-уведомления"
-          description="Письма на адрес студенческой почты ТПУ: подтверждение записи, начисление баллов, статусы заказов"
+          description="Письма на адрес студенческой почты ТПУ: подтверждение записи, начисление баллов, статусы заказов."
           checked={prefs.email}
           onChange={handleEmail}
         />
@@ -142,46 +152,140 @@ const SettingsTab = () => {
         <ToggleRow
           id="notif-push"
           title="Push-уведомления"
-          description={
-            pushState === "denied"
-              ? "Браузер запретил уведомления. Разрешите их в настройках сайта, чтобы включить push"
-              : pushState === "unsupported"
-                ? "Ваш браузер не поддерживает push-уведомления"
-                : "Всплывающие напоминания о событии за день до начала"
-          }
+          description="Всплывающие напоминания о событии за день до начала и смене статуса заказа."
           checked={prefs.push}
-          disabled={pushState === "denied" || pushState === "unsupported"}
+          disabled={pushDisabled}
           onChange={handlePush}
         />
-      </section>
 
-      {/* Данные профиля из ТПУ — только чтение */}
-      <section className={styles.settingsSection} aria-label="Данные профиля">
-        <h3 className={styles.settingsSectionTitle}>Данные профиля</h3>
-        <p className={styles.settingsSectionHint}>
-          Данные синхронизированы с аккаунтом ТПУ и редактируются только в
-          личном кабинете университета.
-        </p>
+        {pushState === "denied" && (
+          <div className={styles.inlineHint}>
+            <Info size={13} />
+            Браузер запретил push-уведомления. Разрешите их в настройках сайта
+            (значок замка в адресной строке), чтобы включить push.
+          </div>
+        )}
+        {pushState === "unsupported" && (
+          <div className={`${styles.inlineHint} ${styles.inlineHintSteel}`}>
+            <Info size={13} />
+            Ваш браузер не поддерживает push-уведомления. Используйте
+            email-канал — он работает всегда.
+          </div>
+        )}
 
-        <dl className={styles.settingsProfileList}>
-          {profileRows.map((row) => (
-            <div key={row.label} className={styles.settingsProfileRow}>
-              <dt>{row.label}</dt>
-              <dd>{row.value}</dd>
+        {/* Живой превью: гаснет, когда канал выключен */}
+        <div className={styles.notifPreview} aria-hidden="true">
+          <div
+            className={`${styles.notifPreviewCard} ${
+              prefs.email ? "" : styles.notifPreviewDim
+            }`}
+          >
+            {!prefs.email && (
+              <span className={styles.notifPreviewOff}>Выкл</span>
+            )}
+            <div className={styles.notifPreviewHeader}>
+              <span className={styles.notifPreviewHeaderIcon}>
+                <Mail size={14} />
+              </span>
+              Email
             </div>
-          ))}
-        </dl>
+            <div className={styles.notifPreviewTitle}>
+              Начислено +120 баллов
+            </div>
+            <div className={styles.notifPreviewBody}>
+              За победу в турнире по настольному теннису. Баланс: 1 480 баллов.
+            </div>
+          </div>
+
+          <div
+            className={`${styles.notifPreviewCard} ${
+              prefs.push ? "" : styles.notifPreviewDim
+            }`}
+          >
+            {!prefs.push && (
+              <span className={styles.notifPreviewOff}>
+                {pushDisabled ? "Недоступно" : "Выкл"}
+              </span>
+            )}
+            <div className={styles.notifPreviewHeader}>
+              <span className={styles.notifPreviewHeaderIcon}>
+                <Bell size={14} />
+              </span>
+              Push
+            </div>
+            <div className={styles.notifPreviewTitle}>
+              Заказ №148 готов к выдаче
+            </div>
+            <div className={styles.notifPreviewBody}>
+              Заберите в клубе «Сибирские Львы» в рабочие часы.
+            </div>
+          </div>
+        </div>
       </section>
 
-      {/* Выход */}
-      <section className={styles.settingsSection} aria-label="Выход">
-        <h3 className={styles.settingsSectionTitle}>Аккаунт</h3>
-        <div className={styles.settingsLogoutRow}>
-          <div className={styles.settingsToggleInfo}>
-            <h4>Выйти из аккаунта</h4>
-            <p>
-              Сессия завершится на этом устройстве. Корзина и избранные события
-              сохранятся.
+      {/* ----- ДАННЫЕ ПРОФИЛЯ ТПУ ----- */}
+      <section
+        className={styles.settingsSection}
+        aria-label="Данные профиля ТПУ"
+      >
+        <div className={styles.settingsSectionHead}>
+          <h2 className={styles.settingsSectionTitle}>Данные профиля</h2>
+          <p className={styles.settingsSectionHint}>
+            Данные синхронизированы с аккаунтом ТПУ и редактируются только в
+            личном кабинете университета. Здесь — только чтение.
+          </p>
+        </div>
+
+        <div className={styles.tpuPanel}>
+          <div className={styles.tpuPanelHead}>
+            <span className={styles.tpuPanelHeadLeft}>
+              <span className={styles.tpuReadOnlyGlyph}>
+                <Lock size={14} />
+              </span>
+              Только чтение · синхронизация с ТПУ
+            </span>
+            <a
+              href={TPU_LK_URL}
+              target="_blank"
+              rel="noreferrer noopener"
+              className={styles.tpuLink}
+            >
+              Личный кабинет ТПУ
+              <ArrowUpRight size={13} />
+            </a>
+          </div>
+
+          <dl className={styles.tpuRows}>
+            {tpuRows.map((row) => (
+              <div key={row.label} className={styles.tpuRow}>
+                <dt className={styles.tpuRowLabel}>{row.label}</dt>
+                <dd className={styles.tpuRowValue}>
+                  {row.chip ? (
+                    <span className={styles.tpuChips}>
+                      <span className={styles.tpuChip}>{row.value}</span>
+                    </span>
+                  ) : (
+                    row.value
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      {/* ----- АККАУНТ / ВЫХОД ----- */}
+      <section className={styles.settingsSection} aria-label="Аккаунт">
+        <div className={styles.settingsSectionHead}>
+          <h2 className={styles.settingsSectionTitle}>Аккаунт</h2>
+        </div>
+
+        <div className={styles.logoutRow}>
+          <div className={styles.logoutInfo}>
+            <h4 className={styles.logoutTitle}>Выйти из аккаунта</h4>
+            <p className={styles.logoutDesc}>
+              Сессия завершится на этом устройстве. Начисленные баллы и уровень
+              остаются на месте, корзина и избранные события сохраняются.
             </p>
           </div>
           <ExitButton onLogout={() => setLogoutDialog(true)} />
@@ -191,7 +295,7 @@ const SettingsTab = () => {
       <ConfirmDialog
         isOpen={logoutDialog}
         title="Выход из аккаунта"
-        message="Вы уверены, что хотите выйти? Начисленные баллы останутся на месте."
+        message="Вы уверены, что хотите выйти? Начисленные баллы и уровень остаются на месте."
         onConfirm={() => {
           setLogoutDialog(false);
           logout?.();

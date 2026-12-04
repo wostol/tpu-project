@@ -1,432 +1,1041 @@
-/* LevelsPage — публичная страница «Правила и уровни» */
+/* hallmark: LevelsPage · протокол программы лояльности · match-day protocol sheet · paper, navy ink, green signal, tier rules */
+/* critique: документ в одном потоке: газетный разворот с единственным CTA, паспорт документа в правом столбце, ровный ряд ступеней с честной шкалой прогресса (позиция ∝ баллам), дискретный тон матрицы, регламент потоком в две колонки, колофон вместо повторного CTA; без коробок-в-коробке и псевдографиков */
+/* waive 58: Read-режим, полный текст регламента и матрицы обязателен по брифу пользователя */
+/* waive 83: страница о правилах и таблицах, фотографий в материале нет */
+
+:global(html),
+:global(body) {
+  overflow-x: clip;
+}
 
 .page {
-  font-family: "Kontora", sans-serif;
-  max-width: 1100px;
+  /* ---------- палитра бренда (footer и profile — source of truth) ---------- */
+  --navy: #003465;
+  --navy-mid: #002a52;
+  --navy-deep: #001d3a;
+  --steel: #1266b3;
+  --accent: #28be46;
+  --accent-bright: #3fd45c;
+  --accent-ink: #177a2e;
+  --danger: #d64545;
+  --paper: #f5f7fa;
+  --surface: #ffffff;
+  --white: #ffffff;
+  --ink: #001d3a;
+  --muted: rgba(0, 29, 58, 0.74);
+  --label: rgba(0, 29, 58, 0.62);
+  --hairline: rgba(11, 31, 51, 0.12);
+  --hairline-strong: rgba(11, 31, 51, 0.24);
+
+  /* ---------- типографика и ритм ---------- */
+  --font-body: "Kontora", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --r-panel: 8px;
+  --r-pill: 6px;
+  --header-h: 64px;
+  --margin-col: 64px;
+  --gap-col: 40px; /* единый зазор колонок: разворот, регламент */
+
+  max-width: 1160px;
   margin: 0 auto;
+  padding: 40px 24px 80px;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page *,
+.page *::before,
+.page *::after {
+  box-sizing: border-box;
+}
+
+.page a:focus-visible,
+.page button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* ---------------- разворот: слева заголовок+CTA, справа паспорт ---------------- */
+
+.opening {
+  display: grid;
+  grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
+  column-gap: var(--gap-col);
+  align-items: start;
+  padding-bottom: 28px;
+  border-bottom: 3px double var(--hairline-strong);
+  margin-bottom: 40px;
+}
+
+.openingMain {
+  min-width: 0;
+}
+
+.openingSide {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 20px;
 }
 
-/* ---------- Шапка ---------- */
-.hero {
-  background: linear-gradient(135deg, #003466 0%, #0056b3 100%);
-  border-radius: 24px;
-  padding: clamp(28px, 5vw, 48px);
-  color: #fff;
-}
-
-.heroKicker {
-  margin: 0 0 10px;
-  font-size: 13px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  opacity: 0.85;
-}
-
-.heroTitle {
+.folio {
   margin: 0 0 14px;
-  font-size: clamp(30px, 5vw, 44px);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--label);
+}
+
+.headline {
+  margin: 0 0 16px;
+  font-size: 60px;
+  line-height: 64px;
   font-weight: 700;
-  line-height: 1.15;
+  letter-spacing: -1.4px;
+  color: var(--navy);
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 
-.heroText {
+.standfirst {
   margin: 0;
-  max-width: 640px;
-  font-size: clamp(14px, 2vw, 16px);
-  line-height: 1.6;
-  opacity: 0.92;
+  max-width: 68ch;
+  font-size: 17px;
+  line-height: 27px;
+  color: var(--muted);
 }
 
-/* ---------- Личный прогресс ---------- */
-.personalStrip {
+.actionRow {
   display: flex;
-  align-items: center;
-  gap: 16px;
   flex-wrap: wrap;
-  background: #ffffff;
-  border: 1px solid rgba(0, 52, 102, 0.1);
-  border-radius: 18px;
-  padding: 16px 20px;
-  box-shadow: var(--shadow-sm);
+  align-items: center;
+  gap: 12px 22px;
+  margin-top: 24px;
+}
+
+.primaryBtn {
+  display: inline-block;
+  padding: 12px 26px;
+  border-radius: var(--r-pill);
+  background: var(--navy);
+  color: var(--white);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  transition:
+    background-color 160ms ease,
+    transform 160ms ease;
+}
+
+.primaryBtn:hover {
+  background: var(--navy-mid);
+  transform: translateY(-1px);
+}
+
+.primaryBtn:active {
+  background: var(--navy-deep);
+  transform: translateY(0);
+}
+
+/* паспорт документа: компактный dl-определитель в правом столбце */
+
+.passport {
+  margin: 0;
+  border-top: 2px solid var(--navy);
+}
+
+.passportRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.passportTerm {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--label);
+}
+
+.passportValue {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* личная строка: отдельное высказывание под паспортом, тяжелее справочника */
+
+.personal {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline-strong);
 }
 
 .personalLevel {
-  color: #fff;
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
   font-weight: 700;
-  font-size: 14px;
-  padding: 8px 16px;
-  border-radius: 999px;
-  white-space: nowrap;
+  color: var(--navy);
 }
 
-.personalInfo {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-
-.personalInfo strong {
-  color: #003466;
-  font-size: 16px;
-}
-
-.personalInfo span {
-  color: #6c757d;
-  font-size: 13.5px;
+.personalDelta {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 700;
+  color: var(--accent-ink);
 }
 
 .personalLink {
+  margin-top: 2px;
   font-size: 14px;
-  font-weight: 600;
-  color: #0056b3;
+  font-weight: 700;
+  color: var(--steel);
   text-decoration: none;
-  white-space: nowrap;
+  border-bottom: 1px solid transparent;
+  transition: border-color 160ms ease;
 }
 
 .personalLink:hover {
-  text-decoration: underline;
+  border-bottom-color: var(--steel);
 }
 
-/* ---------- Секции ---------- */
+/* ---------------- секции с полем под номер ---------------- */
+
 .section {
-  background: #ffffff;
-  border: 1px solid rgba(0, 52, 102, 0.08);
-  border-radius: 20px;
-  padding: clamp(20px, 3.5vw, 32px);
-  box-shadow: var(--shadow-sm);
-}
-
-.sectionTitle {
-  margin: 0 0 8px;
-  font-size: clamp(21px, 3vw, 26px);
-  color: #003466;
-  line-height: 1.25;
-}
-
-.sectionText {
-  margin: 0 0 18px;
-  color: #495057;
-  font-size: 15px;
-  line-height: 1.6;
-  max-width: 720px;
-}
-
-.sectionNote {
-  margin: 14px 0 0;
-  color: #6c757d;
-  font-size: 13.5px;
-  line-height: 1.55;
-}
-
-/* ---------- Таблицы ---------- */
-.tableWrap {
-  overflow-x: auto;
-  border-radius: 14px;
-  border: 1px solid #e9ecef;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  min-width: 560px;
-  font-size: 14.5px;
-}
-
-.tableCaption {
-  caption-side: top;
-  text-align: left;
-  padding: 14px 16px 4px;
-  font-size: 13px;
-  color: #6c757d;
-}
-
-.table thead th {
-  background: #f2f6fb;
-  color: #003466;
-  text-align: left;
-  padding: 12px 16px;
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  border-bottom: 2px solid #dbe4ee;
-  white-space: nowrap;
-}
-
-.table tbody td,
-.table tbody th {
-  padding: 13px 16px;
-  border-bottom: 1px solid #eef1f5;
-  color: #333;
-  vertical-align: middle;
-}
-
-.table tbody tr:last-child td,
-.table tbody tr:last-child th {
-  border-bottom: none;
-}
-
-.table tbody tr:hover {
-  background: #f8fafd;
-}
-
-.levelCell {
-  font-weight: 700;
-  color: #003466 !important;
-  white-space: nowrap;
-}
-
-.levelDot {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  margin-right: 10px;
-  vertical-align: baseline;
-}
-
-.youTag {
-  display: inline-block;
-  margin-left: 10px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #e8f5e9;
-  color: #1f8b3b;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.numCell {
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.rowHeadCell {
-  color: #003466 !important;
-  font-weight: 600;
-}
-
-.rowHeadHint {
-  display: block;
-  margin-top: 3px;
-  font-size: 12.5px;
-  font-weight: 400;
-  color: #6c757d;
-  white-space: normal;
-}
-
-.matrixCell {
-  text-align: center;
-  font-size: 17px;
-  font-weight: 700;
-  color: #003466;
-  min-width: 90px;
-}
-
-/* Текущий уровень пользователя подсвечивается */
-.rowDone {
-  background: #f6fbf7;
-}
-
-.rowCurrent {
-  background: #e9f4ec;
-  box-shadow: inset 3px 0 0 #28be46;
-}
-
-/* ---------- Бонусы ---------- */
-.bonusGrid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: var(--margin-col) minmax(0, 1fr);
+  gap: 0 20px;
+  padding: 36px 0;
+  border-top: 1px solid var(--hairline);
+  scroll-margin-top: calc(var(--header-h) + 20px);
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 480ms ease,
+    transform 480ms ease;
+}
+
+.sectionShown {
+  opacity: 1;
+  transform: none;
+}
+
+.section:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.sectionIndex {
+  font-size: 15px;
+  line-height: 30px;
+  font-weight: 700;
+  color: var(--label);
+}
+
+.sectionBody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
   gap: 16px;
 }
 
-.bonusCard {
-  background: linear-gradient(135deg, #f2f7fd, #eef3f9);
-  border: 1px solid rgba(0, 52, 102, 0.1);
-  border-radius: 16px;
-  padding: 20px;
-  text-align: center;
-}
-
-.bonusValue {
-  display: block;
-  font-size: 34px;
-  font-weight: 700;
-  color: #0056b3;
-  line-height: 1;
-  margin-bottom: 8px;
-}
-
-.bonusTitle {
-  margin: 0 0 6px;
-  font-size: 16px;
-  color: #003466;
-}
-
-.bonusHint {
+.sectionTitle {
   margin: 0;
-  font-size: 13px;
-  color: #6c757d;
-  line-height: 1.5;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  color: var(--navy);
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 
-/* ---------- Физ-ра ---------- */
-.peList {
+.lead {
+  margin: 0;
+  max-width: 76ch;
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--muted);
+}
+
+.subTitle {
+  margin: 0 0 12px;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* ---------------- 01. ровный ряд ступеней ----------------
+   все карточки на одном базовом уровне; цвет живёт только в засечке;
+   фон панели не тонируется; у текущей — только засечка и метка */
+
+.levelRow {
   list-style: none;
-  margin: 0 0 18px;
+  margin: 8px 0 0;
   padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 14px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-strong) transparent;
+}
+
+.levelRow::-webkit-scrollbar {
+  height: 6px;
+}
+
+.levelRow::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.levelRow::-webkit-scrollbar-thumb {
+  background: var(--hairline-strong);
+  border-radius: 3px;
+}
+
+.levelRow::-webkit-scrollbar-thumb:hover {
+  background: var(--steel);
+}
+
+.step {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  min-width: 148px;
+}
+
+/* общий слот засечки 6px держит ряд ровным:
+   базовое состояние — залитая линейка 3px, прижатая к низу
+   (оно же для гостя, которому статусы ступеней не показываются) */
+.stepRule {
+  display: block;
+  height: 6px;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(
+    to top,
+    var(--tier, var(--steel)) 3px,
+    transparent 3px
+  );
+}
+
+/* будущий уровень: контур 2px с прозрачной серединой;
+   спецификация поднята, чтобы правило не перетёр хвост старого CSS */
+.step.stepFuture .stepRule {
+  background: transparent;
+  border: 2px solid var(--tier, var(--steel));
+  border-radius: 2px;
+}
+
+/* текущий уровень: засечка остаётся в tier-цвете уровня, не в акценте —
+   зелёный в этой зоне живёт только в маркере рейки и в теге «ваш уровень» */
+.step.stepCurrent .stepRule {
+  background: linear-gradient(
+    to top,
+    var(--tier, var(--steel)) 3px,
+    transparent 3px
+  );
+}
+
+.stepInner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 4px 16px;
+  flex: 1;
+}
+
+.stepName {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.stepThreshold {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 28px;
+  line-height: 30px;
+  font-weight: 700;
+  letter-spacing: -0.6px;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepUnit {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--label);
+}
+
+.stepBonus {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+
+.stepPrize {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+
+.stepTag {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--navy-deep);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.stepTagDone {
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+
+/* стальная метка держится ≥ 13px bold — нижняя граница AA на #1266b3 */
+.stepLeft {
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 700;
+  color: var(--steel);
+}
+
+.stepDone .stepName {
+  color: var(--navy);
+}
+
+/* шкала прогресса: позиция засечек и маркера ∝ баллам
+   (см. railPct в JSX: minPoints / topThreshold * 100, не индекс) */
+
+.railWrap {
+  margin-top: 34px; /* место под один ярус подписей над рейкой */
+}
+
+.railWrapCrowded {
+  margin-top: 52px; /* два яруса, когда засечки близко */
+}
+
+.rail {
+  position: relative;
+  display: block;
+  height: 28px;
+}
+
+.railTrack {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: var(--hairline-strong);
+  border-radius: 1px;
+}
+
+.railTick {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 12px;
+  transform: translate(-50%, -50%);
+  background: var(--steel);
+}
+
+/* расширенная зона наведения: по 2-пиксельной риске мышью не попасть,
+   а на ней висит title с именем уровня и порогом */
+.railTick::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+}
+
+.railMarker {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--paper),
+    0 0 0 5px var(--accent);
+}
+
+/* подписи текущей и следующей ступени: середина шкалы не анонимна */
+.railPin {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  color: var(--label);
+  white-space: nowrap;
+}
+
+.railPinHigh {
+  bottom: calc(100% + 26px);
+}
+
+.railLabels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--label);
+  font-variant-numeric: tabular-nums;
+}
+
+.railSkeleton {
+  margin-top: 34px;
+}
+
+/* ---------------- 02. тарифная сетка: дискретный тон ---------------- */
+
+.tableWrap {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-panel);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-strong) transparent;
+}
+
+.tableWrap::-webkit-scrollbar {
+  height: 6px;
+}
+
+.tableWrap::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tableWrap::-webkit-scrollbar-thumb {
+  background: var(--hairline-strong);
+  border-radius: 3px;
+}
+
+.tableWrap::-webkit-scrollbar-thumb:hover {
+  background: var(--steel);
+}
+
+.grid {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.gridCaption {
+  caption-side: top;
+  text-align: left;
+  padding: 14px 18px 4px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--label);
+}
+
+.grid thead th {
+  text-align: left;
+  padding: 12px 18px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--label);
+  border-bottom: 1px solid var(--hairline-strong);
+  white-space: nowrap;
+}
+
+.grid tbody td,
+.grid tbody th {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: middle;
+  color: var(--ink);
+}
+
+.grid tbody tr:last-child td,
+.grid tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.gridRowHead {
+  text-align: left;
+  font-weight: 700;
+  min-width: 220px;
+}
+
+.gridRowHint {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 400;
+  color: var(--label);
+  white-space: normal;
+}
+
+.gridCell {
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  min-width: 96px;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+}
+
+/* три фиксированные ступени тона вместо непрерывного mix */
+.cellLow {
+  background: color-mix(in srgb, var(--steel) 6%, var(--surface));
+}
+
+.cellMid {
+  background: color-mix(in srgb, var(--steel) 12%, var(--surface));
+}
+
+.cellHigh {
+  background: color-mix(in srgb, var(--steel) 20%, var(--surface));
+}
+
+.gridNote {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--label);
+}
+
+/* надбавки — строки протокола, разделены только горизонтальными волосами */
+
+.surcharge {
+  margin-top: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--hairline);
+}
+
+.surchargeTitle {
+  margin: 0 0 6px;
+  font-size: 17px;
+  line-height: 23px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.surchargeLead {
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--muted);
+}
+
+.surchargeList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.surchargeRow {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 18px;
+  align-items: baseline;
+  padding: 12px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.surchargeRow:first-child {
+  border-top: 0;
+}
+
+.surchargeValue {
+  font-size: 30px;
+  line-height: 32px;
+  font-weight: 700;
+  letter-spacing: -0.8px;
+  color: var(--accent-ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.surchargeBody {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.surchargeName {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.surchargeHint {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--muted);
+}
+
+/* ---------------- 03. зачёт по физ-ре: единственный счётчик — «п.N» из данных ---------------- */
+
+.peGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 32px 40px;
+  align-items: start; /* базовые линии двух subTitle совпадают */
+}
+
+.peColumn {
+  min-width: 0;
+}
+
+/* без собственного счётчика: нумерацию несёт только ссылочный «п.N»,
+   иначе два числа на строке расходятся и читаются как опечатка */
+.peList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .peItem {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  background: #f8f9fa;
-  border-radius: 12px;
-  padding: 12px 16px;
-  font-size: 14.5px;
-  color: #333;
+  padding: 12px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.peItem:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.peText {
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--ink);
 }
 
 .pePoint {
-  flex: none;
+  color: var(--steel);
+}
+
+.peRules {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.peRule {
+  padding: 12px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.peRule:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.peRuleTerm {
+  font-size: 15px;
+  line-height: 20px;
   font-weight: 700;
-  color: #0056b3;
-  font-size: 13px;
+  color: var(--ink);
 }
 
-.peFacts {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
+.peRuleText {
+  margin: 4px 0 0;
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--muted);
 }
 
-.peFact {
-  background: #fff8e6;
-  border: 1px solid rgba(212, 160, 23, 0.3);
-  border-radius: 14px;
-  padding: 14px 16px;
+/* ---------------- 04. регламент: документ потоком в две колонки, без коробки ---------------- */
+
+.charter {
+  columns: 2;
+  column-gap: var(--gap-col);
+  column-rule: 1px solid var(--hairline);
+  max-width: calc(76ch * 2 + var(--gap-col)); /* ≤ 76ch на колонку */
 }
 
-.peFact strong {
-  display: block;
-  margin-bottom: 5px;
-  color: #8a6d1a;
-  font-size: 14px;
+.charterGroup {
+  break-inside: avoid;
+  margin: 0 0 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
 }
 
-.peFact span {
-  font-size: 13.5px;
-  color: #5c4d1e;
-  line-height: 1.55;
-}
-
-/* ---------- Регламент ---------- */
-.reglament {
-  background: #f8f9fa;
-  border-radius: 16px;
-  padding: clamp(16px, 3vw, 26px);
-}
-
-.reglament h3 {
-  margin: 18px 0 8px;
-  font-size: 16.5px;
-  color: #003466;
-}
-
-.reglament h3:first-child {
+.charterGroup:first-child {
   margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 
-.reglament p {
-  margin: 0 0 10px;
-  font-size: 14.5px;
-  line-height: 1.65;
-  color: #495057;
+.charterGroup:last-child {
+  margin-bottom: 0;
 }
 
-/* ---------- CTA ---------- */
-.ctaSection {
-  text-align: center;
-  background: linear-gradient(135deg, #003466 0%, #0056b3 100%);
-  border-radius: 24px;
-  padding: clamp(28px, 5vw, 44px);
-  color: #fff;
-}
-
-.ctaSection h2 {
-  margin: 0 0 10px;
-  font-size: clamp(22px, 3.5vw, 30px);
-}
-
-.ctaSection p {
-  margin: 0 auto 20px;
-  max-width: 480px;
-  opacity: 0.92;
-  font-size: 15px;
-  line-height: 1.6;
-}
-
-.ctaBtn {
-  display: inline-block;
-  padding: 13px 30px;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #003466;
+.charterTitle {
+  margin: 0 0 8px;
+  font-size: 16px;
+  line-height: 22px;
   font-weight: 700;
-  font-size: 15px;
+  color: var(--navy);
+  break-after: avoid;
+}
+
+.clause {
+  margin: 0 0 10px;
+  padding-left: 2.9em;
+  text-indent: -2.9em;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--muted);
+  break-inside: avoid;
+}
+
+.clause:last-child {
+  margin-bottom: 0;
+}
+
+/* ---------------- колофон документа ---------------- */
+
+.colophon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px 24px;
+  margin-top: 8px;
+  padding-top: 24px;
+  border-top: 3px double var(--hairline-strong);
+}
+
+.colophonMeta {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--label);
+  font-variant-numeric: tabular-nums;
+}
+
+.colophonLink {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--steel);
   text-decoration: none;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  border-bottom: 1px solid transparent;
+  transition: border-color 160ms ease;
 }
 
-.ctaBtn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+.colophonLink:hover {
+  border-bottom-color: var(--steel);
 }
 
-/* ---------- Адаптивность ---------- */
-@media (max-width: 860px) {
-  .bonusGrid,
-  .peFacts {
+/* ---------------- skeleton ---------------- */
+
+.skeleton {
+  display: inline-block;
+  height: 13px;
+  border-radius: 4px;
+  background: linear-gradient(
+    100deg,
+    var(--hairline) 25%,
+    var(--hairline-strong) 50%,
+    var(--hairline) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* ---------------- адаптив ---------------- */
+
+@media (max-width: 1000px) {
+  .headline {
+    font-size: 46px;
+    line-height: 50px;
+    letter-spacing: -1px;
+  }
+
+  .opening {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 24px;
+  }
+
+  .levelRow {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    gap: 0;
+    overflow-x: visible;
+  }
+
+  .step {
+    min-width: 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .step:last-child {
+    border-bottom: 0;
+  }
+
+  .stepRule {
+    border-radius: 0;
+  }
+
+  .stepInner {
+    padding: 14px 0 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 6px 18px;
+  }
+
+  .stepThreshold {
+    font-size: 24px;
+    line-height: 26px;
+  }
+
+  .stepPrize {
+    grid-column: 1 / -1;
+  }
+
+  .stepTag,
+  .stepTagDone,
+  .stepLeft {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .peGrid {
     grid-template-columns: 1fr;
-  }
-
-  .personalStrip {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .personalLink {
-    margin-left: 0;
+    gap: 24px;
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 720px) {
   .page {
-    gap: 18px;
+    padding: 28px 16px 64px;
   }
 
-  .table {
-    font-size: 13.5px;
+  .section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 28px 0;
   }
 
-  .matrixCell {
-    min-width: 64px;
-    font-size: 15px;
+  .sectionIndex {
+    line-height: 20px;
+  }
+
+  .headline {
+    font-size: 36px;
+    line-height: 40px;
+    letter-spacing: -0.6px;
+  }
+
+  .standfirst {
+    font-size: 16px;
+    line-height: 25px;
+  }
+
+  .sectionTitle {
+    font-size: 23px;
+    line-height: 29px;
+  }
+
+  .surchargeRow {
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .surchargeValue {
+    font-size: 24px;
+    line-height: 26px;
+  }
+
+  .stepInner {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .stepBonus {
+    grid-column: 1 / -1;
+  }
+
+  .charter {
+    columns: 1;
+    column-rule: 0;
+    max-width: 76ch;
+  }
+
+  .clause {
+    padding-left: 2.6em;
+    text-indent: -2.6em;
   }
 }
+
+/* ---------------- reduced motion ---------------- */
 
 @media (prefers-reduced-motion: reduce) {
-  .ctaBtn {
-    transition: none;
+  .page *,
+  .page *::before,
+  .page *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .section {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .skeleton {
+    animation: none;
+    background: var(--hairline);
+  }
+
+  .primaryBtn:hover {
+    transform: none;
   }
 }

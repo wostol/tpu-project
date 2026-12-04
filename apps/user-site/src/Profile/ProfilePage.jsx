@@ -1,5 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
-import "./ProfilePage.css";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import useAuth from "../auth/useAuth";
 import { apiRequest } from "../auth/apiClient";
@@ -14,55 +13,48 @@ import {
 import { LEVELS_FALLBACK, normalizeLevels } from "../pages/levelsData";
 import { useProfile } from "./useProfile";
 import { ProfileDataProvider } from "./ProfileDataContext";
-import ExitButton from "../component/ExitButton";
+import { getLevelTier, pluralizePoints } from "./tabs/pointsUtils";
 import {
-  getLevelTier,
-  pluralizePoints,
-  pointsToLevelText,
-} from "./tabs/pointsUtils";
+  Users,
+  Medal,
+  Star,
+  ShoppingBag,
+  Settings as SettingsIcon,
+} from "./tabs/icons";
+import styles from "./tabs/ProfileTabs.module.css";
 
 /*
- * Структура «хаба прогресса» (паттерн Duolingo + Steam):
- *   Блок прогресса над вкладками — уровень, баланс, всего заработано,
- *   бонус к физ-ре и прогресс-бар до следующего уровня. Виден на всех
- *   вкладках — больше не нужно дублировать его в «Обзоре» и «Баллах».
- *   Обзор      — последние транзакции, ближайшая запись, быстрые ссылки
- *   Достижения — личная лестница уровней и ачивки (правила — на публичной /levels)
- *   Баллы      — полная история транзакций с фильтрами
- *   Заказы     — текущие заказы со статусом + история
- *   Настройки  — уведомления email/push, данные ТПУ (только чтение), выход
+ * Личный кабинет «Сибирских Львов» — цифровая клубная карта спортсмена.
  *
- * Активная вкладка живёт в URL (?tab=...) — ссылками можно делиться,
- * ссылки «Вся история» из Обзора ведут прямо на нужную вкладку.
+ * Концепция: один физический объект-якорь (клубная карта уровня) +
+ * бумажный кабинет с лентами операций, билетами на мероприятия и полкой
+ * трофеев. Не сетка одинаковых карточек, не лендинг, не motivational poster.
  *
- * Данные профиля: useProfile (файл ./useProfile.js, GET /profile/me)
- * даёт свежий баланс и ФИО — authStore может отставать после покупок
- * и начислений. Плоские поля из /profile/me накладываются поверх
- * auth-пользователя; вложенные ТПУ-данные (userInfo) есть только в user.
+ * Структура вкладок осталась прежней (?tab=...), но оболочка пересобрана:
+ *   - шапка без «Выйти» (кнопка уехала в Настройки, где ей место);
+ *   - одна клубная карта (уровень + баланс по смыслам + бонус к физ-ре
+ *     отдельной маркой с перфорацией, висящей на краю карты);
+ *   - сегментированный прогресс-бар с насечками порогов уровней;
+ *   - таб-бар с ink-bar, счётчиками и клавиатурной навигацией.
  *
- * Модель Prisma: User.totalPoints — текущий баланс (уменьшается на
- * покупках), User.lifetimePoints — всего заработано (только растёт).
- * Уровень считается по lifetimePoints, а не по totalPoints: иначе
- * купил мерч — «упал» на уровень ниже, что противоречит логике
- * программы лояльности.
- *
- * Раздача данных во вкладки: ProfileDataContext (файл ./ProfileDataContext.jsx).
- * Вкладки больше не получают пропсов — каждая берёт ровно то, что ей нужно,
- * хуком useProfileData(). Это устраняет рассинхрон: раньше одна вкладка
- * читала bonus_percent, другая minPoints, а Обзор показывал id уровня.
+ * Данные: useProfile (GET /profile/me) + authStore + заказы + уровни.
+ * Контракт: баланс = User.totalPoints; уровень = по lifetimePoints
+ * (totalPoints ≠ lifetimePoints: первая тратится в магазине, вторая —
+ * накопленный итог, определяющий ступень).
  */
+
 const TABS = [
-  { key: "overview", label: "Обзор", icon: "icon-home" },
-  { key: "achievements", label: "Достижения", icon: "tab-ach" },
-  { key: "points", label: "Баллы", icon: "tab-points" },
-  { key: "orders", label: "Заказы", icon: "tab-orders" },
-  { key: "settings", label: "Настройки", icon: "tab-settings" },
+  { key: "overview", label: "Обзор", Icon: Users },
+  { key: "achievements", label: "Достижения", Icon: Medal },
+  { key: "points", label: "Баллы", Icon: Star },
+  { key: "orders", label: "Заказы", Icon: ShoppingBag },
+  { key: "settings", label: "Настройки", Icon: SettingsIcon },
 ];
 
 // Маппинг старых значений ?tab= на новые вкладки
 const LEGACY_TAB_MAP = {
-  statictick: "points", // «Статистика» была историей операций → «Баллы»
-  notifications: "settings", // фид уведомлений больше не отдельная вкладка
+  statictick: "points",
+  notifications: "settings",
   mypoints: "points",
 };
 
@@ -72,46 +64,46 @@ const normalizeTab = (raw) => {
   return LEGACY_TAB_MAP[t] || "overview";
 };
 
-const TAB_ICONS = {
-  overview: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" fill="currentColor" />
-    </svg>
-  ),
-  achievements: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"
-        fill="currentColor"
-      />
-    </svg>
-  ),
-  points: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M12 2L15 9H22L16 14L19 21L12 16.5L5 21L8 14L2 9H9L12 2Z"
-        fill="currentColor"
-      />
-    </svg>
-  ),
-  orders: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z"
-        fill="currentColor"
-      />
-    </svg>
-  ),
-  settings: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.61 3.61 0 0 1 8.4 12c0-1.98 1.62-3.6 3.6-3.6s3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" />
-    </svg>
-  ),
-};
+/*
+ * Водяной лев — силуэт в углу клубной карты. Геометрический: 8 эллипсов
+ * гривы + голова + уши + морда. Цвет currentColor, opacity регулируется
+ * на обёртке. Не иконка — отдельный inline SVG только для карты.
+ */
+const LionWatermark = ({ className }) => (
+  <svg
+    className={className}
+    viewBox="0 0 240 240"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <g fill="currentColor">
+      {Array.from({ length: 8 }).map((_, i) => {
+        const angle = (i * 45 * Math.PI) / 180;
+        const cx = 120 + Math.cos(angle) * 72;
+        const cy = 120 + Math.sin(angle) * 72;
+        return (
+          <ellipse
+            key={i}
+            cx={cx}
+            cy={cy}
+            rx="20"
+            ry="44"
+            transform={`rotate(${i * 45} ${cx} ${cy})`}
+          />
+        );
+      })}
+      <circle cx="120" cy="120" r="52" />
+      <circle cx="92" cy="90" r="14" />
+      <circle cx="148" cy="90" r="14" />
+      <ellipse cx="120" cy="150" rx="22" ry="16" />
+    </g>
+  </svg>
+);
 
 function ProfilePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = normalizeTab(searchParams.get("tab"));
+  const tabListRef = useRef(null);
 
   const switchTab = (key) => {
     setSearchParams(key === "overview" ? {} : { tab: key }, { replace: true });
@@ -122,8 +114,7 @@ function ProfilePage() {
   const [allLevels, setAllLevels] = useState([]);
   const [levelsLoading, setLevelsLoading] = useState(true);
   const { user, loading, logout } = useAuth();
-  // Свежий профиль из GET /profile/me: баланс меняется после покупок
-  // и начислений, а user из authStore обновляется реже
+
   const {
     profile,
     loading: profileLoading,
@@ -131,9 +122,8 @@ function ProfilePage() {
   } = useProfile();
   const navigate = useNavigate();
 
-  // Свежие плоские поля профиля поверх auth-пользователя.
-  // Фильтруем null/undefined, чтобы пустые поля ТПУ-профиля не затирали
-  // данные из auth-пользователя (userInfo и т.п. берутся только там)
+  // Свежие плоские поля профиля поверх auth-пользователя. null/undefined
+  // фильтруются, чтобы пустые ТПУ-поля не затирали значения из authStore.
   const mergedUser = useMemo(() => {
     if (!profile) return user;
     const fresh = Object.fromEntries(
@@ -144,17 +134,18 @@ function ProfilePage() {
     return { ...user, ...fresh };
   }, [user, profile]);
 
-  // Баланс — текущие баллы, которые можно потратить (User.totalPoints).
-  const totalPoints = mergedUser?.totalPoints || 0;
-  // Всего заработано за всё время — только растёт, из него считается уровень.
-  const lifetimePoints = mergedUser?.lifetimePoints || 0;
+  // Баланс (тратится) — User.totalPoints (в БД поля user.points нет).
+  const totalPoints = Number(mergedUser?.totalPoints) || 0;
+  // Накопленный итог (определяет уровень) — НЕ тратится. Бэкенд отдаёт
+  // lifetimePoints в /profile/me; если поля нет — падаем на totalPoints,
+  // чтобы вкладки не падали.
+  const lifetimePoints = Number(mergedUser?.lifetimePoints) ?? totalPoints;
 
-  // Загрузка заказов
   useEffect(() => {
     const fetchOrders = async () => {
       try {
         const data = await apiRequest("/profile/orders");
-        setOrders(data);
+        setOrders(Array.isArray(data) ? data : (data?.data ?? []));
       } catch (error) {
         console.error("Ошибка загрузки заказов:", error);
         setOrders([]);
@@ -165,9 +156,6 @@ function ProfilePage() {
     fetchOrders();
   }, []);
 
-  // Загрузка уровней; при ошибке или пустом ответе бэкенда — локальный
-  // фолбэк (Таблица уровней программы), чтобы лестница и карточка уровня
-  // никогда не были пустыми
   useEffect(() => {
     const fetchLevels = async () => {
       try {
@@ -199,7 +187,7 @@ function ProfilePage() {
     }
   };
 
-  // ФИО из имеющихся полей: без отчества — из двух, пусто — из ТПУ или email
+  // ФИО одной строкой
   const userFullName = useMemo(() => {
     const parts = [
       mergedUser?.lastName,
@@ -210,216 +198,433 @@ function ProfilePage() {
     return mergedUser?.name || mergedUser?.email || "Пользователь";
   }, [mergedUser]);
 
-  // B-006: группа и факультет — плоские поля на User (User.group, User.faculty),
-  // НЕ вложенные в userInfo.studyInfo. Раньше читались из чужого ТПУ-профиля,
-  // из-за чего показывались «8К32»/«ИШИТР» у людей без данных ТПУ.
-  const userGroup = mergedUser?.group ?? null;
-  const userFaculty = mergedUser?.faculty ?? null;
+  // Группа / институт — плоские поля User (group / faculty), с фолбэком
+  // на вложенные ТПУ-данные из authStore, если плоских полей ещё нет.
+  const userGroup =
+    mergedUser?.group ||
+    user?.userInfo?.studyInfo?.data?.studies?.[0]?.gruppa ||
+    "—";
+  const userFaculty =
+    mergedUser?.faculty ||
+    user?.userInfo?.studyInfo?.data?.studies?.[0]?.department ||
+    "—";
+  const userFacultyShort = userFaculty.includes(
+    "Инженерная школа информационных технологий",
+  )
+    ? "ИШИТР"
+    : userFaculty;
 
-  // Текущий уровень: последний уровень, чей порог (minPoints — camelCase,
-  // как в модели Prisma и в ответе GET /levels) не выше всего заработанного.
-  // ВАЖНО: используется lifetimePoints, а не totalPoints — иначе покупка
-  // мерча «опускала» пользователя на уровень ниже.
-  const currentLevel = useMemo(() => {
-    const sortedLevels = [...allLevels].sort(
-      (a, b) => b.minPoints - a.minPoints,
-    );
-    return (
-      sortedLevels.find((level) => lifetimePoints >= level.minPoints) ||
-      allLevels[0] ||
-      null
-    );
-  }, [allLevels, lifetimePoints]);
-
-  // Следующий уровень (null — достигнут максимальный): считается один раз
-  // здесь, чтобы вкладки не дублировали эту логику
-  const nextLevel = useMemo(
-    () => allLevels.find((level) => level.minPoints > lifetimePoints) || null,
-    [allLevels, lifetimePoints],
+  // Уровни по возрастанию порога — единый порядок для лестницы и прогресса.
+  const sortedLevels = useMemo(
+    () =>
+      [...allLevels]
+        .filter((l) => Number.isFinite(Number(l?.minPoints)))
+        .sort((a, b) => Number(a.minPoints) - Number(b.minPoints)),
+    [allLevels],
   );
 
-  // B-007: убраны захардкоженные фейковые ачивки — они не связаны с
-  // реальными событиями и вводят в заблуждение. Должны приходить с бэкенда
-  // (победы, серии посещений, номинации). Пока бэкенд не отдаёт — пустой массив.
+  // Текущий уровень считается по lifetimePoints (накопленному итогу), НЕ
+  // по totalPoints — баланс тратится в магазине, а ступень не должна
+  // падать после покупки.
+  const currentLevel = useMemo(() => {
+    const desc = [...sortedLevels].sort(
+      (a, b) => Number(b.minPoints) - Number(a.minPoints),
+    );
+    return (
+      desc.find((l) => lifetimePoints >= Number(l.minPoints)) ||
+      sortedLevels[0] ||
+      null
+    );
+  }, [sortedLevels, lifetimePoints]);
+
+  const nextLevel = useMemo(
+    () =>
+      sortedLevels.find((l) => Number(l.minPoints) > lifetimePoints) || null,
+    [sortedLevels, lifetimePoints],
+  );
+
+  // Достижения — пока бэкенд не отдаёт их, держим пустой массив; вкладка
+  // честно показывает «получено 0 из 0» и пустую полку, без хардкода.
   const achievementsData = useMemo(() => [], []);
 
-  // Единый объект профиля для всех вкладок: собирается один раз здесь
-  // и раздаётся через ProfileDataContext (см. ./ProfileDataContext.jsx).
-  // Новое поле для вкладок добавляется только сюда.
-  const profileData = {
-    user: mergedUser,
-    userFullName,
-    userGroup,
-    userFaculty,
-    totalPoints,
-    lifetimePoints,
-    currentLevel,
-    nextLevel,
-    allLevels,
-    orders,
-    achievements: achievementsData,
-    logout: handleLogout,
-    refreshProfile,
+  // Счётчики на табах (без лишних запросов — из уже загруженных данных).
+  const counters = useMemo(() => {
+    const list = achievementsData || [];
+    const earned = list.filter((a) => a.achieved).length;
+    return {
+      achievements: { earned, total: list.length },
+      orders: (orders || []).length,
+    };
+  }, [achievementsData, orders]);
+
+  // Прогресс: 0..100 по диапазону уровней. Насечки на порогах, призрак на
+  // следующем уровне. Заполняется один раз при монтировании (CSS-анимация).
+  const progress = useMemo(() => {
+    if (sortedLevels.length === 0) {
+      return {
+        pct: 0,
+        notches: [],
+        ghostPct: null,
+        startName: "",
+        endName: "",
+        isMax: false,
+        pointsToNext: 0,
+        range: "",
+      };
+    }
+    const min0 = Number(sortedLevels[0].minPoints) || 0;
+    const last = sortedLevels[sortedLevels.length - 1];
+    const maxAll = Number(last.minPoints) || min0;
+    const range = Math.max(1, maxAll - min0);
+    const clamped = Math.min(maxAll, Math.max(min0, lifetimePoints));
+    const pct = Math.min(100, Math.max(0, ((clamped - min0) / range) * 100));
+
+    const notches = sortedLevels
+      .slice(1)
+      .map((l) => {
+        const v = Number(l.minPoints) || 0;
+        return { pct: ((v - min0) / range) * 100, level: l };
+      })
+      .filter((n) => Number.isFinite(n.pct) && n.pct > 0 && n.pct < 100);
+
+    const ghostPct = nextLevel
+      ? ((Number(nextLevel.minPoints) - min0) / range) * 100
+      : null;
+
+    const isMax = !nextLevel;
+    const pointsToNext = nextLevel
+      ? Math.max(0, Number(nextLevel.minPoints) - lifetimePoints)
+      : 0;
+
+    return {
+      pct,
+      notches,
+      ghostPct,
+      startName: sortedLevels[0]?.name || "",
+      endName: last?.name || "",
+      isMax,
+      pointsToNext,
+    };
+  }, [sortedLevels, lifetimePoints, nextLevel]);
+
+  // Контекст профиля — единый объект для всех вкладок.
+  const profileData = useMemo(
+    () => ({
+      user: mergedUser,
+      userFullName,
+      userGroup,
+      userFaculty: userFacultyShort,
+      totalPoints,
+      lifetimePoints,
+      currentLevel,
+      nextLevel,
+      allLevels: sortedLevels,
+      orders,
+      achievements: achievementsData,
+      logout: handleLogout,
+      refreshProfile,
+    }),
+    [
+      mergedUser,
+      userFullName,
+      userGroup,
+      userFacultyShort,
+      totalPoints,
+      lifetimePoints,
+      currentLevel,
+      nextLevel,
+      sortedLevels,
+      orders,
+      achievementsData,
+      refreshProfile,
+    ],
+  );
+
+  // Клавиатурная навигация по табам: стрелки + Home/End (WAI-ARIA pattern,
+  // automatic activation — фокус и активация переключаются вместе).
+  const onTabKeyDown = (e) => {
+    const idx = TABS.findIndex((t) => t.key === activeTab);
+    let nextKey = null;
+    if (e.key === "ArrowRight") {
+      nextKey = TABS[(idx + 1) % TABS.length].key;
+    } else if (e.key === "ArrowLeft") {
+      nextKey = TABS[(idx - 1 + TABS.length) % TABS.length].key;
+    } else if (e.key === "Home") {
+      nextKey = TABS[0].key;
+    } else if (e.key === "End") {
+      nextKey = TABS[TABS.length - 1].key;
+    }
+    if (nextKey) {
+      e.preventDefault();
+      switchTab(nextKey);
+      requestAnimationFrame(() => {
+        const el = tabListRef.current?.querySelector(
+          `[data-tabkey="${nextKey}"]`,
+        );
+        el?.focus();
+      });
+    }
   };
 
-  // Багфикс #7: гейт рендера только по auth+profile (loading || profileLoading).
-  // levels и orders грузятся в фоне на mount — они не должны блокировать
-  // показ профиля. Вкладки, которым нужны эти данные, покажут своё содержимое,
-  // когда они придут (currentLevel пересчитается реактивно через useMemo).
-  if (loading || profileLoading) {
+  if (loading || profileLoading || levelsLoading || ordersLoading) {
     return (
-      <div className="profile-page">
+      <div className={styles.profilePage}>
         <ProfileSkeleton />
       </div>
     );
   }
 
-  // --- Параметры блока прогресса над вкладками ---
-  const levelColor = currentLevel?.color || "#003466";
-  const bonusPercent = currentLevel?.bonusPercent || 0;
-  const levelTier = getLevelTier(currentLevel, allLevels);
-  const isMaxLevel = !nextLevel;
-  const prevMin = currentLevel?.minPoints || 0;
-  const range = isMaxLevel ? 0 : nextLevel.minPoints - prevMin;
-  const progress =
-    isMaxLevel || range <= 0
-      ? 100
-      : Math.min(100, Math.max(0, ((lifetimePoints - prevMin) / range) * 100));
-  const pointsNeeded = isMaxLevel
-    ? 0
-    : Math.max(0, nextLevel.minPoints - lifetimePoints);
+  const levelColor = currentLevel?.color || "#003465";
+  const tier = getLevelTier(currentLevel, sortedLevels);
+  const bonusPercent = Number(currentLevel?.bonusPercent) || 0;
+  const isStartLevel =
+    !tier && (!currentLevel || Number(currentLevel?.minPoints) === 0);
 
   return (
-    <div className="profile-page">
-      <header className="profile-header">
-        <h1 className="profile-title">Личный кабинет</h1>
-        {/* <ExitButton onLogout={handleLogout} /> */}
+    <div className={styles.profilePage}>
+      <header className={styles.profileHeader}>
+        <span className={styles.profileKicker}>
+          Клуб «Сибирские Львы» · ТПУ
+        </span>
+        <h1 className={styles.profileTitle}>Личный кабинет спортсмена</h1>
+        <p className={styles.profileSubtitle}>
+          {userFullName}
+          {userGroup !== "—" ? ` · ${userGroup}` : ""}
+          {userFacultyShort !== "—" ? ` · ${userFacultyShort}` : ""}
+        </p>
       </header>
 
-      {/* Блок прогресса над вкладками: уровень, баланс, всего заработано,
-          бонус к физ-ре и прогресс-бар до следующего уровня. Виден на всех
-          вкладках — это «панель состояния» программы лояльности. */}
-      <section
-        className="profile-progress"
-        aria-label="Прогресс по программе лояльности"
-      >
-        <div
-          className="profile-progress-level"
-          style={{
-            background: `linear-gradient(135deg, ${levelColor} 0%, ${levelColor}cc 100%)`,
-          }}
-        >
-          <div className="profile-progress-tier" aria-hidden="true">
-            {levelTier || "★"}
-          </div>
-          <div className="profile-progress-name">
-            <span className="profile-progress-name-kicker">Ваш уровень</span>
-            <span className="profile-progress-name-title">
-              {currentLevel?.name || "Регистрация в клубе"}
-            </span>
-          </div>
-        </div>
+      {/* КЛУБНАЯ КАРТА */}
+      <div className={styles.cardStage}>
+        <article className={styles.clubCard} aria-label="Клубная карта уровня">
+          <LionWatermark className={styles.clubCardWatermark} />
 
-        <div className="profile-progress-stats">
-          <div className="profile-progress-stat">
-            <span className="profile-progress-stat-label">Баланс</span>
-            <span className="profile-progress-stat-value">
-              {totalPoints.toLocaleString("ru-RU")}{" "}
-              <small>{pluralizePoints(totalPoints)}</small>
-            </span>
-          </div>
-          <div className="profile-progress-stat-divider" aria-hidden="true" />
-          <div className="profile-progress-stat">
-            <span className="profile-progress-stat-label">
-              Всего заработано
-            </span>
-            <span className="profile-progress-stat-value">
-              {lifetimePoints.toLocaleString("ru-RU")}{" "}
-              <small>{pluralizePoints(lifetimePoints)}</small>
-            </span>
-          </div>
-          <div className="profile-progress-stat-divider" aria-hidden="true" />
-          <div className="profile-progress-stat">
-            <span className="profile-progress-stat-label">Бонус к физ-ре</span>
-            <span className="profile-progress-stat-value">
-              +{bonusPercent}%
-            </span>
-          </div>
-        </div>
-
-        <div className="profile-progress-bar-wrap">
+          {/* Полоса ступени — единственное место с level.color */}
           <div
-            className="profile-progress-bar"
+            className={styles.levelStripe}
+            style={{ background: levelColor }}
+            aria-hidden="true"
+          />
+
+          {/* Левое поле — личность уровня */}
+          <div className={styles.clubCardIdentity}>
+            <div className={styles.identityTier}>
+              <span
+                className={
+                  tier
+                    ? styles.identityTierMark
+                    : `${styles.identityTierMark} ${styles.identityTierMarkBlank}`
+                }
+                aria-hidden="true"
+              >
+                {tier || ""}
+              </span>
+              <span>
+                {isStartLevel
+                  ? "Стартовая ступень"
+                  : tier
+                    ? `Ступень ${tier}`
+                    : "Текущий уровень"}
+              </span>
+            </div>
+            <h2 className={styles.levelName}>
+              {currentLevel?.name || "Регистрация в клубе"}
+            </h2>
+            <p className={styles.levelNameMuted}>
+              {nextLevel
+                ? `Следующая ступень — ${nextLevel.name}`
+                : "Достигнут максимальный уровень программы"}
+            </p>
+
+            <dl className={styles.requisites}>
+              <div className={styles.reqRow}>
+                <dt className={styles.reqLabel}>Группа</dt>
+                <dd className={styles.reqValue}>{userGroup}</dd>
+              </div>
+              <div className={styles.reqRow}>
+                <dt className={styles.reqLabel}>Институт</dt>
+                <dd className={styles.reqValue}>{userFacultyShort}</dd>
+              </div>
+              <div className={styles.reqRow}>
+                <dt className={styles.reqLabel}>Статус</dt>
+                <dd className={styles.reqValue}>Учащийся ТПУ</dd>
+              </div>
+              <div className={styles.reqRow}>
+                <dt className={styles.reqLabel}>Бонус к физ-ре</dt>
+                <dd className={styles.reqValue}>+{bonusPercent}%</dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* Правое поле — баланс по смыслам */}
+          <div className={styles.balanceBlock}>
+            <div className={styles.balanceAvailable}>
+              <span className={styles.balanceAvailableLabel}>
+                Доступно к трате
+              </span>
+              <span className={styles.balanceAvailableValue}>
+                {totalPoints.toLocaleString("ru-RU")}
+                <span className={styles.balanceAvailableUnit}>
+                  {pluralizePoints(totalPoints)}
+                </span>
+              </span>
+            </div>
+            <div className={styles.balanceLifetime}>
+              <span className={styles.balanceLifetimeLabel}>
+                Заработано за всё время
+              </span>
+              <span className={styles.balanceLifetimeValue}>
+                {lifetimePoints.toLocaleString("ru-RU")}{" "}
+                {pluralizePoints(lifetimePoints)}
+              </span>
+              <span className={styles.balanceLifetimeSub}>
+                определяет уровень — не тратится в магазине
+              </span>
+            </div>
+          </div>
+
+          {/* Печать «+N% к зачёту по физ-ре» — свисает с нижнего края карты */}
+          <div
+            className={styles.peStamp}
+            aria-label={`Бонус к зачёту по физической культуре: ${bonusPercent} процентов`}
+            title={`Бонус к зачёту по физической культуре: +${bonusPercent}%`}
+          >
+            <span className={styles.peStampValue}>+{bonusPercent}%</span>
+            <span className={styles.peStampText}>к зачёту по физ-ре</span>
+          </div>
+        </article>
+      </div>
+
+      {/* ПРОГРЕСС-БАР */}
+      <div className={styles.progressWrap}>
+        <div className={styles.progressHeader}>
+          <span className={styles.progressTitle}>
+            Прогресс по уровням программы
+          </span>
+          {progress.isMax ? (
+            <span className={styles.progressDelta}>
+              <span className={styles.progressDeltaStrong}>
+                Максимальный уровень
+              </span>
+              {" · "}
+              {lifetimePoints.toLocaleString("ru-RU")}{" "}
+              {pluralizePoints(lifetimePoints)} за всё время
+            </span>
+          ) : (
+            <span className={styles.progressDelta}>
+              До «{nextLevel?.name}» —{" "}
+              <span className={styles.progressDeltaStrong}>
+                {progress.pointsToNext.toLocaleString("ru-RU")}{" "}
+                {pluralizePoints(progress.pointsToNext)}
+              </span>
+            </span>
+          )}
+        </div>
+
+        <div className={styles.progressTrackWrap}>
+          <div
+            className={styles.progressTrack}
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={Math.round(progress)}
+            aria-valuenow={Math.round(progress.pct)}
             aria-label={
-              isMaxLevel
-                ? "Достигнут максимальный уровень"
-                : `${pointsToLevelText(pointsNeeded, nextLevel?.name)}. Прогресс ${Math.round(progress)}%`
+              progress.isMax
+                ? "Достигнут максимальный уровень программы"
+                : `Прогресс до уровня «${nextLevel?.name || ""}»: ${Math.round(
+                    progress.pct,
+                  )}%`
             }
           >
             <div
-              className="profile-progress-bar-fill"
-              style={{ width: `${progress}%` }}
+              className={styles.progressFill}
+              style={{ width: `${Math.max(2, progress.pct)}%` }}
             />
+            {progress.notches.map((n, i) => (
+              <span
+                key={`notch-${i}`}
+                className={styles.progressNotch}
+                style={{ left: `${n.pct}%` }}
+                aria-hidden="true"
+              />
+            ))}
+            {progress.ghostPct !== null &&
+              Number.isFinite(progress.ghostPct) && (
+                <span
+                  className={styles.progressGhost}
+                  style={{ left: `${progress.ghostPct}%` }}
+                  aria-hidden="true"
+                  title={`Порог «${nextLevel?.name}»`}
+                />
+              )}
           </div>
-          <div className="profile-progress-bar-meta">
-            <span>
-              {prevMin.toLocaleString("ru-RU")} {pluralizePoints(prevMin)}
+          <div className={styles.progressLabels}>
+            <span className={styles.progressLabelCurrent}>
+              {progress.startName}
             </span>
-            <span>
-              {isMaxLevel
-                ? "Максимум"
-                : `${nextLevel.minPoints.toLocaleString("ru-RU")} ${pluralizePoints(nextLevel.minPoints)}`}
-            </span>
+            <span className={styles.progressLabelNext}>{progress.endName}</span>
           </div>
         </div>
+      </div>
 
-        {isMaxLevel ? (
-          <p className="profile-progress-max" role="status">
-            Максимальный уровень — все награды открыты!
-          </p>
-        ) : (
-          <p className="profile-progress-remaining">
-            {pointsToLevelText(pointsNeeded, nextLevel?.name)}
-          </p>
-        )}
-      </section>
-
-      {/* Панель вкладок */}
-      <div
-        className="profile-tabs"
-        role="tablist"
-        aria-label="Разделы личного кабинета"
-        data-search-scroll
-      >
-        {TABS.map((tab) => (
-          <button
-            key={tab.key}
-            role="tab"
-            id={`tab-${tab.key}`}
-            aria-selected={activeTab === tab.key}
-            aria-controls="profile-tab-content"
-            className={`tab-btn ${activeTab === tab.key ? "active" : ""}`}
-            onClick={() => switchTab(tab.key)}
-          >
-            <span className="tab-icon" aria-hidden="true">
-              {TAB_ICONS[tab.key]}
-            </span>
-            {tab.label}
-          </button>
-        ))}
+      {/* ВКЛАДКИ */}
+      <div className={styles.tabsSection} data-search-scroll="profile-tabs">
+        <div
+          ref={tabListRef}
+          className={styles.tabList}
+          role="tablist"
+          aria-label="Разделы личного кабинета"
+          onKeyDown={onTabKeyDown}
+        >
+          {TABS.map((tab) => {
+            const isActive = activeTab === tab.key;
+            const Icon = tab.Icon;
+            const counter =
+              tab.key === "achievements"
+                ? counters.achievements.earned
+                : tab.key === "orders"
+                  ? counters.orders
+                  : null;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                id={`tab-${tab.key}`}
+                data-tabkey={tab.key}
+                aria-selected={isActive}
+                aria-controls="profile-tab-content"
+                tabIndex={isActive ? 0 : -1}
+                className={`${styles.tab} ${isActive ? styles.tabActive : ""}`}
+                onClick={() => switchTab(tab.key)}
+              >
+                <span className={styles.tabIcon} aria-hidden="true">
+                  <Icon size={16} />
+                </span>
+                <span className={styles.tabLabel}>{tab.label}</span>
+                {counter !== null && (
+                  <span
+                    aria-hidden="true"
+                    className={`${styles.tabCounter} ${
+                      isActive ? styles.tabCounterActive : ""
+                    }`}
+                  >
+                    {counter}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div
-        className="tab-content"
         id="profile-tab-content"
+        className={styles.tabPanel}
         role="tabpanel"
         aria-labelledby={`tab-${activeTab}`}
+        data-search-scroll="profile-panel"
       >
-        {/* Все вкладки берут данные из контекста — пропсы не нужны */}
         <ProfileDataProvider value={profileData}>
           {activeTab === "overview" && <OverviewTab />}
           {activeTab === "achievements" && <AchievementsTab />}

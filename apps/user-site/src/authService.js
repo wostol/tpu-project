@@ -1,37 +1,44 @@
 // services/authService.js
-import { oauthRedirect, oauthCodeHandler } from './AuthHandler.js';
-import { API_BASE_URL } from './config';
+import { oauthRedirect, oauthCodeHandler } from "./AuthHandler.js";
+import { API_BASE_URL } from "./config";
 
 class AuthService {
   constructor() {
-    this.userKey = 'user_data';
+    this.userKey = "user_data";
   }
 
   login() {
     oauthRedirect();
   }
 
-async logout() {
+  async logout() {
     // 1. Мгновенная локальная очистка
     localStorage.removeItem(this.userKey);
-    sessionStorage.removeItem('code_verifier');
-    sessionStorage.removeItem('oauth_state');
+    sessionStorage.removeItem("code_verifier");
+    sessionStorage.removeItem("oauth_state");
 
     try {
       // 2. Асинхронный запрос на бэкенд
       const response = await fetch(`${API_BASE_URL}/auth/logout`, {
-        method: 'POST',
-        credentials: 'include',
+        method: "POST",
+        credentials: "include",
       });
-      
+
       if (response.ok) {
-        console.log('[AuthService] Server logout successful');
+        console.log("[AuthService] Server logout successful");
       } else {
-        console.warn('[AuthService] Server logout returned non-OK status:', response.status);
+        console.warn(
+          "[AuthService] Server logout returned non-OK status:",
+          response.status,
+        );
       }
     } catch (error) {
-      console.warn('[AuthService] Server logout failed, but continuing with local cleanup:', error.message);
+      console.warn(
+        "[AuthService] Server logout failed, but continuing with local cleanup:",
+        error.message,
+      );
     }
+    // ❌ window.location.href = '/' удалён
   }
 
   async handleCallback(searchParams) {
@@ -42,32 +49,37 @@ async logout() {
         return false;
       }
 
-      console.log('📡 Отправка кода на бэкенд...');
-      const tokenData = await this.exchangeCodeForToken(result.code, result.codeVerifier);
+      console.log("📡 Отправка кода на бэкенд...");
+      const tokenData = await this.exchangeCodeForToken(
+        result.code,
+        result.codeVerifier,
+        result.state,
+      );
 
       if (tokenData && tokenData.user) {
         this.setUser(tokenData.user);
-        console.log('✅ Пользователь авторизован:', tokenData.user.email);
+        console.log("✅ Пользователь авторизован:", tokenData.user.email);
         return true;
       }
 
       return false;
     } catch (error) {
-      console.error('❌ Ошибка при обработке callback:', error);
+      console.error("❌ Ошибка при обработке callback:", error);
       return false;
     }
   }
 
-  async exchangeCodeForToken(code, codeVerifier) {
+  async exchangeCodeForToken(code, codeVerifier, state) {
     const response = await fetch(`${API_BASE_URL}/auth/login`, {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
-      credentials: 'include',
+      credentials: "include",
       body: JSON.stringify({
         code: code,
-        codeVerifier: codeVerifier
+        codeVerifier: codeVerifier,
+        state: state || undefined,
       }),
     });
 
@@ -79,7 +91,7 @@ async logout() {
         const errData = await response.json();
         serverMessage = Array.isArray(errData.message)
           ? errData.message.join("; ")
-          : (errData.message || serverMessage);
+          : errData.message || serverMessage;
       } catch {
         /* тело не JSON — оставляем статус */
       }
@@ -87,7 +99,7 @@ async logout() {
     }
 
     const data = await response.json();
-    console.log('✅ Данные получены');
+    console.log("✅ Данные получены");
     return data;
   }
 

@@ -1,22 +1,24 @@
-import { IsString, IsNotEmpty } from 'class-validator'
+import { IsString, IsNotEmpty, IsOptional } from "class-validator";
 
 /**
  * DTO для входа через TPU OAuth (code flow с PKCE).
  * Endpoint: POST /api/auth/login
  *
- * Тело: { code, codeVerifier }
+ * Тело: { code, codeVerifier, state? }
  *
- * ВАЖНО: сейчас TPU бэкенд недоступен, и этот эндпоинт возвращает 501 Not Implemented.
- * Когда бэкенд TPU оживёт — здесь будет логика обмена code → token.
- * Заглушка оставлена, чтобы совпадало с тем, что фронтенд вызывает
- * в authService.exchangeCodeForToken().
+ * state — обязателен по доке ТПУ для обмена token.
+ * Фронтенд (AuthHandler.oauthCodeHandler) возвращает state из URL callback.
  */
 export class TpuLoginDto {
   @IsString()
   @IsNotEmpty()
-  code!: string
+  code!: string;
 
   @IsString()
   @IsNotEmpty()
-  codeVerifier!: string
+  codeVerifier!: string;
+
+  @IsString()
+  @IsOptional()
+  state?: string;
 }

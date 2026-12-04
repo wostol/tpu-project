@@ -1,258 +1,538 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import styles from "./ProfileTabs.module.css";
 import { apiRequest } from "../../auth/apiClient";
 import { useProfileData } from "../ProfileDataContext";
-import { getTypeMeta, formatDate, formatEventDate } from "./pointsUtils";
-
-/* ---------- иконки ---------- */
-const GiftIcon = () => (
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    <path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z" />
-  </svg>
-);
-
-const CalendarIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M8 2v4M16 2v4M3 10h18" />
-    <rect x="3" y="4" width="18" height="18" rx="2" />
-  </svg>
-);
-
-const ArrowIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M5 12h14M13 6l6 6-6 6" />
-  </svg>
-);
-
-const StarIcon = () => (
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    <path d="M12 2L15 9H22L16 14L19 21L12 16.5L5 21L8 14L2 9H9L12 2Z" />
-  </svg>
-);
-
-/* Приветствие по времени суток */
-const getGreeting = () => {
-  const h = new Date().getHours();
-  if (h >= 5 && h < 12) return "Доброе утро";
-  if (h >= 12 && h < 18) return "Добрый день";
-  return "Добрый вечер";
-};
+import {
+  getTypeMeta,
+  formatDate,
+  formatEventDate,
+  pluralizePoints,
+} from "./pointsUtils";
+import {
+  Calendar,
+  Location,
+  Clock,
+  ArrowRight,
+  Trophy,
+  ShoppingBag,
+  Sparkle,
+  Retry,
+  Plus,
+  Minus,
+  Receipt,
+} from "./icons";
 
 /*
- * Вкладка «Обзор» — хаб навигации по личному кабинету.
+ * Вкладка «Обзор» — лист фактов, а не приветствие.
  *
- * Карточка уровня, баланс, прогресс и метрики переехали в блок прогресса
- * над вкладками (см. ProfilePage.jsx) — теперь они видны на всех вкладках,
- * а не дублируются в «Обзоре» и «Баллах».
+ * Сверху — узкая лента с тремя производными от данных фактами:
+ *   - баллов на этой неделе (по последним операциям);
+ *   - событий впереди (записан и startDate > сейчас);
+ *   - заказов готово к выдаче.
+ * Если фактов нет — честная пустая строка вместо «загрузки…».
  *
- * Здесь остаются:
- *   1. Приветствие по времени суток с группой и факультетом.
- *   2. Обзорная сетка: последние транзакции + ближайшая запись.
- *   3. Быстрые ссылки на Мероприятия / Магазин / Правила.
+ * Ниже — билет на ближайшее мероприятие (дата-блок, роль-чип, обратный
+ * отсчёт «через N дней», место, CTA) и лента последних операций
+ * (со скелетонами и retry на ошибку сети). В конце — ряд быстрых ссылок
+ * (НЕ три одинаковые карточки) и тихий намёк «до следующего уровня N».
  *
- * Все данные берутся из ProfileDataContext (useProfileData) — пропсы не нужны.
+ * Данные берутся из ProfileDataContext (useProfileData) + локальные
+ * fetch-эффекты для операций и записей.
  */
-const OverviewTab = () => {
-  const { user, userFullName, userGroup, userInstitute } = useProfileData();
 
-  /* --- последние транзакции --- */
-  const [recent, setRecent] = useState(null); // null = loading
+const RECENT_LIMIT = 5;
+
+const formatPoints = (n) => Number(n).toLocaleString("ru-RU");
+
+/* Русское склонение по числу: pluralizeRu(2, "событие","события","событий").
+   Используется там, где pluralizePoints (заточен под «балл») не подходит. */
+const pluralizeRu = (n, one, few, many) => {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m100 >= 11 && m100 <= 14) return many;
+  if (m10 === 1) return one;
+  if (m10 >= 2 && m10 <= 4) return few;
+  return many;
+};
+
+const dayDiff = (iso) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  return Math.round((target - today) / 86400000);
+};
+
+const countdownText = (iso) => {
+  const diff = dayDiff(iso);
+  if (diff === null) return "";
+  if (diff < 0) return "событие прошло";
+  if (diff === 0) return "сегодня";
+  if (diff === 1) return "завтра";
+  return `через ${diff} ${pluralizeRu(diff, "день", "дня", "дней")}`;
+};
+
+const OverviewTab = () => {
+  const {
+    user,
+    userFullName,
+    userGroup,
+    userFaculty,
+    totalPoints,
+    lifetimePoints,
+    currentLevel,
+    nextLevel,
+    allLevels,
+    orders,
+  } = useProfileData();
+
+  /* --- последние операции: загрузка / ошибка / данные --- */
+  const [recent, setRecent] = useState(null); // null = loading, [] = empty
+  const [recentError, setRecentError] = useState(null);
+  const [recentLoading, setRecentLoading] = useState(false);
+
+  const fetchRecent = async () => {
+    setRecentLoading(true);
+    setRecentError(null);
+    try {
+      const data = await apiRequest(
+        `/profile/points?page=1&limit=${RECENT_LIMIT}`,
+      );
+      const items = Array.isArray(data)
+        ? data
+        : (data?.data ?? data?.items ?? []);
+      setRecent(items);
+    } catch (err) {
+      setRecentError(err?.message || "Не удалось загрузить операции");
+      setRecent([]);
+    } finally {
+      setRecentLoading(false);
+    }
+  };
+
   useEffect(() => {
-    let alive = true;
-    apiRequest("/profile/points?page=1&limit=4")
-      .then((data) => {
-        if (!alive) return;
-        const items = Array.isArray(data)
-          ? data
-          : (data?.data ?? data?.items ?? []);
-        setRecent(items);
-      })
-      .catch(() => alive && setRecent([]));
-    return () => {
-      alive = false;
-    };
+    fetchRecent();
   }, []);
 
-  /* --- ближайшая запись --- */
-  const [nearestEvent, setNearestEvent] = useState(null);
-  const [eventsState, setEventsState] = useState("loading"); // loading | ready | error
+  /* --- записи на мероприятия --- */
+  const [events, setEvents] = useState(null);
+  const [eventsError, setEventsError] = useState(false);
+
   useEffect(() => {
     let alive = true;
     apiRequest("/events/my")
       .then((data) => {
         if (!alive) return;
-        const events = Array.isArray(data) ? data : (data?.data ?? []);
-        const upcoming = events
-          .filter((e) => e.isRegistered && new Date(e.startDate) > new Date())
-          .sort((a, b) => new Date(a.startDate) - new Date(b.startDate));
-        setNearestEvent(upcoming[0] || null);
-        setEventsState("ready");
+        const list = Array.isArray(data) ? data : (data?.data ?? []);
+        setEvents(list);
+        setEventsError(false);
       })
-      .catch(() => alive && setEventsState("error"));
+      .catch(() => {
+        if (!alive) return;
+        setEvents([]);
+        setEventsError(true);
+      });
     return () => {
       alive = false;
     };
   }, []);
 
+  const upcomingEvents = useMemo(() => {
+    if (!events) return [];
+    const now = new Date();
+    return events
+      .filter((e) => e.isRegistered && new Date(e.startDate) > now)
+      .sort((a, b) => new Date(a.startDate) - new Date(b.startDate));
+  }, [events]);
+
+  const nearestEvent = upcomingEvents[0] || null;
+
+  /* --- три факта для верхней ленты --- */
+  const facts = useMemo(() => {
+    const now = Date.now();
+    const weekAgo = now - 7 * 86400000;
+    const weekItems = (recent || []).filter((op) => {
+      const t = new Date(op.createdAt).getTime();
+      return Number.isFinite(t) && t >= weekAgo;
+    });
+    const weekPoints = weekItems.reduce(
+      (sum, op) => sum + Number(op.points || 0),
+      0,
+    );
+
+    const ordersReady = (orders || []).filter(
+      (o) => o.status === "ready",
+    ).length;
+
+    return {
+      weekPoints,
+      eventsAhead: upcomingEvents.length,
+      ordersReady,
+    };
+  }, [recent, orders, upcomingEvents]);
+
+  const hasFacts =
+    facts.weekPoints !== 0 || facts.eventsAhead > 0 || facts.ordersReady > 0;
+
+  /* --- «до следующего уровня N» — выводим только если выводимо --- */
+  const nextLevelHint = useMemo(() => {
+    if (!nextLevel || !allLevels?.length) return null;
+    const need = Math.max(
+      0,
+      Number(nextLevel.minPoints) - Number(lifetimePoints),
+    );
+    if (need <= 0) return null;
+    return { need, name: nextLevel.name };
+  }, [nextLevel, allLevels, lifetimePoints]);
+
   const firstName =
-    user?.firstName || (userFullName || "").split(" ")[0] || "друг";
+    user?.firstName || (userFullName || "").split(" ")[0] || "спортсмен";
 
   return (
     <div className={styles.overviewTab}>
-      {/* 1. ПРИВЕТСТВИЕ */}
-      <section className={styles.greetingBlock} aria-label="Приветствие">
-        <h2 className={styles.greetingTitle}>
-          {getGreeting()}, {userFullName}!
-        </h2>
-        <p className={styles.greetingSub}>
-          {userGroup} · {userInstitute} — всё о вашем прогрессе на одной
-          странице
-        </p>
+      {/* 1. ЛЕНТА ФАКТОВ */}
+      <section
+        className={styles.factsRibbon}
+        aria-label="Сводка за неделю"
+        aria-live="polite"
+      >
+        <span className={styles.factsRibbonLabel}>Эта неделя</span>
+        {hasFacts ? (
+          <>
+            {facts.weekPoints !== 0 && (
+              <span className={styles.factItem}>
+                <span
+                  className={`${styles.factItemIcon} ${
+                    facts.weekPoints > 0 ? "" : styles.factItemIconSteel
+                  }`}
+                >
+                  {facts.weekPoints > 0 ? (
+                    <Plus size={14} />
+                  ) : (
+                    <Minus size={14} />
+                  )}
+                </span>
+                <span
+                  className={`${styles.factItemValue} ${
+                    facts.weekPoints > 0
+                      ? styles.factItemValuePositive
+                      : styles.factItemValueDanger
+                  }`}
+                >
+                  {facts.weekPoints > 0 ? "+" : ""}
+                  {formatPoints(facts.weekPoints)}
+                </span>
+                <span>{pluralizePoints(Math.abs(facts.weekPoints))}</span>
+              </span>
+            )}
+            {facts.weekPoints !== 0 && facts.eventsAhead > 0 && (
+              <span className={styles.factDot} aria-hidden="true" />
+            )}
+            {facts.eventsAhead > 0 && (
+              <span className={styles.factItem}>
+                <span className={styles.factItemIcon}>
+                  <Calendar size={14} />
+                </span>
+                <span className={styles.factItemValue}>
+                  {facts.eventsAhead}
+                </span>
+                <span>
+                  {pluralizeRu(
+                    facts.eventsAhead,
+                    "событие",
+                    "события",
+                    "событий",
+                  )}
+                </span>
+              </span>
+            )}
+            {facts.eventsAhead > 0 && facts.ordersReady > 0 && (
+              <span className={styles.factDot} aria-hidden="true" />
+            )}
+            {facts.ordersReady > 0 && (
+              <span className={styles.factItem}>
+                <span className={styles.factItemIcon}>
+                  <ShoppingBag size={14} />
+                </span>
+                <span className={styles.factItemValue}>
+                  {facts.ordersReady}
+                </span>
+                <span>готово к выдаче</span>
+              </span>
+            )}
+          </>
+        ) : (
+          <span className={styles.emptyText}>
+            На этой неделе ничего нового — запишитесь на мероприятие или
+            загляните в магазин.
+          </span>
+        )}
       </section>
 
-      {/* 2. ПОСЛЕДНИЕ ТРАНЗАКЦИИ + БЛИЖАЙШАЯ ЗАПИСЬ */}
-      <div className={styles.overviewGrid}>
-        <section
-          className={styles.overviewPanel}
-          aria-label="Последние транзакции"
+      {/* 2. БЛИЖАЙШЕЕ МЕРОПРИЯТИЕ — БИЛЕТ */}
+      {events === null ? (
+        <div className={styles.panelCard} aria-busy="true" aria-live="polite">
+          <div className={styles.panelHead}>
+            <h3 className={styles.panelTitle}>Ближайшая запись</h3>
+          </div>
+          <div style={{ padding: "0 18px 16px" }}>
+            <div
+              className={`${styles.skeleton} ${styles.skeletonBlock}`}
+              style={{ height: 96 }}
+            />
+          </div>
+        </div>
+      ) : eventsError ? (
+        <div className={styles.panelCard}>
+          <div className={styles.panelHead}>
+            <h3 className={styles.panelTitle}>Ближайшая запись</h3>
+          </div>
+          <div style={{ padding: "12px 18px" }}>
+            <div className={styles.retryBar}>
+              <span className={styles.retryBarIcon}>
+                <Retry size={16} />
+              </span>
+              <span>Не удалось загрузить записи.</span>
+            </div>
+          </div>
+        </div>
+      ) : nearestEvent ? (
+        <article
+          className={styles.ticketCard}
+          aria-label={`Билет на мероприятие ${nearestEvent.title}`}
         >
-          <div className={styles.overviewPanelHead}>
-            <h3>Последние транзакции</h3>
-            <Link to="/profile?tab=points" className={styles.overviewPanelLink}>
-              Вся история <ArrowIcon />
-            </Link>
-          </div>
-
-          {recent === null ? (
-            <p className={styles.overviewEmptyText}>Загрузка…</p>
-          ) : recent.length === 0 ? (
-            <p className={styles.overviewEmptyText}>
-              Пока нет операций — запишитесь на мероприятие и получите первые
-              баллы.
-            </p>
-          ) : (
-            <ul className={styles.recentList}>
-              {recent.map((item) => {
-                const isPositive = item.points > 0;
-                const meta = getTypeMeta(item.reason, item.points);
-                const date = formatDate(item.createdAt);
-                return (
-                  <li key={item.id} className={styles.recentItem}>
-                    <div className={styles.recentItemInfo}>
-                      <p className={styles.recentItemTitle}>
-                        {item.reason || "Операция"}
-                      </p>
-                      <p className={styles.recentItemMeta}>
-                        {meta.label} · {date.day} {date.month}
-                      </p>
-                    </div>
-                    <span
-                      className={`${styles.recentItemPoints} ${isPositive ? styles.income : styles.expense}`}
-                    >
-                      {isPositive ? "+" : ""}
-                      {item.points}
-                    </span>
-                  </li>
-                );
+          <div className={styles.ticketDate} aria-hidden="true">
+            <span className={styles.ticketDateDay}>
+              {new Date(nearestEvent.startDate)
+                .getDate()
+                .toString()
+                .padStart(2, "0")}
+            </span>
+            <span className={styles.ticketDateMonth}>
+              {new Date(nearestEvent.startDate).toLocaleString("ru-RU", {
+                month: "short",
               })}
-            </ul>
-          )}
-        </section>
-
-        <section className={styles.overviewPanel} aria-label="Ближайшая запись">
-          <div className={styles.overviewPanelHead}>
-            <h3>Ближайшая запись</h3>
-            <Link to="/favorites" className={styles.overviewPanelLink}>
-              Мои мероприятия <ArrowIcon />
+            </span>
+            <span className={styles.ticketDateYear}>
+              {new Date(nearestEvent.startDate).getFullYear()}
+            </span>
+          </div>
+          <div className={styles.ticketPerf} aria-hidden="true" />
+          <div className={styles.ticketBody}>
+            <h3 className={styles.ticketTitle}>{nearestEvent.title}</h3>
+            <div className={styles.ticketMeta}>
+              <span
+                className={`${styles.ticketRole} ${
+                  nearestEvent.role === "fan"
+                    ? ""
+                    : styles.ticketRoleParticipant
+                }`}
+              >
+                {nearestEvent.role === "fan" ? "Зритель" : "Участник"}
+              </span>
+              {nearestEvent.location && (
+                <span className={styles.ticketMetaItem}>
+                  <span className={styles.ticketMetaIcon}>
+                    <Location size={13} />
+                  </span>
+                  {nearestEvent.location}
+                </span>
+              )}
+              <span className={styles.ticketMetaItem}>
+                <span className={styles.ticketMetaIcon}>
+                  <Clock size={13} />
+                </span>
+                {formatEventDate(nearestEvent.startDate)}
+              </span>
+              {(() => {
+                const txt = countdownText(nearestEvent.startDate);
+                if (!txt) return null;
+                return <span className={styles.ticketCountdown}>{txt}</span>;
+              })()}
+            </div>
+          </div>
+          <div className={styles.ticketCtaWrap}>
+            <Link
+              to="/favorites"
+              className={styles.ticketCta}
+              aria-label={`Перейти к моим мероприятиям: ${nearestEvent.title}`}
+            >
+              Мои мероприятия
+              <ArrowRight size={14} />
             </Link>
           </div>
+        </article>
+      ) : (
+        <div className={styles.panelCard}>
+          <div className={styles.panelHead}>
+            <h3 className={styles.panelTitle}>Ближайшая запись</h3>
+            <Link to="/events" className={styles.panelLink}>
+              Мероприятия <ArrowRight size={13} />
+            </Link>
+          </div>
+          <p className={styles.emptyText} style={{ padding: "14px 18px" }}>
+            Активных записей нет — выберите событие и получите баллы.
+          </p>
+        </div>
+      )}
 
-          {eventsState === "loading" ? (
-            <p className={styles.overviewEmptyText}>Загрузка…</p>
-          ) : eventsState === "error" ? (
-            <p className={styles.overviewEmptyText}>
-              Не удалось загрузить записи. Проверьте соединение с сервером.
-            </p>
-          ) : nearestEvent ? (
-            <div className={styles.nearestEventCard}>
-              <span className={styles.nearestEventIcon}>
-                <CalendarIcon />
-              </span>
-              <div className={styles.nearestEventInfo}>
-                <p className={styles.nearestEventTitle}>{nearestEvent.title}</p>
-                <p className={styles.nearestEventMeta}>
-                  {formatEventDate(nearestEvent.startDate)} ·{" "}
-                  {nearestEvent.location}
-                </p>
-                <span className={styles.nearestEventBadge}>
-                  Вы записаны как{" "}
-                  {nearestEvent.role === "fan" ? "зритель" : "участник"}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className={styles.nearestEventEmpty}>
-              <span className={styles.nearestEventIcon} aria-hidden="true">
-                <CalendarIcon />
-              </span>
-              <p className={styles.overviewEmptyText}>
-                Активных записей нет — выберите событие и получите баллы.
-              </p>
-              <Link to="/events" className={styles.nearestEventCta}>
-                Мероприятия <ArrowIcon />
-              </Link>
-            </div>
-          )}
-        </section>
-      </div>
+      {/* 3. ЛЕНТА ПОСЛЕДНИХ ОПЕРАЦИЙ */}
+      <section className={styles.panelCard} aria-label="Последние операции">
+        <div className={styles.panelHead}>
+          <h3 className={styles.panelTitle}>Последние операции</h3>
+          <Link to="/profile?tab=points" className={styles.panelLink}>
+            Вся история <ArrowRight size={13} />
+          </Link>
+        </div>
 
-      {/* 3. БЫСТРЫЕ ССЫЛКИ */}
-      <nav className={styles.quickLinks} aria-label="Быстрые ссылки">
+        {recent === null && !recentError ? (
+          <ul className={styles.recentList} aria-busy="true" aria-live="polite">
+            {[0, 1, 2, 3].map((i) => (
+              <li key={i} className={styles.recentItem}>
+                <span className={`${styles.skeleton} ${styles.recentGlyph}`} />
+                <div className={styles.recentBody}>
+                  <span
+                    className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineMedium}`}
+                  />
+                  <span
+                    className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineShort}`}
+                    style={{ height: 10 }}
+                  />
+                </div>
+                <span
+                  className={`${styles.skeleton} ${styles.skeletonRowTail}`}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : recentError ? (
+          <div style={{ padding: "12px 18px" }}>
+            <div className={styles.retryBar}>
+              <span className={styles.retryBarIcon}>
+                <Retry size={16} />
+              </span>
+              <span>{recentError}</span>
+              <button
+                type="button"
+                className={styles.retryBtn}
+                onClick={fetchRecent}
+                disabled={recentLoading}
+              >
+                <Retry size={13} />
+                {recentLoading ? "Загрузка…" : "Повторить"}
+              </button>
+            </div>
+          </div>
+        ) : recent.length === 0 ? (
+          <p className={styles.emptyText} style={{ padding: "14px 18px" }}>
+            Пока нет операций — запишитесь на мероприятие и получите первые
+            баллы.
+          </p>
+        ) : (
+          <ul className={styles.recentList}>
+            {recent.map((item) => {
+              const points = Number(item.points) || 0;
+              const isPositive = points > 0;
+              const isZero = points === 0;
+              const meta = getTypeMeta(item.reason, points);
+              const date = formatDate(item.createdAt);
+              const Glyph =
+                meta.role === "income"
+                  ? Plus
+                  : meta.role === "expense"
+                    ? Minus
+                    : Info;
+              return (
+                <li key={item.id} className={styles.recentItem}>
+                  <span
+                    className={`${styles.recentGlyph} ${
+                      isPositive
+                        ? styles.recentGlyphIncome
+                        : isZero
+                          ? ""
+                          : styles.recentGlyphExpense
+                    }`}
+                  >
+                    <Glyph size={14} />
+                  </span>
+                  <div className={styles.recentBody}>
+                    <span className={styles.recentType}>{meta.label}</span>
+                    <span className={styles.recentMeta}>
+                      {item.reason ? `${item.reason} · ` : ""}
+                      {date.day} {date.month} · {date.time}
+                    </span>
+                  </div>
+                  <span
+                    className={`${styles.recentAmount} ${
+                      isPositive
+                        ? styles.recentAmountPositive
+                        : isZero
+                          ? styles.recentAmountZero
+                          : styles.recentAmountNegative
+                    }`}
+                  >
+                    {isPositive ? "+" : ""}
+                    {formatPoints(points)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {/* 4. БЫСТРЫЕ ССЫЛКИ — ОДНА СТРОКА КОМПАКТНЫХ ДЕЙСТВИЙ */}
+      <nav className={styles.quickLinks} aria-label="Быстрые действия">
         <Link to="/events" className={styles.quickLink}>
           <span className={styles.quickLinkIcon}>
-            <CalendarIcon />
+            <Calendar size={16} />
           </span>
-          <span>
-            <strong>Мероприятия</strong>
-            <small>Записаться и получить баллы</small>
-          </span>
+          Мероприятия
+          <span className={styles.quickLinkSub}>записаться</span>
         </Link>
         <Link to="/shop" className={styles.quickLink}>
           <span className={styles.quickLinkIcon}>
-            <GiftIcon />
+            <ShoppingBag size={16} />
           </span>
-          <span>
-            <strong>Магазин</strong>
-            <small>Обменять баллы на мерч</small>
+          Магазин
+          <span className={styles.quickLinkSub}>обменять баллы</span>
+        </Link>
+        <Link to="/profile?tab=points" className={styles.quickLink}>
+          <span className={styles.quickLinkIcon}>
+            <Receipt size={16} />
+          </span>
+          История операций
+          <span className={styles.quickLinkSub}>
+            {formatPoints(totalPoints)} {pluralizePoints(totalPoints)}
           </span>
         </Link>
         <Link to="/levels" className={styles.quickLink}>
           <span className={styles.quickLinkIcon}>
-            <StarIcon />
+            <Trophy size={16} />
           </span>
-          <span>
-            <strong>Правила и уровни</strong>
-            <small>Как начисляются баллы</small>
-          </span>
+          Правила программы
+          <span className={styles.quickLinkSub}>как начисляются баллы</span>
         </Link>
       </nav>
+
+      {/* 5. ТИХИЙ НАМЁК «ДО СЛЕДУЮЩЕГО УРОВНЯ N» */}
+      {nextLevelHint && (
+        <div className={styles.nextLevelHint}>
+          <span className={styles.nextLevelHintIcon}>
+            <Sparkle size={16} />
+          </span>
+          <span>
+            До «{nextLevelHint.name}» —{" "}
+            <span className={styles.nextLevelHintStrong}>
+              {formatPoints(nextLevelHint.need)}{" "}
+              {pluralizePoints(nextLevelHint.need)}
+            </span>
+            . Уровень определяется заработанными за всё время баллами.
+          </span>
+        </div>
+      )}
     </div>
   );
 };
