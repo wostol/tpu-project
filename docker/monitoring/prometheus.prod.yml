@@ -1,0 +1,15 @@
+# I-007: конфиг Prometheus для прод-стека.
+# Бэкенд — соседний контейнер (backend:3000), см. docker-compose.prod.yml.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: tpu-backend
+    metrics_path: /api/metrics
+    static_configs:
+      - targets: ["backend:3000"]

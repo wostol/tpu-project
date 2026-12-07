@@ -1,0 +1,12 @@
+# I-007: автозагрузка дашбордов из /var/lib/grafana/dashboards.
+apiVersion: 1
+
+providers:
+  - name: TPU Dashboards
+    orgId: 1
+    folder: ""
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards

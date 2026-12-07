@@ -1,0 +1,20 @@
+# По умолчанию всё текстовое, нормализуем в LF в репозитории
+# и LF в рабочей копии (кроссплатформенно, без сюрпризов)
+* text=auto eol=lf
+
+# Windows-скрипты оставляем CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Bash-скрипты ОБЯЗАТЕЛЬНО LF (иначе на Linux-сервере: $'\r: command not found')
+*.sh text eol=lf
+
+# Бинарники не трогаем
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.xlsx binary
+*.gz binary

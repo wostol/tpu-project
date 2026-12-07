@@ -1,0 +1,14 @@
+# I-008: systemd-unit запуска backup-db.sh (пример, см. DEPLOY.md §8).
+[Unit]
+Description=TPU PostgreSQL daily backup
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Поправьте пути под своё окружение:
+Environment=DATABASE_URL=postgresql://tpu:CHANGE_ME@localhost:5432/tpu_prod
+Environment=BACKUP_DIR=/var/backups/tpu
+ExecStart=/home/USER/tpu-project/scripts/backup-db.sh
+User=USER
+Group=USER

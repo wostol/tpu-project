@@ -1,0 +1,36 @@
+# syntax=docker/dockerfile:1
+# Фронтенд (Vite) + Nginx для продакшена.
+#
+# Сборка (из КОРНЯ репозитория):
+#   docker build -f docker/Dockerfile.frontend \
+#     --build-arg VITE_TPU_OAUTH_CLIENT_ID=<client_id> \
+#     -t tpu-frontend .
+#
+# VITE_API_URL=/api — Nginx проксирует /api → backend:3000 (тот же
+# origin, CSP connect-src 'self' не ломается, CORS не нужен).
+
+FROM node:20-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/backend/package.json apps/backend/package.json
+COPY apps/user-site/package.json apps/user-site/package.json
+RUN npm ci --no-audit --no-fund
+COPY apps/user-site ./apps/user-site
+WORKDIR /app/apps/user-site
+
+# Прокидываются при сборке (см. docker-compose.prod.yml args).
+ARG VITE_API_URL=/api
+ARG VITE_USE_MOCKS=false
+ARG VITE_TPU_OAUTH_CLIENT_ID=""
+ARG VITE_TPU_OAUTH_REDIRECT_URI=""
+ENV VITE_API_URL=$VITE_API_URL \
+    VITE_USE_MOCKS=$VITE_USE_MOCKS \
+    VITE_TPU_OAUTH_CLIENT_ID=$VITE_TPU_OAUTH_CLIENT_ID \
+    VITE_TPU_OAUTH_REDIRECT_URI=$VITE_TPU_OAUTH_REDIRECT_URI
+
+RUN npm run build
+
+FROM nginx:1.27-alpine
+COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/apps/user-site/dist /usr/share/nginx/html
+EXPOSE 80

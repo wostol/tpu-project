@@ -10,6 +10,8 @@ import {
  *   - B-013: лимит maxParticipants для участников;
  *   - B-015: капитан — привилегия участника, ОДИН капитан на событие;
  *   - B-014: отмена записи — не позднее 2 часов до начала (ТЗ V.01.01);
+ *   - запись на начавшееся/прошедшее мероприятие запрещена (ТЗ V.01.01);
+ *   - запись после registrationDeadline запрещена (дедлайн виден на карточке);
  *   - повторная регистрация одного пользователя запрещена;
  *   - результат участника допустим только из матрицы ТЗ табл. 19.
  */
@@ -23,6 +25,8 @@ export interface EventState {
   id: number;
   title: string;
   startDate: Date;
+  /** Дедлайн записи — после него регистрация закрыта (ТЗ V.01.01). */
+  registrationDeadline: Date | null;
   maxParticipants: number | null;
   tier: string; // dorm | inst | univ | top (B-017)
   status: string;
@@ -78,14 +82,34 @@ export class EventAggregate {
   /**
    * B-013 + B-015: проверка возможности регистрации. Бросает доменные
    * ошибки — контроллер ничего не знает о правилах.
+   *
+   * Дата передаётся параметром (по умолчанию сейчас) — чтобы тесты и
+   * будущие сценарии могли проверить границу «мероприятие началось».
    */
   canRegister(
     userId: string,
     registrationType: RegistrationType,
     isCaptain: boolean,
+    now: Date = new Date(),
   ): void {
     if (this.event.status !== "published") {
       throw new ConflictDomainError("Мероприятие недоступно для записи");
+    }
+    // Запись на начавшееся/прошедшее мероприятие запрещена — кнопки на
+    // фронте скрываются, но домен защищает и от прямого вызова API.
+    if (now.getTime() >= this.event.startDate.getTime()) {
+      throw new ConflictDomainError(
+        "Мероприятие уже началось — регистрация закрыта",
+      );
+    }
+    // Дедлайн регистрации («Регистрация до …» на карточке мероприятия).
+    if (
+      this.event.registrationDeadline &&
+      now.getTime() > this.event.registrationDeadline.getTime()
+    ) {
+      throw new ConflictDomainError(
+        "Регистрация на мероприятие завершена (дедлайн истёк)",
+      );
     }
     if (this.findRegistration(userId)) {
       throw new ConflictDomainError("Уже зарегистрированы");

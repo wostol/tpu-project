@@ -1,0 +1,27 @@
+# I-007: конфиг сбора метрик Prometheus.
+# Скрейпит бэкенд (http://backend:3000/api/metrics) и себя.
+# В dev (compose-сеть) backend-хост — это хост-машина: host.docker.internal.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # Сам Prometheus.
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # NestJS-бэкенд: prom-client /api/metrics.
+  # В dev-режиме бэкенд работает на хосте — target host.docker.internal:3000.
+  - job_name: tpu-backend
+    metrics_path: /api/metrics
+    static_configs:
+      - targets: ["host.docker.internal:3000"]
+    # В docker-compose.prod.yml backend — соседний контейнер:
+    # targets: ["backend:3000"]
+
+  # Redis-экспортер (опционально, включается в проде):
+  # docker run -p 9121:9121 oliver006/redis_exporter
+  # - job_name: redis
+  #   static_configs:
+  #     - targets: ["redis-exporter:9121"]

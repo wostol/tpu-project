@@ -124,6 +124,30 @@ export class TeamsService {
     }));
   }
 
+  /**
+   * Регистрация команд/заявок — только до начала мероприятия (и не позже
+   * дедлайна записи). Прошедшее мероприятие — только просмотр итогов.
+   */
+  private assertEventOpenForTeams(
+    startDate: Date,
+    registrationDeadline: Date | null,
+  ): void {
+    const now = new Date();
+    if (now.getTime() >= startDate.getTime()) {
+      throw new BadRequestException(
+        "Мероприятие уже началось — регистрация команд закрыта",
+      );
+    }
+    if (
+      registrationDeadline &&
+      now.getTime() > registrationDeadline.getTime()
+    ) {
+      throw new BadRequestException(
+        "Регистрация команд завершена (дедлайн истёк)",
+      );
+    }
+  }
+
   async createTeam(
     eventId: number,
     captain: AuthUser,
@@ -131,9 +155,10 @@ export class TeamsService {
   ): Promise<TeamResponseDto> {
     const event = await this.prisma.event.findUnique({
       where: { id: eventId },
-      select: { id: true },
+      select: { id: true, startDate: true, registrationDeadline: true },
     });
     if (!event) throw new NotFoundException("Мероприятие не найдено");
+    this.assertEventOpenForTeams(event.startDate, event.registrationDeadline);
 
     const existingCaptain = await this.prisma.teamMember.findFirst({
       where: { userId: captain.id, team: { eventId }, isCaptain: true },
@@ -178,9 +203,19 @@ export class TeamsService {
   async joinTeam(teamId: number, user: AuthUser): Promise<TeamResponseDto> {
     const team = await this.prisma.team.findUnique({
       where: { id: teamId },
-      include: this.include(),
+      include: {
+        ...this.include(),
+        event: {
+          select: { id: true, startDate: true, registrationDeadline: true },
+        },
+      },
     });
     if (!team) throw new NotFoundException("Команда не найдена");
+    // Заявки в команду принимаются только до начала мероприятия.
+    this.assertEventOpenForTeams(
+      (team as any).event.startDate,
+      (team as any).event.registrationDeadline,
+    );
 
     const existing = (team as any).members.find(
       (m: any) => m.userId === user.id,
@@ -237,6 +272,20 @@ export class TeamsService {
     if (!member) throw new NotFoundException("Заявка не найдена");
     if (status === "approved" && member.status === "approved")
       throw new BadRequestException("Участник уже одобрен");
+
+    // Одобрение заявки автоматически регистрирует участника на мероприятие —
+    // после начала мероприятия заявки уже не принимаются.
+    if (status === "approved") {
+      const event = await this.prisma.event.findUnique({
+        where: { id: team.eventId },
+        select: { startDate: true, registrationDeadline: true },
+      });
+      if (event)
+        this.assertEventOpenForTeams(
+          event.startDate,
+          event.registrationDeadline,
+        );
+    }
 
     await this.prisma.$transaction(async (tx) => {
       await tx.teamMember.update({

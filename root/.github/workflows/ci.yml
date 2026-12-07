@@ -1,0 +1,102 @@
+# I-005 (ТЗ SR.03.00): CI на GitHub Actions.
+#
+# Запускается на push и pull_request. Jobs:
+#   backend  — линтер-плейсхолдер, unit-тесты, e2e-скелет (с сервисами
+#              postgres+redis), сборка NestJS.
+#   frontend — сборка user-site (Vite).
+#
+# Линтер: когда в репозитории появится eslint-конфиг — раскомментируйте
+# шаг - run: npm --workspace apps/backend run lint.
+# Тесты с БД: e2e-скелет поднимает AppModule с моком Prisma, поэтому
+# сервисы БД — задел на полную интеграционную проверку (I-004).
+
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+
+jobs:
+  backend:
+    name: Backend (build + tests)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: tpu_ci
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d tpu_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate Prisma client
+        run: npm --workspace apps/backend exec -- prisma generate
+
+      # Раскомментировать после добавления eslint-конфига:
+      # - name: Lint
+      #   run: npm --workspace apps/backend run lint
+
+      - name: Unit tests
+        run: npm --workspace apps/backend run test:unit
+
+      - name: E2E tests (skeleton)
+        run: npm --workspace apps/backend run test:e2e
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/tpu_ci
+          REDIS_URL: ""
+          JWT_ACCESS_SECRET: ci-access-secret-0000000000000000000
+          JWT_REFRESH_SECRET: ci-refresh-secret-00000000000000000
+          CORS_ORIGIN: http://localhost:5173
+
+      - name: Build
+        run: npm --workspace apps/backend run build
+
+  frontend:
+    name: Frontend (build)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build user-site
+        run: npm --workspace apps/user-site run build
+        env:
+          VITE_API_URL: /api
+          VITE_USE_MOCKS: "false"

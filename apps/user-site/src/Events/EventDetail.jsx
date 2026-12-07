@@ -111,13 +111,27 @@ const EventDetail = () => {
     // B-009: убран магический лимит 1000 для болельщиков. Если у события
     // есть maxFans — используем его, иначе константа-фолбэк.
     const MAX_FANS_FALLBACK = 1000;
-    return Math.max(0, (event.maxFans ?? MAX_FANS_FALLBACK) - (event.currentFans || 0));
+    return Math.max(
+      0,
+      (event.maxFans ?? MAX_FANS_FALLBACK) - (event.currentFans || 0),
+    );
   };
 
   const availableParticipants = calculateAvailableSpots("participant");
   const canRegisterAsParticipant =
     availableParticipants > 0 && !event?.isRegistered;
   const canRegisterAsSpectator = !event?.isRegistered;
+
+  // Мероприятие «прошло», когда оно началось (та же логика, что вкладка
+  // «Прошедшие» на EventsPage — по startDate), либо помечено завершённым/
+  // отменённым админом. На таких событиях: нет регистрации, нет команд —
+  // только карточка «Итоги» (в будущем — ссылки на соцсети и результаты).
+  const isPastEvent = useMemo(() => {
+    if (!event) return false;
+    if (event.status === "completed" || event.status === "cancelled")
+      return true;
+    return !!event.startDate && new Date(event.startDate) <= new Date();
+  }, [event?.startDate, event?.status]);
 
   const rewardPoints =
     registrationType === "participant"
@@ -161,10 +175,14 @@ const EventDetail = () => {
   if (error || !event) {
     return (
       <div className="error-container">
-        <button onClick={() => navigate("/events")} className="back-btn">← Назад</button>
+        <button onClick={() => navigate("/events")} className="back-btn">
+          ← Назад
+        </button>
         <h2>Мероприятие не найдено</h2>
         <p>{error || "Запрошенное мероприятие не существует."}</p>
-        <button onClick={() => navigate("/events")} className="back-btn">Вернуться к мероприятиям</button>
+        <button onClick={() => navigate("/events")} className="back-btn">
+          Вернуться к мероприятиям
+        </button>
       </div>
     );
   }
@@ -190,19 +208,37 @@ const EventDetail = () => {
           <div className="event-info">
             <div className="event-date-location">
               <div className="date-time">
-                <svg className="icon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                <svg
+                  className="icon"
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
                   <path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zM5 6v2h14V6H5z" />
                 </svg>
                 <div>
                   <div className="date">{formatDate(event.startDate)}</div>
-                  <div className="time">{formatTime(event.startDate)} • {event.duration || duration}</div>
+                  <div className="time">
+                    {formatTime(event.startDate)} • {event.duration || duration}
+                  </div>
                 </div>
               </div>
               <div className="location">
-                <svg className="icon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                <svg
+                  className="icon"
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
                   <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
                 </svg>
-                <div><div className="address">{event.location || "Адрес не указан"}</div></div>
+                <div>
+                  <div className="address">
+                    {event.location || "Адрес не указан"}
+                  </div>
+                </div>
               </div>
             </div>
             <div className="event-full-description">
@@ -212,23 +248,73 @@ const EventDetail = () => {
             <div className="event-details">
               <h3>Детали мероприятия</h3>
               <div className="details-grid">
-                <div className="detail-item"><span className="detail-label">Баллы за участие:</span><span className="detail-value">{rewardPoints} баллов</span></div>
-                <div className="detail-item"><span className="detail-label">Уровень:</span><span className="detail-value">{event.level ?? "Не указан"}</span></div>
-                <div className="detail-item"><span className="detail-label">Стоимость:</span><span className="detail-value">{event.price === 0 ? "Бесплатно" : `${event.price ?? 0} ₽`}</span></div>
-                <div className="detail-item"><span className="detail-label">Требования:</span><span className="detail-value">{event.requirements ?? "Не указаны"}</span></div>
-                <div className="detail-item"><span className="detail-label">Правила:</span><span className="detail-value">{event.rules ?? "Не указаны"}</span></div>
-                <div className="detail-item"><span className="detail-label">Оборудование:</span><span className="detail-value">{event.equipment ?? "Не требуется"}</span></div>
+                <div className="detail-item">
+                  <span className="detail-label">Баллы за участие:</span>
+                  <span className="detail-value">{rewardPoints} баллов</span>
+                </div>
+                <div className="detail-item">
+                  <span className="detail-label">Уровень:</span>
+                  <span className="detail-value">
+                    {event.level ?? "Не указан"}
+                  </span>
+                </div>
+                <div className="detail-item">
+                  <span className="detail-label">Стоимость:</span>
+                  <span className="detail-value">
+                    {event.price === 0 ? "Бесплатно" : `${event.price ?? 0} ₽`}
+                  </span>
+                </div>
+                <div className="detail-item">
+                  <span className="detail-label">Требования:</span>
+                  <span className="detail-value">
+                    {event.requirements ?? "Не указаны"}
+                  </span>
+                </div>
+                <div className="detail-item">
+                  <span className="detail-label">Правила:</span>
+                  <span className="detail-value">
+                    {event.rules ?? "Не указаны"}
+                  </span>
+                </div>
+                <div className="detail-item">
+                  <span className="detail-label">Оборудование:</span>
+                  <span className="detail-value">
+                    {event.equipment ?? "Не требуется"}
+                  </span>
+                </div>
               </div>
             </div>
             <div className="event-contacts">
               <h3>Контакты организатора</h3>
               <div className="contacts-info">
-                <a href={event.contactEmail ? `mailto:${event.contactEmail}` : "#"} className="contact-link">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z" /></svg>
+                <a
+                  href={
+                    event.contactEmail ? `mailto:${event.contactEmail}` : "#"
+                  }
+                  className="contact-link"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                  >
+                    <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z" />
+                  </svg>
                   {event.contactEmail || "Не указан"}
                 </a>
-                <a href={event.contactPhone ? `tel:${event.contactPhone}` : "#"} className="contact-link">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" /></svg>
+                <a
+                  href={event.contactPhone ? `tel:${event.contactPhone}` : "#"}
+                  className="contact-link"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                  >
+                    <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" />
+                  </svg>
                   {event.contactPhone || "Не указан"}
                 </a>
               </div>
@@ -236,50 +322,171 @@ const EventDetail = () => {
           </div>
           <div className="event-registration">
             <div className="registration-card">
-              <h3>Регистрация</h3>
+              <h3>{isPastEvent ? "Мероприятие" : "Регистрация"}</h3>
               {isCheckingRegistration ? (
-                <div className="registration-success"><p>Проверка статуса регистрации...</p></div>
+                <div className="registration-success">
+                  <p>Проверка статуса регистрации...</p>
+                </div>
+              ) : isPastEvent ? (
+                <div className="registration-closed">
+                  <svg
+                    width="48"
+                    height="48"
+                    viewBox="0 0 24 24"
+                    fill="#6c757d"
+                  >
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
+                  </svg>
+                  <h4>Мероприятие завершено</h4>
+                  <p>Регистрация закрыта</p>
+                  {event?.isRegistered && (
+                    <div className="registration-closed-role">
+                      <p>
+                        Вы были записаны как{" "}
+                        <strong>
+                          {event.userRegistration?.role === "fan"
+                            ? "болельщик"
+                            : "участник"}
+                        </strong>
+                      </p>
+                      {event.userRegistration?.status === "attended" && (
+                        <p className="attended-note">
+                          Посещение подтверждено — баллы начислены
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <div className="event-results">
+                    <h4>Итоги мероприятия</h4>
+                    <p>
+                      Здесь появятся результаты, фотоотчёт и ссылки на
+                      мероприятие в социальных сетях
+                    </p>
+                    {/* Зарезервировано под будущие поля: resultSummary, socialLinks */}
+                  </div>
+                </div>
               ) : event?.isRegistered ? (
                 <div className="registration-success">
-                  <svg width="48" height="48" viewBox="0 0 24 24" fill="#28a745"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" /></svg>
+                  <svg
+                    width="48"
+                    height="48"
+                    viewBox="0 0 24 24"
+                    fill="#28a745"
+                  >
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                  </svg>
                   <h4>Вы успешно зарегистрированы!</h4>
-                  <p>Роль: {" "}{event.userRegistration?.role === "fan" ? "Болельщик" : "Участник"}</p>
-                  <p className="reg-date">Дата регистрации: {" "}{formatDate(event.userRegistration?.registeredAt)}</p>
-                  <button onClick={handleUnregister} className="back-btn" disabled={unregisterLoading} style={{ marginTop: 12 }}>
-                    {unregisterLoading ? "Отписываем…" : "Отписаться от мероприятия"}
+                  <p>
+                    Роль:{" "}
+                    {event.userRegistration?.role === "fan"
+                      ? "Болельщик"
+                      : "Участник"}
+                  </p>
+                  <p className="reg-date">
+                    Дата регистрации:{" "}
+                    {formatDate(event.userRegistration?.registeredAt)}
+                  </p>
+                  <button
+                    onClick={handleUnregister}
+                    className="back-btn"
+                    disabled={unregisterLoading}
+                    style={{ marginTop: 12 }}
+                  >
+                    {unregisterLoading
+                      ? "Отписываем…"
+                      : "Отписаться от мероприятия"}
                   </button>
                 </div>
               ) : (
                 <>
                   <div className="registration-type">
                     <div className="type-options">
-                      <button className={`type-btn ${registrationType === "participant" ? "active" : ""}`} onClick={() => setRegistrationType("participant")} disabled={!canRegisterAsParticipant}>
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" /></svg>
-                        <span>Участник {" "}{availableParticipants > 0 && `(${availableParticipants} ${pluralize(availableParticipants, "место", "места", "мест")})`}</span>
+                      <button
+                        className={`type-btn ${registrationType === "participant" ? "active" : ""}`}
+                        onClick={() => setRegistrationType("participant")}
+                        disabled={!canRegisterAsParticipant}
+                      >
+                        <svg
+                          width="24"
+                          height="24"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                        >
+                          <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+                        </svg>
+                        <span>
+                          Участник{" "}
+                          {availableParticipants > 0 &&
+                            `(${availableParticipants} ${pluralize(availableParticipants, "место", "места", "мест")})`}
+                        </span>
                       </button>
-                      <button className={`type-btn ${registrationType === "fan" ? "active" : ""}`} onClick={() => setRegistrationType("fan")} disabled={!canRegisterAsSpectator}>
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M18 13v7H4V6h5.02c.05-.71.22-1.38.48-2H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-5l-2-2zM16 21H6v-1h10v1zm3.5-8.5L21 13l-7 7-4.5-4.5L10 14l3 3 5.5-5.5z" /></svg>
+                      <button
+                        className={`type-btn ${registrationType === "fan" ? "active" : ""}`}
+                        onClick={() => setRegistrationType("fan")}
+                        disabled={!canRegisterAsSpectator}
+                      >
+                        <svg
+                          width="24"
+                          height="24"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                        >
+                          <path d="M18 13v7H4V6h5.02c.05-.71.22-1.38.48-2H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-5l-2-2zM16 21H6v-1h10v1zm3.5-8.5L21 13l-7 7-4.5-4.5L10 14l3 3 5.5-5.5z" />
+                        </svg>
                         <span>Болельщик</span>
                       </button>
                     </div>
                     <div className="type-info">
                       {registrationType === "participant" ? (
-                        <><h4>Участие в мероприятии</h4><ul><li>Активное участие в игре</li><li>Получение {rewardPoints} баллов</li><li>Командное взаимодействие</li><li>Спортивная форма обязательна</li></ul></>
+                        <>
+                          <h4>Участие в мероприятии</h4>
+                          <ul>
+                            <li>Активное участие в игре</li>
+                            <li>Получение {rewardPoints} баллов</li>
+                            <li>Командное взаимодействие</li>
+                            <li>Спортивная форма обязательна</li>
+                          </ul>
+                        </>
                       ) : (
-                        <><h4>Наблюдение за мероприятием</h4><ul><li>Посещение в качестве зрителя</li><li>Поддержка участников</li><li>Возможность фотографировать</li><li>Бесплатное посещение</li></ul></>
+                        <>
+                          <h4>Наблюдение за мероприятием</h4>
+                          <ul>
+                            <li>Посещение в качестве зрителя</li>
+                            <li>Поддержка участников</li>
+                            <li>Возможность фотографировать</li>
+                            <li>Бесплатное посещение</li>
+                          </ul>
+                        </>
                       )}
                     </div>
                   </div>
-                  <button onClick={handleRegister} className={`register-btn ${!isAuthenticated ? "disabled-login" : ""}`} disabled={!isAuthenticated} title={!isAuthenticated ? "Необходимо войти в систему для регистрации" : ""}>
+                  <button
+                    onClick={handleRegister}
+                    className={`register-btn ${!isAuthenticated ? "disabled-login" : ""}`}
+                    disabled={!isAuthenticated}
+                    title={
+                      !isAuthenticated
+                        ? "Необходимо войти в систему для регистрации"
+                        : ""
+                    }
+                  >
                     {isAuthenticated ? "Записаться" : "Войдите для записи"}
                   </button>
-                  {registrationSuccess && <div className="success-message">Регистрация прошла успешно!</div>}
-                  {registrationError && <div className="error-message">{registrationError}</div>}
+                  {registrationSuccess && (
+                    <div className="success-message">
+                      Регистрация прошла успешно!
+                    </div>
+                  )}
+                  {registrationError && (
+                    <div className="error-message">{registrationError}</div>
+                  )}
                 </>
               )}
             </div>
           </div>
-          <TeamPanel eventId={event.id} />
+          {/* Команды — только на будущих мероприятиях: на прошедших регистрация
+              команд закрыта (бэкенд тоже отклоняет — доменная проверка). */}
+          {!isPastEvent && <TeamPanel eventId={event.id} />}
         </div>
       </div>
     </div>

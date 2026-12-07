@@ -1,0 +1,10 @@
+# I-008 (ТЗ RD.02.01): ежедневный запуск бэкапа в 03:00.
+[Unit]
+Description=Run TPU backup daily at 03:00
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
