@@ -5,6 +5,53 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+/**
+ * F-010 (фаза 5): CSP-мета-тег добавляется ТОЛЬКО в production-сборку.
+ * Почему не руками в index.html: в dev Vite требует inline react-refresh
+ * preamble и WebSocket для HMR — строгая CSP ломает разработку.
+ * Плагин ниже через transformIndexHtml (enforce: 'post') вставляет
+ * мета-тег в готовый index.html при `vite build`.
+ *
+ * Требования ТЗ: IS.01.03, IS.04.01.
+ * - script-src 'self' — без 'unsafe-inline' и 'unsafe-eval';
+ * - style-src 'unsafe-inline' — CSS-in-JS/инлайн-стили компонентов;
+ * - img-src 'self' data: https: — постеры/аватары могут приходить с CDN;
+ * - connect-src 'self' — API ходит через прокси того же origin
+ *   (обмен code↔token с oauth.tpu.ru выполняет бэкенд, а не фронт);
+ * - font-src 'self' data: — локальные шрифты Kontora.
+ *
+ * Если фронт раздаётся через Nginx — продублируйте политику заголовком:
+ *   add_header Content-Security-Policy "...";
+ * (заголовок сильнее меты; тогда мету можно убрать).
+ */
+const CSP_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https:",
+  "connect-src 'self'",
+  "font-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+function cspMetaPlugin() {
+  return {
+    name: "csp-meta",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        return html.replace(
+          "</title>",
+          `</title>\n    <meta http-equiv="Content-Security-Policy" content="${CSP_POLICY}" />`,
+        );
+      },
+    },
+  };
+}
 
 /**
  * Vite-плагин: отдаёт моковые данные для /api/* запросов.

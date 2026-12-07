@@ -1,4 +1,5 @@
 import { BASE_URL } from "./config";
+import { log, error as logError } from "./lib/logger";
 
 export async function oauthRedirect() {
   await _generateCodeVerifier();
@@ -11,12 +12,12 @@ export async function oauthRedirect() {
 
   const clientId = import.meta.env.VITE_TPU_OAUTH_CLIENT_ID;
   if (!clientId) {
-    console.error("VITE_TPU_OAUTH_CLIENT_ID не найдена");
+    logError("VITE_TPU_OAUTH_CLIENT_ID не найдена");
     return;
   }
 
   const authUrl = `https://oauth.tpu.ru/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&state=${state}&code_challenge=${codeChallenge}&code_challenge_method=S256`;
-  console.log("🔐 Redirect URL:", authUrl);
+  log("🔐 Redirect URL:", authUrl);
   window.location.href = authUrl;
 }
 
@@ -100,7 +101,7 @@ function _generateState() {
     sessionStorage.setItem("oauth_state", state);
     return state;
   } catch (error) {
-    console.error("Ошибка генерации OAuth state:", error);
+    logError("Ошибка генерации OAuth state:", error);
     return null;
   }
 }
@@ -127,12 +128,12 @@ export function oauthCodeHandler(query) {
           state: state,
         };
       }
-      console.error("State mismatch");
+      logError("State mismatch");
       return null;
     }
     return null;
   } catch (err) {
-    console.error("Ошибка OAuth state:", err);
+    logError("Ошибка OAuth state:", err);
     return null;
   }
 }

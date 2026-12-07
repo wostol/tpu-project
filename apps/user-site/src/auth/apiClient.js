@@ -6,8 +6,12 @@
 //  - При провале refresh — событие "auth-logout" (store слушает и переходит
 //    в unauthenticated). Не вызываем store напрямую — нет циклической зависимости.
 //  - /auth/refresh, /auth/test-login, /auth/logout не пытаются рефрешить сами себя.
+// Фаза 5 (F-014): console.* → logger (в проде молчит).
+// Фаза 6 (F-022): таймаут на все запросы через AbortController (15с),
+// включая auth-чек и refresh — зависший бэкенд больше не подвешивает UI.
 import authService from "../authService";
 import { API_BASE_URL as BASE_URL } from "../config";
+import { log, warn } from "../lib/logger";
 
 let isRefreshing = false;
 let refreshPromise = null;
@@ -15,9 +19,28 @@ let requestQueue = [];
 let lastRefreshTime = 0;
 const REFRESH_COOLDOWN_MS = 3000;
 
+// F-022: если бэкенд завис — fetch висит бесконечно. AbortController
+// обрывает запрос по таймауту.
+const DEFAULT_TIMEOUT_MS = 15000;
+
 const SKIP_REFRESH = ["/auth/refresh", "/auth/test-login", "/auth/logout"];
 const shouldSkipRefresh = (endpoint) =>
   SKIP_REFRESH.some((p) => endpoint.includes(p));
+
+/** fetch с таймаутом: обрывает соединение по AbortController. */
+async function fetchWithTimeout(
+  url,
+  config = {},
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...config, signal: controller.signal });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 const flushQueue = (success) => {
   const q = requestQueue.splice(0);
@@ -37,7 +60,7 @@ const fireAuthLost = () => {
 };
 
 const doRefresh = async () => {
-  const res = await fetch(`${BASE_URL}/auth/refresh`, {
+  const res = await fetchWithTimeout(`${BASE_URL}/auth/refresh`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -78,27 +101,27 @@ export async function refreshSession() {
  */
 export async function checkAuthAndRefresh() {
   try {
-    console.log("[apiClient] Checking auth status...");
-    const response = await fetch(`${BASE_URL}/users`, {
+    log("[apiClient] Checking auth status...");
+    const response = await fetchWithTimeout(`${BASE_URL}/users`, {
       method: "GET",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
     });
 
     if (response.ok) {
-      console.log("[apiClient] Auth check passed, token is valid");
+      log("[apiClient] Auth check passed, token is valid");
       return true;
     }
 
     if (response.status === 401) {
-      console.log("[apiClient] Token expired (401), attempting refresh...");
+      log("[apiClient] Token expired (401), attempting refresh...");
       const ok = await refreshSession();
       if (!ok) {
         fireAuthLost();
         throw new Error("Refresh failed");
       }
       // ретрай /users после успешного refresh
-      const retry = await fetch(`${BASE_URL}/users`, {
+      const retry = await fetchWithTimeout(`${BASE_URL}/users`, {
         method: "GET",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -107,17 +130,24 @@ export async function checkAuthAndRefresh() {
     }
 
     throw new Error(`Auth check failed: ${response.status}`);
-  } catch (error) {
-    console.error("[apiClient] Auth check failed:", error);
+  } catch (err) {
+    warn("[apiClient] Auth check failed:", err?.message);
+    if (err?.name === "AbortError") {
+      // Таймаут auth-чека не выкидывает пользователя: сеть могла просто
+      // лагнуть, кука на месте. Сообщаем об ошибке выше.
+      throw new Error("Auth check timeout");
+    }
     if (
-      error.message !== "Refresh failed" &&
-      error.message !== "Session expired"
+      err?.message !== "Refresh failed" &&
+      err?.message !== "Session expired"
     ) {
       fireAuthLost();
     }
-    throw error;
+    throw err;
   }
 }
+
+const isAbort = (e) => e?.name === "AbortError";
 
 export async function apiRequest(endpoint, options = {}) {
   const url = endpoint.startsWith("http") ? endpoint : `${BASE_URL}${endpoint}`;
@@ -127,9 +157,22 @@ export async function apiRequest(endpoint, options = {}) {
     ...options,
   };
 
-  let response = await fetch(url, config);
+  let response;
+  try {
+    response = await fetchWithTimeout(url, config);
+  } catch (e) {
+    // F-022: превращаем AbortError в понятное сообщение.
+    if (isAbort(e)) {
+      throw new Error("Превышено время ожидания запроса (15 c)");
+    }
+    throw e;
+  }
 
-  if (response.status === 401 && !shouldSkipRefresh(endpoint) && !config._retry) {
+  if (
+    response.status === 401 &&
+    !shouldSkipRefresh(endpoint) &&
+    !config._retry
+  ) {
     config._retry = true;
 
     // другой запрос уже рефрешит — ждём в очереди
@@ -137,7 +180,11 @@ export async function apiRequest(endpoint, options = {}) {
       await new Promise((resolve, reject) => {
         requestQueue.push({ resolve, reject });
       });
-      response = await fetch(url, config);
+      response = await fetchWithTimeout(url, config).catch((e) => {
+        if (isAbort(e))
+          throw new Error("Превышено время ожидания запроса (15 c)");
+        throw e;
+      });
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
         const serverMessage = Array.isArray(errData.message)
@@ -151,7 +198,11 @@ export async function apiRequest(endpoint, options = {}) {
     const ok = await refreshSession();
     if (!ok) throw new Error("Session expired");
 
-    response = await fetch(url, config);
+    response = await fetchWithTimeout(url, config).catch((e) => {
+      if (isAbort(e))
+        throw new Error("Превышено время ожидания запроса (15 c)");
+      throw e;
+    });
   }
 
   if (!response.ok) {

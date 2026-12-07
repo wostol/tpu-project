@@ -3,74 +3,21 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import styles from "./CartPage.module.css";
 import useAuth from "../auth/useAuth";
+import useAuthStore from "../auth/authStore";
 import { useProfile } from "../Profile/useProfile";
 import { CartSkeleton } from "../component/Skeleton";
 import SafeImage from "../component/SafeImage";
 import { apiRequest } from "../auth/apiClient";
 import { imageUrl } from "../config";
 import ConfirmDialog from "../component/ConfirmDialog";
+// F-023: общий toast-компонент вместо локальной копии Notification.
+import { ToastContainer, useNotifications } from "../component/Notification";
+import { error as logError } from "../lib/logger";
 import {
   useCartStore,
   migrateLegacyCart,
   cartTotalCount,
 } from "../Shop/cartStore";
-
-// Компонент уведомления
-const Notification = ({ notification, onClose }) => {
-  const [exiting, setExiting] = useState(false);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setExiting(true);
-      setTimeout(() => onClose(notification.id), 300);
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, [notification.id, onClose]);
-
-  const handleClose = () => {
-    setExiting(true);
-    setTimeout(() => onClose(notification.id), 300);
-  };
-
-  return (
-    <div
-      className={`${styles.notification} ${exiting ? styles.notificationExiting : ""}`}
-    >
-      <div className={styles.notificationIcon}>
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <polyline points="20 6 9 17 4 12"></polyline>
-        </svg>
-      </div>
-      <div className={styles.notificationContent}>
-        <div className={styles.notificationTitle}>{notification.title}</div>
-        <div className={styles.notificationMessage}>{notification.message}</div>
-      </div>
-      <button className={styles.notificationClose} onClick={handleClose}>
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
-        </svg>
-      </button>
-      <div className={styles.notificationProgress}></div>
-    </div>
-  );
-};
 
 function CartPage() {
   const cartItems = useCartStore((s) => s.items);
@@ -81,8 +28,10 @@ function CartPage() {
   const [products, setProducts] = useState([]);
   const [productsStatus, setProductsStatus] = useState("loading");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
-  const [notifications, setNotifications] = useState([]);
   const [itemsListRef] = useAutoAnimate();
+  // F-023: toast из общего хука (раньше локальные state+компонент).
+  const { notifications, addNotification, removeNotification } =
+    useNotifications();
   const [deleteDialog, setDeleteDialog] = useState({
     isOpen: false,
     itemId: null,
@@ -95,6 +44,10 @@ function CartPage() {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
   const { profile, refresh: refreshProfile } = useProfile();
+  // Багфикс фазы 4: refreshUser раньше вызывался, но НЕ БЫЛ определён —
+  // ReferenceError после успешного оформления заказа. Берём действие
+  // из authStore (лёгкий GET /users без переключения loading).
+  const refreshUser = useAuthStore((s) => s.refreshUser);
 
   const userPoints = isAuthenticated ? (profile?.totalPoints ?? 0) : 0;
 
@@ -108,7 +61,7 @@ function CartPage() {
         setProducts(Array.isArray(data) ? data : []);
         setProductsStatus("ready");
       } catch (error) {
-        console.error("Ошибка загрузки каталога:", error);
+        logError("Ошибка загрузки каталога:", error);
         setProductsStatus("error");
       }
     };
@@ -118,15 +71,6 @@ function CartPage() {
 
   // B-003: убрана прямая DOM-манипуляция бейджем корзины — Header уже
   // реактивно читает useCartStore. Дублирующая логика убрана.
-
-  const addNotification = (title, message) => {
-    const id = Date.now() + Math.random();
-    setNotifications((prev) => [...prev, { id, title, message }]);
-  };
-
-  const removeNotification = (id) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-  };
 
   const rows = useMemo(
     () =>
@@ -203,6 +147,7 @@ function CartPage() {
       addNotification(
         "Недостаточно баллов",
         `Нужно: ${totalPointsCost} баллов · у вас: ${userPoints} · не хватает: ${missingPoints}`,
+        { variant: "error" },
       );
       return;
     }
@@ -238,13 +183,14 @@ function CartPage() {
 
       clearCart();
       await refreshProfile(); // обновляет useProfile (для профиля)
-      await refreshUser(); // обновляет authStore (для Header) ← добавить
+      await refreshUser(); // обновляет authStore (для Header) — багфикс фазы 4
       navigate(`/profile/orders/${order.id}`);
     } catch (error) {
-      console.error("Ошибка при оформлении заказа:", error);
+      logError("Ошибка при оформлении заказа:", error);
       addNotification(
         "Ошибка оформления",
         error.message || "Попробуйте ещё раз",
+        { variant: "error" },
       );
     } finally {
       setCheckoutLoading(false);
@@ -505,15 +451,10 @@ function CartPage() {
         cancelText="Отмена"
       />
 
-      <div className={styles.notificationContainer}>
-        {notifications.map((notification) => (
-          <Notification
-            key={notification.id}
-            notification={notification}
-            onClose={removeNotification}
-          />
-        ))}
-      </div>
+      <ToastContainer
+        notifications={notifications}
+        onClose={removeNotification}
+      />
     </div>
   );
 }

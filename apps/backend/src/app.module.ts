@@ -1,58 +1,76 @@
-import { Module } from '@nestjs/common'
-import { APP_FILTER, APP_GUARD } from '@nestjs/core'
-import { ConfigModule } from './config/config.module'
-import { PrismaModule } from './prisma/prisma.module'
-import { AuthModule } from './auth/auth.module'
-import { UsersModule } from './users/users.module'
-import { EventsModule } from './events/events.module'
-import { JwtAuthGuard } from './common/guards/jwt-auth.guard'
-import { HttpExceptionFilter } from './common/filters/http-exception.filter'
-import { ShopModule } from './shop/shop.module'
-import { ProfileModule } from './profile/profile.module'
-import { LevelsModule } from './levels/levels.module'
-import { NotificationsModule } from './notifications/notifications.module'
-import { TeamsModule } from './teams/teams.module' // ← функция: команды с капитаном
-import { ServeStaticModule } from '@nestjs/serve-static'
-import { join } from 'path'
-/**
- * AppModule — корневой модуль приложения.
- *
- * Импортирует:
- *   - ConfigModule   — загрузка и валидация .env
- *   - PrismaModule   — @Global, доступен всем
- *   - AuthModule     — JWT, guards, /api/auth/*
- *   - UsersModule    — /api/users, /api/user/me
- *   - EventsModule   — /api/events/*
- *   - ShopModule     — /api/shop/*
- *   - ProfileModule  — /api/profile/*
- *   - LevelsModule   — /api/levels
- *   - NotificationsModule — /api/notifications (если есть)
- *   - TeamsModule    — /api/events/:id/teams, /api/teams/* (команды с капитаном)
- *
- * Глобально регистрирует:
- *   - JwtAuthGuard — все эндпоинты требуют JWT по умолчанию (@Public() для публичных)
- *   - HttpExceptionFilter — единый формат ошибок
- */
+import { Module } from "@nestjs/common";
+import { APP_FILTER, APP_GUARD } from "@nestjs/core";
+import { ThrottlerModule } from "@nestjs/throttler";
+import { ConfigModule } from "./config/config.module";
+import { PrismaModule } from "./infrastructure/persistence/prisma/prisma.module";
+import { RepositoriesModule } from "./infrastructure/persistence/prisma/repositories.module";
+import { EventBusModule } from "./infrastructure/events/event-bus.module";
+import { AuthModule } from "./modules/auth/auth.module";
+import { UsersModule } from "./modules/users/users.module";
+import { EventsModule } from "./modules/events/events.module";
+import { ShopModule } from "./modules/shop/shop.module";
+import { OrdersModule } from "./modules/orders/orders.module";
+import { ProfileModule } from "./modules/profile/profile.module";
+import { LevelsModule } from "./modules/levels/levels.module";
+import { NotificationsModule } from "./modules/notifications/notifications.module";
+import { TeamsModule } from "./modules/teams/teams.module";
+import { ReportsModule } from "./modules/reports/reports.module";
+import { AdminModule } from "./modules/admin/admin.module";
+import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
+import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
+import { ThrottlerGuard } from "@nestjs/throttler";
+import { ServeStaticModule } from "@nestjs/serve-static";
+import { join } from "path";
 
+/**
+ * AppModule — корневой модуль (B-031: Clean Architecture).
+ *
+ * Слои:
+ *   modules/          — HTTP (контроллеры + DTO), 11 модулей
+ *   application/      — use cases, порты, обработчики событий
+ *   domain/           — чистый домен (агрегаты, события, scoring)
+ *   infrastructure/   — Prisma-репозитории, SSO-адаптер, шина событий
+ *   shared/           — Result (B-028), валидаторы
+ *
+ * Глобально:
+ *   - ThrottlerGuard (B-030: ≤100 запросов/мин с IP, ТЗ IS.04.01)
+ *   - JwtAuthGuard — все эндпоинты требуют JWT (@Public() для публичных)
+ *     + idle timeout 15 минут (LastActivityService)
+ *   - HttpExceptionFilter — единый формат ошибок + маппинг DomainError
+ */
 @Module({
-    imports: [
+  imports: [
     ServeStaticModule.forRoot({
-      rootPath: join(process.cwd(), 'uploads'),
-      serveRoot: '/uploads',
-      serveStaticOptions: { index: false, maxAge: '7d' },
+      rootPath: join(process.cwd(), "uploads"),
+      serveRoot: "/uploads",
+      serveStaticOptions: { index: false, maxAge: "7d" },
     }),
     ConfigModule,
+    // B-030 (ТЗ IS.04.01): rate limiting ≤100 запросов/мин с IP.
+    ThrottlerModule.forRoot([
+      {
+        name: "default",
+        ttl: 60_000,
+        limit: 100,
+      },
+    ]),
     PrismaModule,
+    RepositoriesModule,
+    EventBusModule,
     AuthModule,
     UsersModule,
     EventsModule,
     ShopModule,
+    OrdersModule,
     ProfileModule,
     LevelsModule,
     NotificationsModule,
     TeamsModule,
+    ReportsModule,
+    AdminModule,
   ],
   providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
   ],

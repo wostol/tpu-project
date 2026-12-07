@@ -1,5 +1,5 @@
-import { createParamDecorator, ExecutionContext } from '@nestjs/common'
-import type { AuthUser } from '../interfaces/auth-user.interface'
+import { createParamDecorator, ExecutionContext } from "@nestjs/common";
+import type { AuthUser } from "../interfaces/auth-user.interface";
 
 /**
  * @CurrentUser() — достаёт пользователя из request.user.
@@ -14,9 +14,12 @@ import type { AuthUser } from '../interfaces/auth-user.interface'
  *   @CurrentUser() user?: AuthUser  ← будет undefined, если не авторизован
  */
 export const CurrentUser = createParamDecorator(
-  (data: keyof AuthUser | undefined, ctx: ExecutionContext): AuthUser | AuthUser[keyof AuthUser] | undefined => {
-    const request = ctx.switchToHttp().getRequest()
-    const user = request.user as AuthUser | undefined
-    return data ? user?.[data] : user
+  (
+    data: keyof AuthUser | undefined,
+    ctx: ExecutionContext,
+  ): AuthUser | AuthUser[keyof AuthUser] | undefined => {
+    const request = ctx.switchToHttp().getRequest();
+    const user = request.user as AuthUser | undefined;
+    return data ? user?.[data] : user;
   },
-)
+);

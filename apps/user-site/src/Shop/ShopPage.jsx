@@ -4,69 +4,20 @@ import { ShopSkeleton } from "../component/Skeleton";
 import SafeImage from "../component/SafeImage";
 import { apiRequest } from "../auth/apiClient";
 import { imageUrl } from "../config";
+// F-023: общий toast-компонент вместо локальной копии Notification.
+import { ToastContainer, useNotifications } from "../component/Notification";
+import { error as logError } from "../lib/logger";
 import { useCartStore, migrateLegacyCart, cartTotalCount } from "./cartStore";
 
-// ─── Уведомление ───
-const Notification = ({ notification, onClose }) => {
-  const [exiting, setExiting] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setExiting(true);
-      setTimeout(() => onClose(notification.id), 300);
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, [notification.id, onClose]);
-
-  const handleClose = () => {
-    setExiting(true);
-    setTimeout(() => onClose(notification.id), 300);
-  };
-
-  return (
-    <div
-      className={`${styles.notification} ${exiting ? styles.notificationExiting : ""}`}
-    >
-      <div className={styles.notificationIcon}>
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <polyline points="20 6 9 17 4 12"></polyline>
-        </svg>
-      </div>
-      <div className={styles.notificationContent}>
-        <div className={styles.notificationTitle}>{notification.title}</div>
-        <div className={styles.notificationMessage}>{notification.message}</div>
-      </div>
-      <button className={styles.notificationClose} onClick={handleClose}>
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
-        </svg>
-      </button>
-      <div className={styles.notificationProgress}></div>
-    </div>
-  );
-};
-
 // ─── Страница магазина ───
+// F-023: локальная копия <Notification/> удалена — используется общий
+// компонент src/component/Notification.jsx (было 2 дубликата кода+CSS).
 const ShopPage = () => {
   const [products, setProducts] = useState([]);
   const [status, setStatus] = useState("loading");
-  const [notifications, setNotifications] = useState([]);
+  // F-023: toast из общего хука.
+  const { notifications, addNotification, removeNotification } =
+    useNotifications();
 
   // Корзина — единый zustand-стор (localStorage: "sportclub-cart")
   const cartItems = useCartStore((s) => s.items);
@@ -82,7 +33,7 @@ const ShopPage = () => {
       setProducts(Array.isArray(data) ? data : []);
       setStatus("ready");
     } catch (error) {
-      console.error("Ошибка загрузки товаров:", error);
+      logError("Ошибка загрузки товаров:", error);
       setStatus("error");
     }
   }, []);
@@ -91,15 +42,6 @@ const ShopPage = () => {
     migrateLegacyCart();
     loadProducts();
   }, [loadProducts]);
-
-  const addNotification = (title, message) => {
-    const id = Date.now() + Math.random();
-    setNotifications((prev) => [...prev, { id, title, message }]);
-  };
-
-  const removeNotification = (id) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-  };
 
   const handleAddToCart = (product) => {
     addToCart(product.id);
@@ -112,15 +54,10 @@ const ShopPage = () => {
 
   return (
     <div className={styles.shopPage}>
-      <div className={styles.notificationContainer}>
-        {notifications.map((notification) => (
-          <Notification
-            key={notification.id}
-            notification={notification}
-            onClose={removeNotification}
-          />
-        ))}
-      </div>
+      <ToastContainer
+        notifications={notifications}
+        onClose={removeNotification}
+      />
 
       <div className={styles.shopHeader}>
         <h1 className={styles.shopTitle}>Магазин</h1>

@@ -1,44 +1,68 @@
 // services/authService.js
+// Фаза 5 (F-009, 152-ФЗ): ПДн больше НЕ пишутся в localStorage.
+// Раньше setUser() клал ФИО/email/группу в ключ "user_data" — любой XSS
+// читал их. Теперь профиль живёт только в памяти (zustand) и приходит с
+// сервера через GET /users и GET /profile/me.
+// Также при загрузке модуля вычищаем legacy-ключ "user_data" и старый
+// persist-снапшот с user — у пользователей, заходивших до фикса.
 import { oauthRedirect, oauthCodeHandler } from "./AuthHandler.js";
 import { API_BASE_URL } from "./config";
+import { log, warn } from "./lib/logger";
+
+/** Вычищаем ПДн, оставшиеся от старых версий (однократно при загрузке). */
+if (typeof window !== "undefined") {
+  try {
+    localStorage.removeItem("user_data");
+    const legacy = localStorage.getItem("auth-storage");
+    if (legacy) {
+      const parsed = JSON.parse(legacy);
+
+      if (parsed?.state && "user" in parsed.state) {
+        delete parsed.state.user;
+        localStorage.setItem("auth-storage", JSON.stringify(parsed));
+      }
+    }
+  } catch {
+    /* повреждённый JSON — удаляем целиком */
+    try {
+      localStorage.removeItem("auth-storage");
+    } catch {
+      /* ignore */
+    }
+  }
+}
 
 class AuthService {
-  constructor() {
-    this.userKey = "user_data";
-  }
-
   login() {
     oauthRedirect();
   }
 
   async logout() {
-    // 1. Мгновенная локальная очистка
-    localStorage.removeItem(this.userKey);
     sessionStorage.removeItem("code_verifier");
     sessionStorage.removeItem("oauth_state");
 
     try {
-      // 2. Асинхронный запрос на бэкенд
+      // Асинхронный запрос на бэкенд
       const response = await fetch(`${API_BASE_URL}/auth/logout`, {
         method: "POST",
         credentials: "include",
       });
 
       if (response.ok) {
-        console.log("[AuthService] Server logout successful");
+        log("[AuthService] Server logout successful");
       } else {
-        console.warn(
+        warn(
           "[AuthService] Server logout returned non-OK status:",
           response.status,
         );
       }
     } catch (error) {
-      console.warn(
+      warn(
         "[AuthService] Server logout failed, but continuing with local cleanup:",
         error.message,
       );
     }
-    // ❌ window.location.href = '/' удалён
+    // window.location.href = '/' удалён
   }
 
   async handleCallback(searchParams) {
@@ -49,22 +73,18 @@ class AuthService {
         return false;
       }
 
-      console.log("📡 Отправка кода на бэкенд...");
+      log("Processing OAuth callback...");
       const tokenData = await this.exchangeCodeForToken(
         result.code,
         result.codeVerifier,
         result.state,
       );
 
-      if (tokenData && tokenData.user) {
-        this.setUser(tokenData.user);
-        console.log("✅ Пользователь авторизован:", tokenData.user.email);
-        return true;
-      }
-
-      return false;
-    } catch (error) {
-      console.error("❌ Ошибка при обработке callback:", error);
+      // F-009: токен-ответ больше не персистится и не пишется в localStorage.
+      // Профиль запросит authStore через GET /users (apiClient).
+      return Boolean(tokenData);
+    } catch (err) {
+      warn("OAuth callback error:", err?.message);
       return false;
     }
   }
@@ -99,21 +119,7 @@ class AuthService {
     }
 
     const data = await response.json();
-    console.log("✅ Данные получены");
     return data;
-  }
-
-  getUser() {
-    const userStr = localStorage.getItem(this.userKey);
-    return userStr ? JSON.parse(userStr) : null;
-  }
-
-  setUser(user) {
-    localStorage.setItem(this.userKey, JSON.stringify(user));
-  }
-
-  isAuthenticated() {
-    return !!this.getUser();
   }
 }
 

@@ -7,6 +7,7 @@ import useAuth from "../auth/useAuth";
 import heroImage from "../image/people.jpg";
 // Задача 5: реальные мероприятия и мерч из БД
 import { apiRequest } from "../auth/apiClient";
+import { warn as logWarn } from "../lib/logger";
 import { imageUrl } from "../config";
 import { EventCardSkeleton } from "../component/Skeleton";
 
@@ -167,9 +168,24 @@ const EVENT_ICON_BY_CATEGORY = {
   Тренировка: "waves",
 };
 const fallbackEvents = [
-  { type: "Командный спорт", title: "Турнир факультетов", icon: "usersRound", summary: "Командный формат: участие в турнире или поддержка игроков." },
-  { type: "Волонтёрство", title: "День спорта ТПУ", icon: "handHeart", summary: "Волонтёрская помощь при проведении мероприятия." },
-  { type: "Тренировка", title: "Открытая тренировка", icon: "waves", summary: "Спортивное занятие, открытое для участников программы." },
+  {
+    type: "Командный спорт",
+    title: "Турнир факультетов",
+    icon: "usersRound",
+    summary: "Командный формат: участие в турнире или поддержка игроков.",
+  },
+  {
+    type: "Волонтёрство",
+    title: "День спорта ТПУ",
+    icon: "handHeart",
+    summary: "Волонтёрская помощь при проведении мероприятия.",
+  },
+  {
+    type: "Тренировка",
+    title: "Открытая тренировка",
+    icon: "waves",
+    summary: "Спортивное занятие, открытое для участников программы.",
+  },
 ];
 
 const fallbackLevels = [
@@ -192,17 +208,47 @@ const fallbackMerch = [
 const seasonStats = [];
 
 const steps = [
-  { n: "01", title: "Войдите через ТПУ", text: "Используйте аккаунт Томского политехнического университета.", icon: "userRound" },
-  { n: "02", title: "Выберите событие и роль", text: "Запишитесь как участник, болельщик, волонтёр или капитан.", icon: "ticket" },
-  { n: "03", title: "Участвуйте и получайте баллы", text: "Баллы начисляются за участие; их можно обменять на товары спортклуба.", icon: "medal" },
+  {
+    n: "01",
+    title: "Войдите через ТПУ",
+    text: "Используйте аккаунт Томского политехнического университета.",
+    icon: "userRound",
+  },
+  {
+    n: "02",
+    title: "Выберите событие и роль",
+    text: "Запишитесь как участник, болельщик, волонтёр или капитан.",
+    icon: "ticket",
+  },
+  {
+    n: "03",
+    title: "Участвуйте и получайте баллы",
+    text: "Баллы начисляются за участие; их можно обменять на товары спортклуба.",
+    icon: "medal",
+  },
 ];
 
 const questions = [
-  { q: "Как начисляются баллы?", a: "За участие, поддержку команды, волонтёрство и капитанство начисляют 20–170 баллов — в зависимости от масштаба события." },
-  { q: "Какие события дают зачёт по физическому воспитанию?", a: "Баллы за отдельные типы мероприятий также засчитываются по физическому воспитанию. Условия указаны в карточке события." },
-  { q: "Как и когда можно получить награду?", a: "Баллы можно обменять на награды спортклуба. Порядок и сроки выдачи проверьте в правилах программы." },
-  { q: "Можно ли отменить запись или заказ?", a: "Условия отмены нужно проверить в правилах мероприятия или заказа." },
-  { q: "Что будет, если не прийти на мероприятие?", a: "Условия неявки нужно проверить в правилах конкретного события." },
+  {
+    q: "Как начисляются баллы?",
+    a: "За участие, поддержку команды, волонтёрство и капитанство начисляют 20–170 баллов — в зависимости от масштаба события.",
+  },
+  {
+    q: "Какие события дают зачёт по физическому воспитанию?",
+    a: "Баллы за отдельные типы мероприятий также засчитываются по физическому воспитанию. Условия указаны в карточке события.",
+  },
+  {
+    q: "Как и когда можно получить награду?",
+    a: "Баллы можно обменять на награды спортклуба. Порядок и сроки выдачи проверьте в правилах программы.",
+  },
+  {
+    q: "Можно ли отменить запись или заказ?",
+    a: "Условия отмены нужно проверить в правилах мероприятия или заказа.",
+  },
+  {
+    q: "Что будет, если не прийти на мероприятие?",
+    a: "Условия неявки нужно проверить в правилах конкретного события.",
+  },
 ];
 
 // ─── Задача 5: форматирование даты мероприятия ─────────────────────────────
@@ -210,7 +256,10 @@ const formatEventDate = (iso) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const date = d.toLocaleString("ru-RU", { day: "numeric", month: "long" });
-  const time = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const time = d.toLocaleTimeString("ru-RU", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
   const year = d.getFullYear();
   const nowYear = new Date().getFullYear();
   return year !== nowYear ? `${date} ${year}, ${time}` : `${date}, ${time}`;
@@ -259,7 +308,10 @@ export default function HomePage() {
           }));
         if (upcoming.length) setEvents(upcoming);
       } catch (err) {
-        console.warn("[HomePage] events fetch failed, using fallback:", err?.message);
+        logWarn(
+          "[HomePage] events fetch failed, using fallback:",
+          err?.message,
+        );
       } finally {
         if (alive) setEventsLoading(false);
       }
@@ -269,15 +321,17 @@ export default function HomePage() {
       try {
         const items = await apiRequest("/shop");
         if (!alive) return;
-        const top = (Array.isArray(items) ? items : []).slice(0, 4).map((p) => ({
-          id: p.id,
-          name: p.name,
-          points: p.points,
-          image: imageUrl(p.image),
-        }));
+        const top = (Array.isArray(items) ? items : [])
+          .slice(0, 4)
+          .map((p) => ({
+            id: p.id,
+            name: p.name,
+            points: p.points,
+            image: imageUrl(p.image),
+          }));
         if (top.length) setMerch(top);
       } catch (err) {
-        console.warn("[HomePage] shop fetch failed, using fallback:", err?.message);
+        logWarn("[HomePage] shop fetch failed, using fallback:", err?.message);
       } finally {
         if (alive) setMerchLoading(false);
       }
@@ -296,7 +350,10 @@ export default function HomePage() {
           }));
         if (sorted.length) setLevels(sorted);
       } catch (err) {
-        console.warn("[HomePage] levels fetch failed, using fallback:", err?.message);
+        logWarn(
+          "[HomePage] levels fetch failed, using fallback:",
+          err?.message,
+        );
       }
     })();
 
@@ -307,7 +364,9 @@ export default function HomePage() {
 
   /* ---------- GSAP ScrollTrigger: parallax hero + reveal секций ---------- */
   useEffect(() => {
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     if (reduced) return undefined;
 
     const ctx = gsap.context((self) => {
@@ -315,7 +374,12 @@ export default function HomePage() {
       gsap.to(q(`.${styles.heroBgImg}`), {
         yPercent: 16,
         ease: "none",
-        scrollTrigger: { trigger: q(`.${styles.hero}`)[0], start: "top top", end: "bottom top", scrub: true },
+        scrollTrigger: {
+          trigger: q(`.${styles.hero}`)[0],
+          start: "top top",
+          end: "bottom top",
+          scrub: true,
+        },
       });
       q("[data-reveal]").forEach((el) => {
         gsap.from(el, {
@@ -345,7 +409,9 @@ export default function HomePage() {
         }
       `}</style>
 
-      <a href="#main-content" className={styles.skipLink}>К основному содержанию</a>
+      <a href="#main-content" className={styles.skipLink}>
+        К основному содержанию
+      </a>
 
       <main id="main-content">
         {/* HERO */}
@@ -358,7 +424,8 @@ export default function HomePage() {
           <div className={styles.heroInner}>
             <div className={styles.heroContent}>
               <h1 className={`${styles.heroTitle} tpu-enter tpu-enter-delay`}>
-                Баллы за участие<br />в спорте <span className={styles.accent}>ТПУ</span>
+                Баллы за участие
+                <br />в спорте <span className={styles.accent}>ТПУ</span>
               </h1>
               <p className={`${styles.heroText} tpu-enter tpu-enter-delay-2`}>
                 За участие, поддержку команды, волонтёрство и капитанство
@@ -374,8 +441,16 @@ export default function HomePage() {
                   Как это работает <Icon name="arrowUpRight" size={16} />
                 </a>
               </div>
-              <button type="button" className={styles.heroLogin} onClick={handleLogin}>
-                <Icon name="userRound" size={16} className={styles.heroLoginIcon} />
+              <button
+                type="button"
+                className={styles.heroLogin}
+                onClick={handleLogin}
+              >
+                <Icon
+                  name="userRound"
+                  size={16}
+                  className={styles.heroLoginIcon}
+                />
                 Вход через аккаунт ТПУ
               </button>
               {seasonStats.length > 0 && (
@@ -404,9 +479,15 @@ export default function HomePage() {
               </div>
               <div className={styles.benefitsRight}>
                 {benefits.map(({ number, icon, title, copy }) => (
-                  <article key={number} className={styles.benefitCard} data-reveal>
+                  <article
+                    key={number}
+                    className={styles.benefitCard}
+                    data-reveal
+                  >
                     <div className={styles.benefitHead}>
-                      <span className={styles.benefitIconWrap}><Icon name={icon} size={18} /></span>
+                      <span className={styles.benefitIconWrap}>
+                        <Icon name={icon} size={18} />
+                      </span>
                       <span className={styles.benefitNum}>{number}</span>
                     </div>
                     <h3 className={styles.cardTitleSerif}>{title}</h3>
@@ -450,17 +531,34 @@ export default function HomePage() {
                 </>
               ) : (
                 events.map((event, index) => (
-                  <article key={event.id || event.title} className={styles.eventCard} data-reveal>
-                    <div className={`${styles.eventBanner} ${index === 1 ? styles.eventBannerAlt : ""}`}>
-                      <span className={`${styles.eventTag} ${index === 1 ? styles.eventTagAlt : ""}`}>
+                  <article
+                    key={event.id || event.title}
+                    className={styles.eventCard}
+                    data-reveal
+                  >
+                    <div
+                      className={`${styles.eventBanner} ${index === 1 ? styles.eventBannerAlt : ""}`}
+                    >
+                      <span
+                        className={`${styles.eventTag} ${index === 1 ? styles.eventTagAlt : ""}`}
+                      >
                         <Icon name={event.icon} size={15} /> {event.type}
                       </span>
                     </div>
                     <div className={styles.eventBody}>
                       <h3 className={styles.eventTitle}>{event.title}</h3>
                       {event.date && (
-                        <p className={styles.eventSummary} style={{ display: "flex", alignItems: "center", gap: 6, opacity: 0.85 }}>
-                          <Icon name="trophy" size={14} /> {event.points || 0} баллов · {event.date}
+                        <p
+                          className={styles.eventSummary}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 6,
+                            opacity: 0.85,
+                          }}
+                        >
+                          <Icon name="trophy" size={14} /> {event.points || 0}{" "}
+                          баллов · {event.date}
                         </p>
                       )}
                       <p className={styles.eventSummary}>{event.summary}</p>
@@ -495,14 +593,24 @@ export default function HomePage() {
                 </a>
               </div>
               <div className={styles.levelsRight}>
-                <p className={styles.levelsHint}>Бонус к физическому воспитанию</p>
+                <p className={styles.levelsHint}>
+                  Бонус к физическому воспитанию
+                </p>
                 <ol className={styles.levelsList}>
                   {levels.map(({ threshold, bonus }, i) => (
-                    <li key={threshold} className={styles.levelItem} data-reveal>
-                      <span className={`${styles.levelNum} ${i === levels.length - 1 ? styles.levelNumLast : ""}`}>
+                    <li
+                      key={threshold}
+                      className={styles.levelItem}
+                      data-reveal
+                    >
+                      <span
+                        className={`${styles.levelNum} ${i === levels.length - 1 ? styles.levelNumLast : ""}`}
+                      >
                         {String(i + 1).padStart(2, "0")}
                       </span>
-                      <h3 className={styles.levelThreshold}>{threshold} баллов</h3>
+                      <h3 className={styles.levelThreshold}>
+                        {threshold} баллов
+                      </h3>
                       <span className={styles.levelBonus}>{bonus}</span>
                     </li>
                   ))}
@@ -510,7 +618,10 @@ export default function HomePage() {
               </div>
             </div>
             <div className={styles.levelsFoot}>
-              <p><span className={styles.strong}>Награды:</span> ручка, блокнот, сумка, бутылка или кепка, футболка, худи.</p>
+              <p>
+                <span className={styles.strong}>Награды:</span> ручка, блокнот,
+                сумка, бутылка или кепка, футболка, худи.
+              </p>
               <p>На уровне «Платиновый» — скидка 10% в ФОЦ.</p>
             </div>
           </div>
@@ -521,43 +632,74 @@ export default function HomePage() {
           <div className={styles.sectionInner}>
             <div className={styles.merchHeadRow}>
               <h2 className={styles.titleSerif}>Мерч за баллы</h2>
-              <p className={styles.merchIntro}>Мерч спортклуба можно получить в обмен на баллы.</p>
+              <p className={styles.merchIntro}>
+                Мерч спортклуба можно получить в обмен на баллы.
+              </p>
             </div>
             <div className={styles.merchGrid}>
-              {merchLoading ? (
-                [...Array(4)].map((_, i) => (
-                  <article key={i} className={styles.merchCard}>
-                    <div className={`${styles.merchTile} ${i % 2 === 0 ? "" : styles.merchTileAlt}`}>
-                      <div className={styles.merchTileBar} />
-                      <div style={{ width: 48, height: 48 }} className="skeleton-image" />
-                    </div>
-                    <div className={styles.merchName}><h3>&nbsp;</h3></div>
-                  </article>
-                ))
-              ) : (
-                merch.map(({ icon, name, image, points }, index) => (
-                  <article key={name} className={styles.merchCard} data-reveal>
-                    <div className={`${styles.merchTile} ${index % 2 === 0 ? "" : styles.merchTileAlt}`}>
-                      <div className={styles.merchTileBar} />
-                      {image ? (
-                        // eslint-disable-next-line jsx-a11y/alt-text
-                        <img src={image} alt={name} style={{ width: 48, height: 48, objectFit: "contain" }} />
-                      ) : (
-                        <Icon name={icon} size={48} strokeWidth={1.2} className={styles.merchIcon} />
-                      )}
-                    </div>
-                    <div className={styles.merchName}>
-                      <h3>{name}</h3>
-                      {typeof points === "number" && (
-                        <span style={{ fontSize: 12, opacity: 0.7 }}>{points} баллов</span>
-                      )}
-                    </div>
-                  </article>
-                ))
-              )}
+              {merchLoading
+                ? [...Array(4)].map((_, i) => (
+                    <article key={i} className={styles.merchCard}>
+                      <div
+                        className={`${styles.merchTile} ${i % 2 === 0 ? "" : styles.merchTileAlt}`}
+                      >
+                        <div className={styles.merchTileBar} />
+                        <div
+                          style={{ width: 48, height: 48 }}
+                          className="skeleton-image"
+                        />
+                      </div>
+                      <div className={styles.merchName}>
+                        <h3>&nbsp;</h3>
+                      </div>
+                    </article>
+                  ))
+                : merch.map(({ icon, name, image, points }, index) => (
+                    <article
+                      key={name}
+                      className={styles.merchCard}
+                      data-reveal
+                    >
+                      <div
+                        className={`${styles.merchTile} ${index % 2 === 0 ? "" : styles.merchTileAlt}`}
+                      >
+                        <div className={styles.merchTileBar} />
+                        {image ? (
+                          // eslint-disable-next-line jsx-a11y/alt-text
+                          <img
+                            src={image}
+                            alt={name}
+                            style={{
+                              width: 48,
+                              height: 48,
+                              objectFit: "contain",
+                            }}
+                          />
+                        ) : (
+                          <Icon
+                            name={icon}
+                            size={48}
+                            strokeWidth={1.2}
+                            className={styles.merchIcon}
+                          />
+                        )}
+                      </div>
+                      <div className={styles.merchName}>
+                        <h3>{name}</h3>
+                        {typeof points === "number" && (
+                          <span style={{ fontSize: 12, opacity: 0.7 }}>
+                            {points} баллов
+                          </span>
+                        )}
+                      </div>
+                    </article>
+                  ))}
             </div>
             <div className={styles.merchNote}>
-              <p>При нехватке баллов покажем, сколько осталось до стоимости товара.</p>
+              <p>
+                При нехватке баллов покажем, сколько осталось до стоимости
+                товара.
+              </p>
             </div>
           </div>
         </section>
@@ -567,7 +709,10 @@ export default function HomePage() {
           <div className={styles.sectionInner}>
             <div className={styles.faqGrid}>
               <div>
-                <h2 className={styles.titleSerif}>Вопросы<br />и ответы</h2>
+                <h2 className={styles.titleSerif}>
+                  Вопросы
+                  <br />и ответы
+                </h2>
               </div>
               <div className={styles.faqList}>
                 {questions.map(({ q, a }, i) => (
@@ -581,10 +726,19 @@ export default function HomePage() {
                         className={styles.faqQuestion}
                       >
                         {q}
-                        <Icon name="chevronDown" size={18} className={`${styles.faqChevron} ${openFaq === i ? styles.faqChevronOpen : ""}`} />
+                        <Icon
+                          name="chevronDown"
+                          size={18}
+                          className={`${styles.faqChevron} ${openFaq === i ? styles.faqChevronOpen : ""}`}
+                        />
                       </button>
                     </h3>
-                    <div id={`faq-panel-${i}`} role="region" hidden={openFaq !== i} className={styles.faqAnswer}>
+                    <div
+                      id={`faq-panel-${i}`}
+                      role="region"
+                      hidden={openFaq !== i}
+                      className={styles.faqAnswer}
+                    >
                       {a}
                     </div>
                   </div>
@@ -599,7 +753,9 @@ export default function HomePage() {
           <div className={styles.ctaInner}>
             <div>
               <h2 className={styles.ctaTitle}>Запись на мероприятие</h2>
-              <p className={styles.ctaText}>Выберите событие и проверьте условия участия в его карточке.</p>
+              <p className={styles.ctaText}>
+                Выберите событие и проверьте условия участия в его карточке.
+              </p>
             </div>
             <Link to="/events" className={styles.ctaBtn}>
               Смотреть мероприятия <Icon name="arrowRight" size={17} />

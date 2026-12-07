@@ -1,0 +1,227 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Put,
+  UseGuards,
+  UseInterceptors,
+  HttpCode,
+  HttpStatus,
+} from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation } from "@nestjs/swagger";
+import {
+  IsEmail,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+  Validate,
+} from "class-validator";
+import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
+import { RolesGuard } from "../../common/guards/roles.guard";
+import { Roles } from "../../common/decorators/roles.decorator";
+import { Audit } from "../../common/decorators/audit.decorator";
+import { AuditInterceptor } from "../../common/interceptors/audit.interceptor";
+import { StrongPasswordConstraint } from "../../shared/validators/strong-password.validator";
+import { PrismaService } from "../../infrastructure/persistence/prisma/prisma.service";
+import * as bcrypt from "bcrypt";
+import { Inject } from "@nestjs/common";
+import {
+  AUDIT_LOG_REPOSITORY,
+  type AuditLogRepositoryPort,
+} from "../../application/ports/repository-tokens";
+
+/** B-023: DTO справочника (код + название). */
+export class UpsertDictionaryDto {
+  @IsString()
+  @MaxLength(50)
+  code!: string;
+
+  @IsString()
+  @MaxLength(100)
+  name!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  description?: string;
+}
+
+/** B-030: DTO создания админа/PF с парольной политикой. */
+export class CreateAdminUserDto {
+  @IsEmail({}, { message: "Некорректный email" })
+  email!: string;
+
+  /** IS.01.03: 8+ символов, mixed case, цифры. */
+  @Validate(StrongPasswordConstraint, {
+    message: "Пароль: минимум 8 символов, заглавные/строчные буквы и цифры",
+  })
+  password!: string;
+
+  @IsString()
+  @MinLength(2)
+  firstName!: string;
+
+  @IsString()
+  @MinLength(2)
+  lastName!: string;
+
+  @IsIn(["ADMIN", "PF"])
+  role!: "ADMIN" | "PF";
+
+  @IsOptional()
+  @IsString()
+  username?: string;
+}
+
+/**
+ * AdminController — админ-справочники и журнал (B-023, B-030).
+ *
+ * Справочники (ТЗ C.02.01–02.05): «Типы мероприятий», «Роли».
+ * Простой CRUD без бизнес-инвариантов — тонкие контроллеры поверх
+ * словарных таблиц (как разрешает B-023: управлять через Swagger/curl).
+ *
+ * B-030: создание админ-аккаунтов с парольной политикой IS.01.03.
+ */
+@ApiTags("admin")
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@UseInterceptors(AuditInterceptor)
+@Roles("ADMIN")
+@Controller("admin")
+export class AdminController {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(AUDIT_LOG_REPOSITORY)
+    private readonly auditLog: AuditLogRepositoryPort,
+  ) {}
+
+  // ─── C.02.01: Типы мероприятий ──────────────────────────────────────────
+
+  @Get("event-types")
+  @ApiOperation({ summary: "Справочник «Типы мероприятий» (B-023)" })
+  listEventTypes() {
+    return this.prisma.eventType.findMany({ orderBy: { id: "asc" } });
+  }
+
+  @Post("event-types")
+  @Audit("create-event-type", "EventType")
+  createEventType(@Body() dto: UpsertDictionaryDto) {
+    return this.prisma.eventType.create({
+      data: { code: dto.code, name: dto.name },
+    });
+  }
+
+  @Put("event-types/:id")
+  @Audit("update-event-type", "EventType")
+  updateEventType(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: UpsertDictionaryDto,
+  ) {
+    return this.prisma.eventType.update({
+      where: { id },
+      data: { code: dto.code, name: dto.name },
+    });
+  }
+
+  @Delete("event-types/:id")
+  @Audit("delete-event-type", "EventType")
+  async removeEventType(@Param("id", ParseIntPipe) id: number) {
+    await this.prisma.eventType.delete({ where: { id } });
+    return { success: true };
+  }
+
+  // ─── C.02.02: Роли ──────────────────────────────────────────────────────
+
+  @Get("roles")
+  @ApiOperation({ summary: "Справочник «Роли» (B-023)" })
+  listRoles() {
+    return this.prisma.role.findMany({ orderBy: { id: "asc" } });
+  }
+
+  @Post("roles")
+  @Audit("create-role", "Role")
+  createRole(@Body() dto: UpsertDictionaryDto) {
+    return this.prisma.role.create({
+      data: {
+        code: dto.code,
+        name: dto.name,
+        ...(dto.description && { description: dto.description }),
+      },
+    });
+  }
+
+  @Put("roles/:id")
+  @Audit("update-role", "Role")
+  updateRole(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: UpsertDictionaryDto,
+  ) {
+    return this.prisma.role.update({
+      where: { id },
+      data: {
+        code: dto.code,
+        name: dto.name,
+        ...(dto.description !== undefined && { description: dto.description }),
+      },
+    });
+  }
+
+  @Delete("roles/:id")
+  @Audit("delete-role", "Role")
+  async removeRole(@Param("id", ParseIntPipe) id: number) {
+    await this.prisma.role.delete({ where: { id } });
+    return { success: true };
+  }
+
+  // ─── B-030: управление админ/PF-аккаунтами ──────────────────────────────
+
+  /**
+   * Создание админ/PF аккаунта с парольной политикой (IS.01.03):
+   * 8+ символов, mixed case, цифры. Хэш — bcrypt (10 rounds).
+   */
+  @Post("users")
+  @Audit("create-admin-user", "User")
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: "Создать ADMIN/PF с парольной политикой (B-030)" })
+  async createAdminUser(@Body() dto: CreateAdminUserDto) {
+    const existing = await this.prisma.user.findUnique({
+      where: { email: dto.email.toLowerCase() },
+    });
+    if (existing) {
+      return { success: false, message: "Пользователь уже существует" };
+    }
+    const passwordHash = await bcrypt.hash(dto.password, 10);
+    const user = await this.prisma.user.create({
+      data: {
+        email: dto.email.toLowerCase(),
+        passwordHash,
+        firstName: dto.firstName,
+        lastName: dto.lastName,
+        username: dto.username ?? null,
+        role: dto.role,
+      },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        firstName: true,
+        lastName: true,
+      },
+    });
+    return { success: true, user };
+  }
+
+  // ─── B-030: журнал аудита ───────────────────────────────────────────────
+
+  @Get("audit-log")
+  @ApiOperation({ summary: "Журнал аудита действий (A.02.01)" })
+  listAuditLog() {
+    return this.auditLog.findRecent(100);
+  }
+}

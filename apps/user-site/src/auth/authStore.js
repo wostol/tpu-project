@@ -3,13 +3,21 @@
 //
 // Решение: checkAuth() ВСЕГДА бьёт в /api/users (protected). Пока не ответит —
 // loading=true (UI показывает скелетон, а не «вышли»). /users отдаёт профиль —
-// он и есть источник правды (не localStorage). При 401 apiClient сам делает
-// refresh + ретрай. persist кэширует user только для мгновенной отрисовки;
-// loading всегда стартует true и подтверждается запросом.
-import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import authService from '../authService.js';
-import { apiRequest, checkAuthAndRefresh } from './apiClient.js';
+// он и есть источник правды (не localStorage). loading всегда стартует true
+// и подтверждается запросом.
+//
+// Фаза 5 (F-009, 152-ФЗ): partialize БЕЗ user — в localStorage не остаётся
+// ФИО/email/группы. В persist теперь только isAuthenticated. После
+// перезагрузки user=null до первого checkAuth — скелетон скрывает флэш.
+// Миграция v1→v2 вычищает user из старых снапшотов.
+//
+// B-012: user.id — UUID-строка, сравнения только строгие (===) со строками
+// из API. AuthUser: { id: string (UUID), email: string, role: 'USER'|'ADMIN'|'PF' }
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import authService from "../authService.js";
+import { apiRequest, checkAuthAndRefresh } from "./apiClient.js";
+import { log, warn } from "../lib/logger";
 
 const useAuthStore = create(
   persist(
@@ -24,13 +32,12 @@ const useAuthStore = create(
           set({ error: null, loading: true });
           authService.login();
         } catch (error) {
-          set({ error: 'Ошибка при входе', loading: false });
-          console.error('Login error:', error);
+          set({ error: "Ошибка при входе", loading: false });
+          warn("Login error:", error);
         }
       },
 
       logout: () => {
-        console.log('[AuthStore] Performing logout...');
         try {
           authService.logout();
           set({
@@ -40,7 +47,7 @@ const useAuthStore = create(
             loading: false,
           });
         } catch (error) {
-          console.error('Logout error:', error);
+          warn("Logout error:", error);
         }
       },
 
@@ -49,8 +56,8 @@ const useAuthStore = create(
         try {
           const success = await authService.handleCallback(searchParams);
           if (success) {
-            const profile = await apiRequest('/users');
-            authService.setUser(profile);
+            // F-009: профиль только из API, не из token-ответа.
+            const profile = await apiRequest("/users");
             set({
               isAuthenticated: true,
               user: profile,
@@ -63,7 +70,7 @@ const useAuthStore = create(
             isAuthenticated: false,
             user: null,
             loading: false,
-            error: 'Не удалось завершить авторизацию',
+            error: "Не удалось завершить авторизацию",
           });
           return false;
         } catch (error) {
@@ -71,7 +78,7 @@ const useAuthStore = create(
             isAuthenticated: false,
             user: null,
             loading: false,
-            error: error.message || 'Ошибка при авторизации',
+            error: error.message || "Ошибка при авторизации",
           });
           return false;
         }
@@ -87,8 +94,7 @@ const useAuthStore = create(
         try {
           const isValid = await checkAuthAndRefresh();
           if (isValid) {
-            const profile = await apiRequest('/users');
-            authService.setUser(profile);
+            const profile = await apiRequest("/users");
             set({
               isAuthenticated: true,
               user: profile,
@@ -98,7 +104,7 @@ const useAuthStore = create(
             return;
           }
         } catch (err) {
-          console.log('[authStore] Auth check failed:', err?.message);
+          log("[authStore] Auth check failed:", err?.message);
         }
         set({
           isAuthenticated: false,
@@ -108,12 +114,25 @@ const useAuthStore = create(
         });
       },
 
+      // Багфикс фазы 4 (CartPage вызывал несуществующий refreshUser):
+      // лёгкое обновление профиля из API без переключения loading —
+      // Header и баланс обновляются сразу после покупки.
+      refreshUser: async () => {
+        try {
+          const profile = await apiRequest("/users");
+          set({ user: profile, isAuthenticated: true });
+          return profile;
+        } catch (err) {
+          warn("[authStore] refreshUser failed:", err?.message);
+          return null;
+        }
+      },
+
       clearError: () => set({ error: null }),
 
       updateUser: (userData) => {
         const currentUser = get().user;
         const updatedUser = { ...currentUser, ...userData };
-        authService.setUser(updatedUser);
         set({ user: updatedUser });
       },
 
@@ -127,26 +146,39 @@ const useAuthStore = create(
       },
     }),
     {
-      name: 'auth-storage',
+      name: "auth-storage",
+      version: 2,
+      // F-009: только флаг аутентификации — без ПДн (152-ФЗ).
       partialize: (state) => ({
         isAuthenticated: state.isAuthenticated,
-        user: state.user,
       }),
+      // Миграция старых снапшотов: вырезаем user из v1.
+      migrate: (persistedState, version) => {
+        if (
+          version < 2 &&
+          persistedState &&
+          typeof persistedState === "object"
+        ) {
+          delete persistedState.user;
+        }
+        return persistedState;
+      },
     },
   ),
 );
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('auth-logout', () => {
-    console.log('[AuthStore] Received auth-logout event');
+if (typeof window !== "undefined") {
+  window.addEventListener("auth-logout", () => {
+    log("[AuthStore] Received auth-logout event");
     const store = useAuthStore.getState();
     store.forceLogout();
-    localStorage.removeItem('auth-storage');
+    localStorage.removeItem("auth-storage");
     window.location.reload();
   });
 }
 
-export const useIsAuthenticated = () => useAuthStore((state) => state.isAuthenticated);
+export const useIsAuthenticated = () =>
+  useAuthStore((state) => state.isAuthenticated);
 export const useUser = () => useAuthStore((state) => state.user);
 export const useAuthLoading = () => useAuthStore((state) => state.loading);
 export const useAuthError = () => useAuthStore((state) => state.error);

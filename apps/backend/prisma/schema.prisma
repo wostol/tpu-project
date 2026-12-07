@@ -1,11 +1,8 @@
 // Prisma schema для TPU Project backend.
 //
-// По умолчанию используется SQLite (файл ./dev.db) — не требует Docker.
-// Чтобы переключиться на PostgreSQL:
-//   1. В .env: DATABASE_URL="postgresql://dev:dev@localhost:5432/tpu_dev"
-//   2. Здесь: provider = "postgresql"
-//   3. docker compose -f docker/docker-compose.dev.yml up -d postgres
-//   4. npm --workspace apps/backend run prisma:migrate
+// Провайдер — PostgreSQL (docker/docker-compose.dev.yml).
+// Запуск: docker compose -f docker/docker-compose.dev.yml up -d postgres
+//   затем: npm --workspace apps/backend run prisma:migrate
 
 generator client {
   provider = "prisma-client-js"
@@ -16,15 +13,19 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ─── B-012: User.id → UUID ──────────────────────────────────────────────────
+// ТЗ D.01.01: «ID студента (UUID) — из SSO ТПУ». Защита от перечисления
+// (IDOR), естественная интеграция с SSO, готовность к шардированию.
+// Обоснование — Приложение A дорожной карты.
 model User {
-  id           Int      @id @default(autoincrement())
+  id           String   @id @default(uuid())
   email        String   @unique
   passwordHash String
   firstName    String
   lastName     String
   middleName   String?
   username     String?
-  role         String   @default("USER")
+  role         String   @default("USER") // USER | ADMIN | PF (физвоспитание)
   group        String?
   faculty      String?
   // Текущий баланс баллов — уменьшается при покупке в магазине.
@@ -33,7 +34,16 @@ model User {
   // Уровень программы считается от lifetimePoints, а не от totalPoints:
   // так покупка мерча не «снижает» уровень пользователя (задача 2).
   lifetimePoints Int      @default(0)
-  tpuId        Int?
+  // B-016 (ТЗ D.01.03, FA.03.03, FA.06.01): накопленный бонус по физ-ре.
+  // Отдаётся в /profile/me отдельно от totalPoints, экспортируется
+  // кафедрой ФФК через /api/reports/phys-ed-bonus (B-022).
+  physEdBonus  Decimal  @default(0)
+  // B-012: ID из SSO ТПУ (UUID/числовой — храним строкой, ТПУ не фиксирует тип).
+  tpuId        String?  @unique
+  // B-019 (ТЗ FA.04.01): текущий уровень — фиксируется LevelUpHandler'ом
+  // после каждого начисления баллов (вместо динамического расчёта на фронте).
+  currentLevelId Int?
+  currentLevel  Level?  @relation(fields: [currentLevelId], references: [id], onDelete: SetNull)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -43,6 +53,9 @@ model User {
   pointsHistory   PointsHistory[]
   teamsAsCaptain  Team[]      @relation("TeamCaptain")
   teamMemberships TeamMember[]
+  levelHistory    LevelHistory[]
+  awardedPrizes   AwardedPrize[]
+  auditLogs       AuditLog[]
 }
 
 model Event {
@@ -71,9 +84,14 @@ model Event {
   contactEmail         String?
   contactPhone         String?
   teamName             String?
-  organizerId          Int?
+  organizerId          String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
+
+  // B-017 (ТЗ табл. 19): масштаб мероприятия для матрицы начисления.
+  // dorm — общежитие (20/30/40), inst — институт (30/40/50),
+  // univ — университет (45/65/90), top — топовое (90/130/170).
+  tier                String   @default("univ")
 
   registrations EventRegistration[]
   teams        Team[]
@@ -81,10 +99,22 @@ model Event {
 
 model EventRegistration {
   id               Int      @id @default(autoincrement())
-  userId           Int
+  userId           String
   eventId          Int
   registrationType String   @default("participant")
-  status           String   @default("registered")
+  status           String   @default("registered") // registered | attended | cancelled
+  // B-015 (ТЗ): капитан — привилегия участника. Один капитан на событие
+  // (уникальность проверяется в EventAggregate + индексом ниже).
+  isCaptain        Boolean  @default(false)
+  // B-018: результат участника, фиксируется при отметке присутствия
+  // админом: participation | prize | winner.
+  result           String?
+  // B-018: начислено баллов за это событие (идемпотентность повторной
+  // отметки — повторный вызов не начисляет баллы дважды).
+  pointsAwarded    Int      @default(0)
+  // Бонусные флаги, зафиксированные при отметке (ТЗ табл. 19).
+  hasNomination       Boolean @default(false)
+  isInUniversityTeam  Boolean @default(false)
   registeredAt     DateTime @default(now())
 
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -92,6 +122,15 @@ model EventRegistration {
 
   @@unique([userId, eventId])
   @@index([eventId])
+  @@index([eventId, registrationType, isCaptain])
+}
+
+// B-021 (ТЗ): категория товара. foc_services — услуги ФОЦ (бассейн/тренажёрка),
+// на них даётся скидка 10% «Платиновому льву» (FA.02.01).
+model ShopCategory {
+  id    Int    @id @default(autoincrement())
+  name  String @unique // merch | foc_services | accessories
+  items ShopItem[]
 }
 
 model ShopItem {
@@ -101,19 +140,40 @@ model ShopItem {
   price       Int
   image       String?
   points      Int      @default(0)
+  // B-021 (ТЗ): количество на складе. Декрементируется в транзакции
+  // оформления заказа, возвращается при отмене.
+  stock       Int      @default(0)
+  categoryId  Int?
+  category    ShopCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
-  orderItems OrderItem[]
+  orderItems  OrderItem[]
 }
 
+// B-020 (ТЗ): справочник статусов заказа — жизненный цикл
+// pending → processing → preparing → ready → picked_up → completed,
+// терминальные: cancelled, refunded. Переходы валидирует OrderAggregate.
+model OrderStatus {
+  id        Int     @id @default(autoincrement())
+  code      String  @unique // pending | processing | preparing | ready | picked_up | completed | cancelled | refunded
+  name      String
+  sortOrder Int     @default(0)
+  orders    Order[]
+}
 
 model Order {
   id          Int         @id @default(autoincrement())
-  userId      Int
+  userId      String
   user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   totalPoints Int
-  status      String      @default("completed")
+  // B-020: статус заказа — FK на справочник OrderStatus (ТЗ).
+  // В API отдаётся строкой-кодом (OrderMapper).
+  statusId    Int
+  status      OrderStatus @relation(fields: [statusId], references: [id])
   items       OrderItem[]
   createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([statusId])
 }
 
 model OrderItem {
@@ -141,10 +201,56 @@ model Level {
   bonusPercent Int      @default(0) // бонус к зачёту по физ-ре, %
   prize        String? // приз уровня
   color        String   @default("#000000")
+  // Машинный код уровня (registration/bronze/silver/gold/platinum/siberian).
+  // Используется для проверки скидки 10% «Платинового льва» (B-021, FA.02.01)
+  // и выдаётся админ-CRUD'ом справочника (B-023).
+  code         String?  @unique
+  users        User[]
 }
+
+// B-017 (ТЗ табл. 19): матрица правил начисления баллов.
+// 4 масштаба (dorm/inst/univ/top) × 3 результата (participation/prize/winner).
+model ScoringRule {
+  id              Int     @id @default(autoincrement())
+  tier            String // dorm | inst | univ | top
+  result          String // participation | prize | winner
+  basePoints      Int
+  // Начисление по этому правилу учитывается в бонусе по физ-ре (B-016).
+  appliesToPhysEd Boolean @default(false)
+
+  @@unique([tier, result])
+}
+
+// B-019 (ТЗ FA.04.01): история переходов уровней.
+model LevelHistory {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  fromLevel Int?
+  toLevel   Int
+  points    Int // баланс на момент перехода
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// B-019 (ТЗ FA.04.02): выданные призы — один приз на уровень.
+model AwardedPrize {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  levelId   Int
+  prize     String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, levelId])
+}
+
 model Notification {
   id        Int      @id @default(autoincrement())
-  userId    Int
+  userId    String
   title     String
   message   String
   isRead    Boolean  @default(false)
@@ -158,14 +264,49 @@ model Notification {
 
 model PointsHistory {
   id        Int      @id @default(autoincrement())
-  userId    Int
+  userId    String
   points    Int
   reason    String
+  // B-022: тип записи — points | purchase | phys_ed_bonus.
+  // По phys_ed_bonus считается экспорт бонусов физ-ры за семестр.
+  entryType String   @default("points")
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([entryType, createdAt])
+}
+
+// B-030 (ТЗ A.02.01): журнал аудита действий админа.
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  payload   String? // JSON-строка
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([entity, createdAt])
+}
+
+// B-023 (ТЗ C.02.01): справочник «Типы мероприятий».
+model EventType {
+  id   Int    @id @default(autoincrement())
+  code String @unique
+  name String
+}
+
+// B-023 (ТЗ C.02.02): справочник «Роли».
+model Role {
+  id          Int     @id @default(autoincrement())
+  code        String  @unique // USER | ADMIN | PF
+  name        String
+  description String?
 }
 
 // ─── Команды (функция: регистрация команды с капитаном) ────────────────────
@@ -178,7 +319,7 @@ model Team {
   id         Int      @id @default(autoincrement())
   eventId    Int
   name       String
-  captainId  Int
+  captainId  String
   createdAt  DateTime @default(now())
 
   event    Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
@@ -192,7 +333,7 @@ model Team {
 model TeamMember {
   id        Int      @id @default(autoincrement())
   teamId    Int
-  userId    Int
+  userId    String
   status    String   @default("pending") // pending | approved | rejected
   isCaptain Boolean  @default(false)
   joinedAt  DateTime @default(now())

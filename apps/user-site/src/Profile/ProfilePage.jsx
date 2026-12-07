@@ -14,6 +14,7 @@ import { LEVELS_FALLBACK, normalizeLevels } from "../pages/levelsData";
 import { useProfile } from "./useProfile";
 import { ProfileDataProvider } from "./ProfileDataContext";
 import { getLevelTier, pluralizePoints } from "./tabs/pointsUtils";
+import { error as logError } from "../lib/logger";
 import {
   Users,
   Medal,
@@ -139,7 +140,13 @@ function ProfilePage() {
   // Накопленный итог (определяет уровень) — НЕ тратится. Бэкенд отдаёт
   // lifetimePoints в /profile/me; если поля нет — падаем на totalPoints,
   // чтобы вкладки не падали.
-  const lifetimePoints = Number(mergedUser?.lifetimePoints) ?? totalPoints;
+  // Багфикс фазы 4: раньше `Number(...) ?? totalPoints` — Number() не
+  // возвращает null/undefined, поэтому NaN так и оставался NaN и ломал
+  // прогресс-бар. Теперь явная проверка Number.isFinite.
+  const lifetimeRaw = Number(mergedUser?.lifetimePoints);
+  const lifetimePoints = Number.isFinite(lifetimeRaw)
+    ? lifetimeRaw
+    : totalPoints;
 
   useEffect(() => {
     const fetchOrders = async () => {
@@ -147,7 +154,7 @@ function ProfilePage() {
         const data = await apiRequest("/profile/orders");
         setOrders(Array.isArray(data) ? data : (data?.data ?? []));
       } catch (error) {
-        console.error("Ошибка загрузки заказов:", error);
+        logError("Ошибка загрузки заказов:", error);
         setOrders([]);
       } finally {
         setOrdersLoading(false);
@@ -165,7 +172,7 @@ function ProfilePage() {
           normalized.length > 0 ? normalized : normalizeLevels(LEVELS_FALLBACK),
         );
       } catch (error) {
-        console.error(
+        logError(
           "Ошибка загрузки уровней (использую локальный фолбэк):",
           error,
         );
@@ -182,7 +189,7 @@ function ProfilePage() {
       await logout();
       navigate("/", { replace: true });
     } catch (error) {
-      console.error("Ошибка при выходе:", error);
+      logError("Ошибка при выходе:", error);
       navigate("/", { replace: true });
     }
   };

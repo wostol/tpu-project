@@ -1,15 +1,20 @@
-﻿import React, { useState, useEffect, useRef } from 'react';
-import EventCard from './EventCard';
-import useEventStore, { useEvents, useEventLoading, useEventError } from './eventStore';
-import ConfirmDialog from '../component/ConfirmDialog';
-import './EventsPage.css';
-import { EventsListSkeleton } from '../component/Skeleton';
+﻿import React, { useState, useEffect, useRef } from "react";
+import EventCard from "./EventCard";
+import useEventStore, {
+  useEvents,
+  useEventLoading,
+  useEventError,
+} from "./eventStore";
+import "./EventsPage.css";
+import { EventsListSkeleton } from "../component/Skeleton";
 
+// Фаза 4 (мёртвый код): закомментированный ConfirmDialog и неиспользуемое
+// состояние showAuthDialog удалены — после рефакторинга ProtectedRoute
+// диалог авторизации показывается там, где он нужен.
 const EventsPage = () => {
-  const [activeTab, setActiveTab] = useState('upcoming');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [activeTab, setActiveTab] = useState("upcoming");
+  const [searchQuery, setSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [showAuthDialog, setShowAuthDialog] = useState(false);
   const searchInputRef = useRef(null);
 
   const events = useEvents();
@@ -21,61 +26,41 @@ const EventsPage = () => {
     fetchEvents();
   }, [fetchEvents]);
 
-  useEffect(() => {
-    const returnUrl = sessionStorage.getItem('returnUrl');
-    console.log(returnUrl)
-    if (returnUrl && returnUrl != '/') {
-      sessionStorage.removeItem('returnUrl');
-      setShowAuthDialog(true);
-    }
-  }, []);
-
-  const handleCloseDialog = () => {
-    setShowAuthDialog(false);
-  };
   const toggleSearch = () => {
-    setIsSearchOpen(prev => !prev);
+    setIsSearchOpen((prev) => !prev);
     setTimeout(() => {
       if (searchInputRef.current) searchInputRef.current.focus();
     }, 300);
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === 'Escape') {
+    if (e.key === "Escape") {
       setIsSearchOpen(false);
-      setSearchQuery('');
+      setSearchQuery("");
     }
   };
 
   const filterEvents = (events, tab) => {
     const now = new Date();
-    return events.filter(event => {
+    return events.filter((event) => {
       const eventDate = new Date(event.startDate);
-      return tab === 'upcoming' ? eventDate >= now : eventDate < now;
+      return tab === "upcoming" ? eventDate >= now : eventDate < now;
     });
   };
 
-  const displayedEvents = filterEvents(events, activeTab).filter(event =>
-    event.title.toLowerCase().includes(searchQuery.toLowerCase())
+  const displayedEvents = filterEvents(events, activeTab).filter((event) =>
+    event.title.toLowerCase().includes(searchQuery.toLowerCase()),
   );
 
   return (
     <div className="events-page">
-      {/* <ConfirmDialog
-        isOpen={showAuthDialog}
-        title="Требуется авторизация"
-        message="Для просмотра выбранной страницы необходимо сначала авторизоваться"
-        onConfirm={handleCloseDialog}
-        onCancel={handleCloseDialog}
-        confirmText="OK"
-        showCancel={false}
-      /> */}
-
       <div className="events-header">
         <h1 className="events-title">Мероприятия</h1>
 
         {/* Анимированный поиск */}
-        <div className={`events-search-container ${isSearchOpen ? 'open' : ''}`}>
+        <div
+          className={`events-search-container ${isSearchOpen ? "open" : ""}`}
+        >
           <input
             ref={searchInputRef}
             type="text"
@@ -90,7 +75,16 @@ const EventsPage = () => {
             className="search-toggle-btn"
             aria-label={isSearchOpen ? "Закрыть поиск" : "Открыть поиск"}
           >
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
@@ -100,14 +94,14 @@ const EventsPage = () => {
 
       <div className="events-tabs">
         <button
-          className={`tab-btn ${activeTab === 'upcoming' ? 'active' : ''}`}
-          onClick={() => setActiveTab('upcoming')}
+          className={`tab-btn ${activeTab === "upcoming" ? "active" : ""}`}
+          onClick={() => setActiveTab("upcoming")}
         >
           Будущие
         </button>
         <button
-          className={`tab-btn ${activeTab === 'past' ? 'active' : ''}`}
-          onClick={() => setActiveTab('past')}
+          className={`tab-btn ${activeTab === "past" ? "active" : ""}`}
+          onClick={() => setActiveTab("past")}
         >
           Прошедшие
         </button>
@@ -122,14 +116,16 @@ const EventsPage = () => {
           </svg>
           <h3>Ошибка загрузки</h3>
           <p>{error}</p>
-          <button onClick={fetchEvents} className="retry-btn">Попробовать снова</button>
+          <button onClick={fetchEvents} className="retry-btn">
+            Попробовать снова
+          </button>
         </div>
       ) : (
         <div className="events-grid">
           {displayedEvents.length > 0 ? (
-            displayedEvents.map(event => (
+            displayedEvents.map((event) => (
               <div key={event.id} className="event-card-container">
-                <EventCard event={event} isPast={activeTab === 'past'} />
+                <EventCard event={event} isPast={activeTab === "past"} />
               </div>
             ))
           ) : (
@@ -140,10 +136,10 @@ const EventsPage = () => {
               <h3>Мероприятий не найдено</h3>
               <p>
                 {searchQuery
-                  ? 'Попробуйте изменить поисковый запрос'
-                  : activeTab === 'upcoming'
-                    ? 'Новые мероприятия появятся здесь скоро'
-                    : 'Здесь будут отображаться прошедшие мероприятия'}
+                  ? "Попробуйте изменить поисковый запрос"
+                  : activeTab === "upcoming"
+                    ? "Новые мероприятия появятся здесь скоро"
+                    : "Здесь будут отображаться прошедшие мероприятия"}
               </p>
             </div>
           )}
