@@ -5,6 +5,12 @@ import { ConfigModule } from "./config/config.module";
 import { PrismaModule } from "./infrastructure/persistence/prisma/prisma.module";
 import { RepositoriesModule } from "./infrastructure/persistence/prisma/repositories.module";
 import { EventBusModule } from "./infrastructure/events/event-bus.module";
+// Фаза 3 «почва» (I-001/I-002/I-003/I-007): все модули деградируют
+// без Docker/Redis — приложение стартует как раньше.
+import { RedisModule } from "./infrastructure/cache/redis.module";
+import { QueueModule } from "./infrastructure/queue/queue.module";
+import { StorageModule } from "./infrastructure/storage/storage.module";
+import { MetricsModule } from "./infrastructure/metrics/metrics.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { UsersModule } from "./modules/users/users.module";
 import { EventsModule } from "./modules/events/events.module";
@@ -57,6 +63,12 @@ import { join } from "path";
     PrismaModule,
     RepositoriesModule,
     EventBusModule,
+    // Фаза 3: кеш+blacklist (I-001), очереди (I-002), S3 (I-003),
+    // /api/metrics + глобальный MetricsInterceptor (I-007).
+    RedisModule,
+    QueueModule,
+    StorageModule,
+    MetricsModule,
     AuthModule,
     UsersModule,
     EventsModule,

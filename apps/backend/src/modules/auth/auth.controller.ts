@@ -19,13 +19,15 @@ import { Public } from "../../common/decorators/public.decorator";
 import { LastActivityService } from "../../infrastructure/security/last-activity.service";
 import { AuthUser } from "../../common/interfaces/auth-user.interface";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import { TokenBlacklistService } from "../../infrastructure/cache/token-blacklist.service";
 
 /**
  * AuthController — HTTP-слой аутентификации (B-027: тонкий контроллер).
  *
  *   POST /api/auth/test-login  — тестовый вход
  *   POST /api/auth/login       — TPU SSO OAuth 2.0 (B-011/B-029)
- *   POST /api/auth/logout      — выход (сброс idle-трека, B-030)
+ *   POST /api/auth/logout      — выход (сброс idle-трека, B-030;
+ *                                отзыв access-токена через blacklist — I-001)
  *   POST /api/auth/refresh     — ротация токенов (RefreshTokenUseCase)
  */
 @ApiTags("auth")
@@ -37,6 +39,7 @@ export class AuthController {
     private readonly refreshToken: RefreshTokenUseCase,
     private readonly configService: ConfigService,
     private readonly lastActivity: LastActivityService,
+    private readonly tokenBlacklist: TokenBlacklistService,
   ) {}
 
   @Post("test-login")
@@ -103,8 +106,30 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ ok: true }> {
     if (user?.id) this.lastActivity.reset(user.id);
+
+    // I-001 (Фаза 3): отзыв access-токена. Куки уже не вернут токен,
+    // но сам JWT без этого живёт до истечения. Blacklist хранит хеш
+    // до exp; JwtStrategy его проверяет (см. jwt.strategy.ts).
+    const accessToken: string | undefined = res.req?.cookies?.access_token;
+    if (accessToken) {
+      const exp = this.decodeTokenExp(accessToken);
+      await this.tokenBlacklist.revoke(accessToken, exp).catch(() => undefined);
+    }
+
     this.clearAuthCookies(res);
     return { ok: true };
+  }
+
+  /** exp из payload JWT (без проверки подписи — она уже пройдена). */
+  private decodeTokenExp(token: string): number | undefined {
+    try {
+      const payload = JSON.parse(
+        Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf-8"),
+      );
+      return typeof payload.exp === "number" ? payload.exp : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   @Post("refresh")

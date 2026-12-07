@@ -17,5 +17,6 @@ import { ShopModule } from "../shop/shop.module";
   imports: [RepositoriesModule, EventBusModule, AuthModule, ShopModule],
   controllers: [OrdersController],
   providers: [TransitionOrderUseCase, OrderCompletionScheduler],
+  exports: [TransitionOrderUseCase],
 })
 export class OrdersModule {}

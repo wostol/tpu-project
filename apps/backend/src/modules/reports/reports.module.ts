@@ -12,5 +12,6 @@ import { AuthModule } from "../auth/auth.module";
   imports: [RepositoriesModule, AuthModule],
   controllers: [ReportsController],
   providers: [ReportsService],
+  exports: [ReportsService],
 })
 export class ReportsModule {}
