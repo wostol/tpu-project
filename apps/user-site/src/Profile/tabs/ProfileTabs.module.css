@@ -1260,9 +1260,375 @@
   line-height: 16px;
 }
 
-/* ===== Коллекция трофеев (по фрейму «Все достижения спортсмена») ===== */
+/* горизонтальная лестница-слайдер: листают кнопки по бокам */
+.ladderWrap {
+  position: relative;
+  background: linear-gradient(180deg, #ffffff 0%, #f6f9fb 100%);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-card);
+  padding: 22px 18px 18px;
+  box-shadow: var(--shadow-soft);
+}
 
-.trophyHeader {
+/* градиентные «шторки» у краёв — подсказка, что есть продолжение */
+.ladderWrap::before,
+.ladderWrap::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  width: 56px;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.ladderWrap::before {
+  left: 4px;
+  border-radius: var(--r-card) 0 0 var(--r-card);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.97) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+.ladderWrap::after {
+  right: 4px;
+  border-radius: 0 var(--r-card) var(--r-card) 0;
+  background: linear-gradient(
+    270deg,
+    rgba(255, 255, 255, 0.97) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+.ladderHasPrev::before,
+.ladderHasNext::after {
+  opacity: 1;
+}
+
+/* вьюпорт слайдера: скролл есть, но полосы не видно — листают кнопки */
+.ladderViewport {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  border-radius: var(--r-panel);
+  /* вертикальный «воздух» — чтобы приподнятые ступени не обрезались */
+  padding: 8px 4px 10px;
+}
+
+.ladderViewport::-webkit-scrollbar {
+  display: none;
+}
+
+.ladderViewport:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ladderTrack {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(152px, 1fr);
+  gap: 10px;
+  align-items: stretch;
+  width: max-content;
+  min-width: 100%;
+}
+
+.ladderStep {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--r-panel);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(243, 246, 250, 0.65) 100%
+  );
+  border: 1px solid rgba(11, 31, 51, 0.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(11, 31, 51, 0.05);
+  scroll-snap-align: start;
+  transition:
+    transform 200ms ease,
+    box-shadow 200ms ease,
+    border-color 200ms ease;
+}
+
+.ladderStep:hover {
+  transform: translateY(-2px);
+  border-color: rgba(11, 31, 51, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 8px 18px rgba(11, 31, 51, 0.1);
+}
+
+/* соединитель — «мостик» точно в зазоре между ступенями */
+.ladderStep:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 34px;
+  right: -10px;
+  width: 10px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--hairline-strong);
+}
+
+.ladderStepCompleted:not(:last-child)::after,
+.ladderStepCurrent:not(:last-child)::after {
+  background: var(--accent);
+  box-shadow: 0 0 6px rgba(40, 190, 70, 0.45);
+}
+
+.ladderStepCurrent {
+  background: linear-gradient(
+    180deg,
+    rgba(40, 190, 70, 0.12) 0%,
+    rgba(40, 190, 70, 0.04) 100%
+  );
+  border-color: rgba(40, 190, 70, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 6px 16px rgba(40, 190, 70, 0.16);
+  transform: translateY(-4px);
+}
+
+.ladderStepCurrent:hover {
+  transform: translateY(-5px);
+}
+
+/* кнопки листания по бокам */
+.ladderNav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--hairline);
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow:
+    0 2px 8px rgba(11, 31, 51, 0.12),
+    0 8px 20px rgba(11, 31, 51, 0.08);
+  transition:
+    opacity 200ms ease,
+    transform 200ms ease,
+    box-shadow 200ms ease,
+    background-color 200ms ease;
+}
+
+.ladderNavPrev {
+  left: 10px;
+}
+
+.ladderNavNext {
+  right: 10px;
+}
+
+.ladderNav:hover:not(:disabled) {
+  background: #ffffff;
+  box-shadow:
+    0 4px 12px rgba(11, 31, 51, 0.18),
+    0 10px 24px rgba(11, 31, 51, 0.12);
+}
+
+.ladderNav:active:not(:disabled) {
+  transform: translateY(-50%) scale(0.94);
+}
+
+.ladderNav:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ladderNav:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ladderMarkRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* медальон ступени — объёмная «монета», а не плоский кружок */
+.ladderMark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: radial-gradient(
+    circle at 30% 24%,
+    #ffffff 0%,
+    #eef1f5 62%,
+    #e3e9ef 100%
+  );
+  border: 1.5px solid var(--hairline-strong);
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.2px;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 -2px 4px rgba(11, 31, 51, 0.08),
+    0 2px 4px rgba(11, 31, 51, 0.08),
+    0 6px 14px rgba(11, 31, 51, 0.07);
+  transition:
+    transform 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.ladderStep:hover .ladderMark {
+  transform: translateY(-1px);
+}
+
+/* пройденная ступень — монета цвета уровня: глянец, ореол, цветная тень */
+.ladderStepCompleted .ladderMark {
+  background:
+    radial-gradient(
+      circle at 30% 24%,
+      rgba(255, 255, 255, 0.55) 0%,
+      rgba(255, 255, 255, 0) 44%
+    ),
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--medal, #003465) 68%, #ffffff) 0%,
+      var(--medal, #003465) 46%,
+      color-mix(in srgb, var(--medal, #003465) 62%, #001d3a) 100%
+    );
+  border-color: color-mix(in srgb, var(--medal, #003465) 60%, #001d3a);
+  color: #ffffff;
+  text-shadow: 0 1px 1px rgba(0, 29, 58, 0.4);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--medal, #003465) 15%, transparent),
+    0 3px 6px color-mix(in srgb, var(--medal, #003465) 35%, transparent),
+    0 10px 20px rgba(11, 31, 51, 0.16),
+    inset 0 1px 1px rgba(255, 255, 255, 0.55),
+    inset 0 -3px 6px rgba(0, 29, 58, 0.3);
+}
+
+/* текущая ступень — фарфоровый медальон с акцентным кольцом и свечением */
+.ladderStepCurrent .ladderMark {
+  background: radial-gradient(
+    circle at 30% 24%,
+    #ffffff 0%,
+    #f0f7f3 55%,
+    #e3efe8 100%
+  );
+  border: 2px solid var(--accent);
+  color: var(--accent);
+  box-shadow:
+    0 0 0 5px rgba(40, 190, 70, 0.12),
+    0 4px 10px rgba(40, 190, 70, 0.26),
+    0 10px 22px rgba(11, 31, 51, 0.12),
+    inset 0 1px 0 #ffffff,
+    inset 0 -3px 6px rgba(40, 190, 70, 0.14);
+}
+
+/* заблокированная — гравировка на бумаге */
+.ladderStepLocked .ladderMark {
+  border-style: dashed;
+  background: radial-gradient(
+    circle at 30% 24%,
+    #ffffff 0%,
+    #f0f2f5 60%,
+    #e7ebef 100%
+  );
+  color: var(--faint);
+  box-shadow:
+    inset 0 2px 4px rgba(11, 31, 51, 0.07),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.ladderStatusText {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--label);
+}
+
+.ladderStatusTextDone {
+  color: var(--accent);
+}
+
+.ladderStatusTextCurrent {
+  color: var(--accent);
+}
+
+.ladderName {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 18px;
+  color: var(--ink);
+}
+
+.ladderStepLocked .ladderName {
+  color: var(--muted);
+}
+
+.ladderPoints {
+  margin: 0;
+  font-size: 11px;
+  color: var(--label);
+  font-variant-numeric: tabular-nums;
+}
+
+.ladderBonus {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.ladderPrize {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 14px;
+}
+
+.ladderDelta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--steel);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+/* полка трофеев */
+.shelfHeader {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1270,245 +1636,15 @@
   flex-wrap: wrap;
 }
 
-.trophyTitle {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: 0.2px;
-  color: var(--ink);
-}
-
-.trophySubtitle {
-  margin: 4px 0 0;
+.shelfCounter {
   font-size: 13px;
-  color: var(--muted);
-}
-
-.trophySubtitle strong {
-  color: var(--ink);
-  font-weight: 700;
-}
-
-.trophySection {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.trophySectionHead {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.trophySectionTitle {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #1b7a2b;
-}
-
-.trophySectionLine {
-  flex: 1;
-  height: 1px;
-  background: var(--hairline);
-}
-
-.trophyScrollBtn {
-  flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: 1px solid var(--hairline);
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    background-color 200ms ease,
-    border-color 200ms ease;
-}
-
-.trophyScrollBtn:hover,
-.trophyScrollBtn:focus-visible {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.trophyShelfWrap {
-  position: relative;
-}
-
-.trophyShelf {
-  display: flex;
-  gap: 14px;
-  overflow-x: auto;
-  padding: 22px 6px 2px;
-  margin: 0;
-  list-style: none;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: thin;
-}
-
-.trophyShelf::-webkit-scrollbar {
-  height: 6px;
-}
-
-.trophyShelf::-webkit-scrollbar-thumb {
-  background: rgba(11, 31, 51, 0.15);
-  border-radius: 99px;
-}
-
-.trophyCard {
-  position: relative;
-  flex: 0 0 168px;
-  scroll-snap-align: start;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 18px 14px 16px;
-  background: #ffffff;
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  box-shadow: 0 8px 18px rgba(20, 36, 58, 0.08);
-  text-align: center;
-  transition:
-    transform 200ms ease,
-    box-shadow 200ms ease;
-}
-
-.trophyCard:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 14px 26px rgba(20, 36, 58, 0.13);
-}
-
-.trophyCardLocked {
-  background: #f1f3f5;
-  border-style: dashed;
-  box-shadow: none;
-}
-
-.trophyCardLocked:hover {
-  transform: none;
-  box-shadow: none;
-}
-
-.trophyCardLocked .trophyName {
-  color: var(--muted);
-}
-
-.trophyCardLocked .trophyMedal img {
-  filter: grayscale(1);
-  opacity: 0.75;
-}
-
-.trophyBadge {
-  position: absolute;
-  top: -10px;
-  left: 12px;
-  padding: 4px 12px;
-  border-radius: 99px;
-  background: #29be46;
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  box-shadow: 0 4px 10px rgba(41, 190, 70, 0.4);
-  z-index: 1;
-}
-
-.trophyCardStatus {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-
-.trophyCardLocked .trophyCardStatus {
-  color: var(--muted);
-}
-
-.trophyMedal {
-  width: 84px;
-  height: 84px;
-  border-radius: 50%;
-  overflow: hidden;
-  margin: 4px 0 2px;
-  flex: 0 0 auto;
-}
-
-.trophyMedal img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.trophyName {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 800;
-  line-height: 1.25;
-  color: var(--ink);
-}
-
-.trophyMeta {
-  margin: 0;
-  font-size: 11.5px;
-  line-height: 1.4;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
-/* 3D-полка под карточками */
-.trophyShelfBoard {
-  height: 18px;
-  margin: 4px 2px 0;
-  border-radius: 3px 3px 6px 6px;
-  background: linear-gradient(180deg, #e2d5bb 0%, #cbb995 55%, #b7a37d 100%);
-  box-shadow:
-    0 12px 22px rgba(20, 36, 58, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5);
-}
-
-.trophyShelfBoardEmpty {
-  opacity: 0.55;
-}
-
-.trophyEmpty {
-  margin: 4px 2px 8px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--muted);
-  font-style: italic;
-}
-
-@media (max-width: 640px) {
-  .trophyCard {
-    flex-basis: 148px;
-    padding: 16px 12px 14px;
-  }
-
-  .trophyMedal {
-    width: 72px;
-    height: 72px;
-  }
-
-  .shelfBar {
-    max-width: 140px;
-  }
+.shelfCounterStrong {
+  color: var(--ink);
+  font-weight: 700;
 }
 
 .shelfBar {
@@ -1525,6 +1661,212 @@
   border-radius: 99px;
   background: var(--accent);
   transition: width 600ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.shelfGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.shelfTile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 14px 14px;
+  border-radius: var(--r-card);
+  background: linear-gradient(180deg, #ffffff 0%, #f4f7fa 100%);
+  border: 1px solid var(--hairline);
+  min-height: 150px;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 1px 3px rgba(11, 31, 51, 0.05);
+  transition:
+    transform 200ms ease,
+    box-shadow 200ms ease,
+    border-color 200ms ease;
+}
+
+.shelfTile:hover,
+.shelfTile:focus-within {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 10px 22px rgba(11, 31, 51, 0.12);
+}
+
+.shelfTileEarned {
+  background:
+    radial-gradient(
+      130% 90% at 50% -10%,
+      rgba(63, 212, 92, 0.28) 0%,
+      rgba(63, 212, 92, 0) 52%
+    ),
+    linear-gradient(165deg, #0b1f33 0%, var(--navy) 52%, var(--navy-mid) 100%);
+  color: var(--on-navy-ink);
+  border-color: rgba(40, 190, 70, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 2px 6px rgba(0, 29, 58, 0.22),
+    0 12px 26px rgba(0, 52, 101, 0.32);
+}
+
+.shelfTileEarned::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(63, 212, 92, 0.35);
+  pointer-events: none;
+}
+
+.shelfTileLocked {
+  background: linear-gradient(180deg, #ffffff 0%, #f4f7fa 100%);
+}
+
+/* жетон ачивки — объёмная монета с глянцем, а не плоский квадратик */
+.shelfTileIconWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle at 30% 24%,
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0) 44%
+    ),
+    linear-gradient(
+      160deg,
+      rgba(63, 212, 92, 0.34) 0%,
+      rgba(40, 190, 70, 0.16) 46%,
+      rgba(0, 42, 82, 0.6) 100%
+    );
+  color: var(--accent-bright);
+  box-shadow:
+    0 0 0 1px rgba(63, 212, 92, 0.32),
+    0 4px 10px rgba(40, 190, 70, 0.22),
+    0 10px 22px rgba(0, 29, 58, 0.3),
+    inset 0 1px 1px rgba(255, 255, 255, 0.4),
+    inset 0 -4px 8px rgba(0, 29, 58, 0.38);
+  transition:
+    transform 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.shelfTile:hover .shelfTileIconWrap,
+.shelfTile:focus-within .shelfTileIconWrap {
+  transform: translateY(-2px) scale(1.05);
+  box-shadow:
+    0 0 0 1px rgba(63, 212, 92, 0.42),
+    0 6px 14px rgba(40, 190, 70, 0.3),
+    0 14px 28px rgba(0, 29, 58, 0.34),
+    inset 0 1px 1px rgba(255, 255, 255, 0.4),
+    inset 0 -4px 8px rgba(0, 29, 58, 0.38);
+}
+
+/* неполученная — гравировка на бумаге: вогнутый рельеф */
+.shelfTileLocked .shelfTileIconWrap {
+  background:
+    radial-gradient(
+      circle at 30% 24%,
+      rgba(255, 255, 255, 0.95) 0%,
+      rgba(255, 255, 255, 0) 44%
+    ),
+    linear-gradient(160deg, #f7f9fb 0%, #e9eef3 55%, #dfe6ec 100%);
+  color: rgba(11, 31, 51, 0.34);
+  box-shadow:
+    0 0 0 1px rgba(11, 31, 51, 0.08),
+    inset 0 2px 5px rgba(11, 31, 51, 0.09),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.shelfTileLocked:hover .shelfTileIconWrap,
+.shelfTileLocked:focus-within .shelfTileIconWrap {
+  transform: translateY(-2px) scale(1.05);
+  box-shadow:
+    0 0 0 1px rgba(11, 31, 51, 0.12),
+    0 6px 14px rgba(11, 31, 51, 0.1),
+    inset 0 2px 5px rgba(11, 31, 51, 0.09),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.shelfTileMonogram {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+  color: var(--accent-bright);
+}
+
+.shelfTileLocked .shelfTileMonogram {
+  color: rgba(11, 31, 51, 0.34);
+}
+
+.shelfTileTitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 14px;
+  letter-spacing: 0.1px;
+}
+
+.shelfTileEarned .shelfTileTitle {
+  color: var(--on-navy-ink);
+}
+
+.shelfTileLocked .shelfTileTitle {
+  color: var(--muted);
+}
+
+.shelfTileDesc {
+  margin: 0;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--label);
+  opacity: 0;
+  max-height: 0;
+  overflow: hidden;
+  transition:
+    opacity 200ms ease,
+    max-height 200ms ease;
+}
+
+.shelfTile:hover .shelfTileDesc,
+.shelfTile:focus-within .shelfTileDesc {
+  opacity: 1;
+  max-height: 80px;
+}
+
+.shelfTileEarned .shelfTileDesc {
+  color: var(--on-navy-dim);
+}
+
+/* статус — чип-пилюля, а не голый текст */
+.shelfTileStatus {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  line-height: 14px;
+  color: var(--accent);
+  background: rgba(40, 190, 70, 0.12);
+  border: 1px solid rgba(40, 190, 70, 0.3);
+  border-radius: 99px;
+  padding: 2px 8px;
+}
+
+.shelfTileLocked .shelfTileStatus {
+  color: var(--faint);
+  background: rgba(11, 31, 51, 0.04);
+  border-color: rgba(11, 31, 51, 0.12);
 }
 
 /* мост к /levels — тихая текстовая ссылка */
@@ -2987,9 +3329,6 @@
     height: 180px;
     transform: translate(20px, 26px);
   }
-  .ladderTrack {
-    min-width: 640px;
-  }
   .receipt {
     grid-template-columns: 110px 1fr;
   }
@@ -3195,7 +3534,29 @@
     line-height: 22px;
   }
   .shelfGrid {
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  }
+  /* лестница-слайдер на узких экранах: ступени уже, кнопки компактнее */
+  .ladderWrap {
+    padding: 16px 12px 14px;
+  }
+  .ladderTrack {
+    grid-auto-columns: minmax(136px, 1fr);
+    gap: 8px;
+  }
+  /* на узких экранах карточки идут встык к краям — мостики только мешают */
+  .ladderStep:not(:last-child)::after {
+    display: none;
+  }
+  .ladderNav {
+    width: 34px;
+    height: 34px;
+  }
+  .ladderNavPrev {
+    left: 6px;
+  }
+  .ladderNavNext {
+    right: 6px;
   }
   .opRow,
   .historyRow {
