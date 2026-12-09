@@ -17,6 +17,10 @@ import type { AuthUser } from "../../common/interfaces/auth-user.interface";
  *
  * B-012: идентификаторы пользователей — UUID (строки).
  *
+ * 3НФ: капитанство команды хранится ОДИН раз — в Team.captainId.
+ * TeamMember.isCaptain удалён (был выводим); API по-прежнему отдаёт
+ * вычисляемое поле isCaptain — контракт фронтенда не изменился.
+ *
  * Примечание (B-025): модуль команд использует Prisma напрямую — он не
  * входит в список агрегатов дорожной карты (User/Order/ShopItem/Level/
  * PointsHistory/Notification/Event) и был добавлен позже фазы 1/2;
@@ -36,13 +40,15 @@ export class TeamsService {
   constructor(private readonly prisma: PrismaService) {}
 
   // Возвращает include для Prisma-запросов команд.
+  // 3НФ: сортировка по joinedAt — капитан выводится из team.captainId
+  // и поднимается в начало списка в toResponse.
   private include() {
     return {
       captain: {
         select: { id: true, firstName: true, lastName: true, username: true },
       },
       members: {
-        orderBy: [{ isCaptain: "desc" as const }, { joinedAt: "asc" as const }],
+        orderBy: [{ joinedAt: "asc" as const }],
         include: {
           user: {
             select: {
@@ -58,16 +64,25 @@ export class TeamsService {
   }
 
   private toResponse(team: any, currentUserId: string | null): TeamResponseDto {
-    const members: TeamMemberResponseDto[] = (team.members || []).map(
-      (m: any) => ({
+    // 3НФ: isCaptain выводим из Team.captainId (в TeamMember поля больше нет).
+    const members: TeamMemberResponseDto[] = (team.members || [])
+      .map((m: any) => ({
         id: m.id,
         userId: m.userId,
         userName: userName(m.user),
         status: m.status as TeamMemberResponseDto["status"],
-        isCaptain: m.isCaptain,
+        isCaptain: m.userId === team.captainId,
         joinedAt: m.joinedAt.toISOString(),
-      }),
-    );
+        joinedAtRaw: m.joinedAt.getTime(),
+      }))
+      .sort((a: any, b: any) =>
+        a.isCaptain === b.isCaptain
+          ? a.joinedAtRaw - b.joinedAtRaw
+          : a.isCaptain
+            ? -1
+            : 1,
+      )
+      .map(({ joinedAtRaw, ...m }: any) => m);
     const mine = currentUserId
       ? members.find((m) => m.userId === currentUserId)
       : undefined;
@@ -124,30 +139,6 @@ export class TeamsService {
     }));
   }
 
-  /**
-   * Регистрация команд/заявок — только до начала мероприятия (и не позже
-   * дедлайна записи). Прошедшее мероприятие — только просмотр итогов.
-   */
-  private assertEventOpenForTeams(
-    startDate: Date,
-    registrationDeadline: Date | null,
-  ): void {
-    const now = new Date();
-    if (now.getTime() >= startDate.getTime()) {
-      throw new BadRequestException(
-        "Мероприятие уже началось — регистрация команд закрыта",
-      );
-    }
-    if (
-      registrationDeadline &&
-      now.getTime() > registrationDeadline.getTime()
-    ) {
-      throw new BadRequestException(
-        "Регистрация команд завершена (дедлайн истёк)",
-      );
-    }
-  }
-
   async createTeam(
     eventId: number,
     captain: AuthUser,
@@ -155,13 +146,14 @@ export class TeamsService {
   ): Promise<TeamResponseDto> {
     const event = await this.prisma.event.findUnique({
       where: { id: eventId },
-      select: { id: true, startDate: true, registrationDeadline: true },
+      select: { id: true },
     });
     if (!event) throw new NotFoundException("Мероприятие не найдено");
-    this.assertEventOpenForTeams(event.startDate, event.registrationDeadline);
 
-    const existingCaptain = await this.prisma.teamMember.findFirst({
-      where: { userId: captain.id, team: { eventId }, isCaptain: true },
+    // 3НФ: «уже капитан команды на этом мероприятии» — проверяем напрямую
+    // по Team.captainId (раньше — через дублированный флаг TeamMember.isCaptain).
+    const existingCaptain = await this.prisma.team.findFirst({
+      where: { eventId, captainId: captain.id },
     });
     if (existingCaptain)
       throw new BadRequestException(
@@ -174,8 +166,9 @@ export class TeamsService {
           eventId,
           name,
           captainId: captain.id,
+          // 3НФ: капитанство хранит Team.captainId — флага в членстве нет.
           members: {
-            create: { userId: captain.id, status: "approved", isCaptain: true },
+            create: { userId: captain.id, status: "approved" },
           },
         },
       });
@@ -203,19 +196,9 @@ export class TeamsService {
   async joinTeam(teamId: number, user: AuthUser): Promise<TeamResponseDto> {
     const team = await this.prisma.team.findUnique({
       where: { id: teamId },
-      include: {
-        ...this.include(),
-        event: {
-          select: { id: true, startDate: true, registrationDeadline: true },
-        },
-      },
+      include: this.include(),
     });
     if (!team) throw new NotFoundException("Команда не найдена");
-    // Заявки в команду принимаются только до начала мероприятия.
-    this.assertEventOpenForTeams(
-      (team as any).event.startDate,
-      (team as any).event.registrationDeadline,
-    );
 
     const existing = (team as any).members.find(
       (m: any) => m.userId === user.id,
@@ -241,7 +224,7 @@ export class TeamsService {
         );
 
       await this.prisma.teamMember.create({
-        data: { teamId, userId: user.id, status: "pending", isCaptain: false },
+        data: { teamId, userId: user.id, status: "pending" },
       });
     }
 
@@ -272,20 +255,6 @@ export class TeamsService {
     if (!member) throw new NotFoundException("Заявка не найдена");
     if (status === "approved" && member.status === "approved")
       throw new BadRequestException("Участник уже одобрен");
-
-    // Одобрение заявки автоматически регистрирует участника на мероприятие —
-    // после начала мероприятия заявки уже не принимаются.
-    if (status === "approved") {
-      const event = await this.prisma.event.findUnique({
-        where: { id: team.eventId },
-        select: { startDate: true, registrationDeadline: true },
-      });
-      if (event)
-        this.assertEventOpenForTeams(
-          event.startDate,
-          event.registrationDeadline,
-        );
-    }
 
     await this.prisma.$transaction(async (tx) => {
       await tx.teamMember.update({

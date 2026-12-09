@@ -1,88 +1,54 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import styles from "./ProfileTabs.module.css";
 import { useProfileData } from "../ProfileDataContext";
-import { pluralizePoints, getLevelTier } from "./pointsUtils";
-import {
-  Trophy,
-  Medal,
-  Star,
-  Users,
-  Heart,
-  ShoppingBag,
-  Calendar,
-  Clock,
-  ArrowUpRight,
-} from "./icons";
+import { pluralizePoints } from "./pointsUtils";
+import { ArrowUpRight } from "./icons";
+
+import medalClub from "../../image/trophies/medal-club.png";
+import medalBronze from "../../image/trophies/medal-bronze.png";
+import medalSilver from "../../image/trophies/medal-silver.png";
+import medalGold from "../../image/trophies/medal-gold.png";
+import medalPlatinum from "../../image/trophies/medal-platinum.png";
+import medalSiberian from "../../image/trophies/medal-siberian.png";
+import medalLocked from "../../image/trophies/medal-locked.png";
 
 /*
- * Вкладка «Достижения» — личная витрина в духе Steam:
- *   1. ЛЕСТНИЦА УРОВНЕЙ — горизонтальный трек ступеней с соединителями.
- *      Пройденные = заполнены level.color, текущая = приподнята, заблоки-
- *      рованные = пунктирный контур + дельта «+N до уровня». Приз и бонус
- *      к физ-ре инлайново. На мобильной — вертикальная.
- *   2. ПОЛКА ТРОФЕЕВ — плитки: полученные = цветная иконка на навигационном
- *      фоне с зелёной каёмкой, неполученные = гравировка той же иконки на
- *      бумаге. Никакого замка-эмодзи: иконки берутся из локальной карты
- *      по id/ключевым словам заголовка, фолбэк — монограмма из первой
- *      буквы. Ховер раскрывает описание. Шапка: «Получено X из Y» + мини-бар.
- *   3. МОСТ К /levels — тихая текстовая ссылка внизу.
+ * Вкладка «Достижения» — «Коллекция трофеев» по фрейму: горизонтальные
+ * полки с секциями «Спорт» и «Учёба», карточки-медали на 3D-полке,
+ * зелёный бейдж «Новое» на последнем полученном трофее, заблокированные
+ * трофеи — серая медаль с замком.
  *
- * Уровень считается по lifetimePoints (накопленный итог), не по totalPoints.
+ * Источник трофеев секции «Спорт» — лестница уровней программы: каждая
+ * ступень (Бронзовый лев, Серебряный лев, …) — трофей. Получен, если
+ * lifetimePoints (заработано за всё время) достигает порога; «Новое» —
+ * текущий уровень. Если бэкенд начнёт отдавать /profile/me достижения
+ * (массив achievements в контексте), они добавляются на полки: спортивные
+ * — в «Спорт», учебные (по ключевым словам) — в «Учёбу».
  */
 
-/* ---- карта иконок ачивок по id ---- */
-const ACHIEVEMENT_ICON_BY_ID = {
-  active_participant: Users,
-  active: Users,
-  participant: Users,
-  excellent: Medal,
-  scholar: Medal,
-  star: Star,
-  star_of_month: Star,
-  leader: Trophy,
-  captain: Users,
-  team: Users,
-  winner: Trophy,
-  champion: Trophy,
-  tournament: Trophy,
-  fan: Heart,
-  loyal: Heart,
-  shopper: ShoppingBag,
-  early: Clock,
-  regular: Calendar,
-};
+/* Медали ступеней программы — по порядку уровней. */
+const LEVEL_MEDALS = [
+  medalClub,
+  medalBronze,
+  medalSilver,
+  medalGold,
+  medalPlatinum,
+  medalSiberian,
+];
 
-/* резолвер: id → ключевое слово в title → фолбэк монограмма.
-   Никогда не возвращает emoji из API. */
-const resolveAchievementIcon = (ach) => {
-  if (!ach) return null;
-  const idKey = String(ach.slug || ach.key || ach.id || "").toLowerCase();
-  if (ACHIEVEMENT_ICON_BY_ID[idKey]) return ACHIEVEMENT_ICON_BY_ID[idKey];
+const fmt = (n) => Number(n || 0).toLocaleString("ru-RU");
 
-  const t = String(ach.title || "").toLowerCase();
-  if (/активн|участ|посещ|команд|капитан/.test(t)) return Users;
-  if (/отлич|учеб|академ|знани/.test(t)) return Medal;
-  if (/звезд|лучш|месяц/.test(t)) return Star;
-  if (/лидер|курс|поток|побед|чемпион|турнир/.test(t)) return Trophy;
-  if (/болельщик|фанат|верн|предан/.test(t)) return Heart;
-  if (/покуп|магазин|мерч/.test(t)) return ShoppingBag;
-  if (/ранний|первый|скор/.test(t)) return Clock;
-  if (/регуляр|постоян|традиц/.test(t)) return Calendar;
-  return null;
-};
-
-const firstLetter = (title) => {
-  const t = String(title || "").trim();
-  if (!t) return "?";
-  return t.charAt(0).toUpperCase();
-};
-
-const formatPoints = (n) => Number(n).toLocaleString("ru-RU");
+/* Учебные достижения распознаём по ключевым словам в заголовке. */
+const isStudyAchievement = (ach) =>
+  /учеб|учёб|академ|знани|отлич|гто|зачёт|зачет|сесс|наук/i.test(
+    String(ach?.title || ""),
+  );
 
 const AchievementsTab = () => {
   const { lifetimePoints, currentLevel, allLevels, achievements } =
     useProfileData();
+  const sportRef = useRef(null);
 
   const levels = useMemo(
     () =>
@@ -92,187 +58,203 @@ const AchievementsTab = () => {
     [allLevels],
   );
 
-  const achievementsList = Array.isArray(achievements) ? achievements : [];
+  /* Трофеи лестницы уровней — основа полки «Спорт». */
+  const levelTrophies = useMemo(
+    () =>
+      levels.map((level, index) => {
+        const min = Number(level.minPoints) || 0;
+        const earned = lifetimePoints >= min;
+        const delta = Math.max(0, min - lifetimePoints);
+        return {
+          id: `level-${level.id ?? index}`,
+          name: level.name || `Уровень ${index + 1}`,
+          subtitle: earned
+            ? `Порог ${fmt(min)} ${pluralizePoints(min)}`
+            : `Ещё ${fmt(delta)} ${pluralizePoints(delta)}`,
+          image: LEVEL_MEDALS[index % LEVEL_MEDALS.length],
+          earned,
+          isNew: earned && currentLevel?.id === level.id,
+        };
+      }),
+    [levels, lifetimePoints, currentLevel],
+  );
+
+  /* API-достижения (пока пустой массив — полка уровней самодостаточна). */
+  const apiAchievements = Array.isArray(achievements) ? achievements : [];
+  const apiTrophies = useMemo(
+    () =>
+      apiAchievements.map((ach, index) => ({
+        id: ach.id ?? `api-${index}`,
+        name: ach.title || "Достижение",
+        subtitle: ach.achievedAt || ach.description || "Получено",
+        image: ach.image || LEVEL_MEDALS[index % LEVEL_MEDALS.length],
+        earned: !!ach.achieved,
+        isNew: !!ach.achieved && !!ach.isNew,
+      })),
+    [apiAchievements],
+  );
+
+  const sportTrophies = useMemo(
+    () => [
+      ...apiTrophies.filter((t) => !isStudyAchievement({ title: t.name })),
+      ...levelTrophies,
+    ],
+    [apiTrophies, levelTrophies],
+  );
+  const studyTrophies = useMemo(
+    () => apiTrophies.filter((t) => isStudyAchievement({ title: t.name })),
+    [apiTrophies],
+  );
 
   const shelfStats = useMemo(() => {
-    const total = achievementsList.length;
-    const earned = achievementsList.filter((a) => a.achieved).length;
+    const total = sportTrophies.length + studyTrophies.length;
+    const earned = [...sportTrophies, ...studyTrophies].filter(
+      (t) => t.earned,
+    ).length;
     const pct = total === 0 ? 0 : Math.round((earned / total) * 100);
     return { total, earned, pct };
-  }, [achievementsList]);
+  }, [sportTrophies, studyTrophies]);
+
+  const scrollShelf = (ref) => {
+    const node = ref?.current;
+    if (!node) return;
+    node.scrollBy({ left: 260, behavior: "smooth" });
+  };
 
   return (
     <div className={styles.achievementsTab}>
-      {/* 1. ЛЕСТНИЦА УРОВНЕЙ */}
-      <section aria-label="Лестница уровней программы">
-        <div className={styles.sectionHeader}>
-          <div>
-            <h2 className={styles.sectionTitle}>Лестница уровней</h2>
-            <p className={styles.sectionSub}>
-              {lifetimePoints.toLocaleString("ru-RU")}{" "}
-              {pluralizePoints(lifetimePoints)} заработано за всё время — это
-              определяет вашу ступень
-            </p>
-          </div>
+      {/* Шапка коллекции */}
+      <div className={styles.trophyHeader}>
+        <div>
+          <h2 className={styles.trophyTitle}>Коллекция трофеев</h2>
+          <p className={styles.trophySubtitle}>
+            Все достижения спортсмена · получено{" "}
+            <strong>{shelfStats.earned}</strong> из{" "}
+            <strong>{shelfStats.total}</strong>
+          </p>
+        </div>
+        <div
+          className={styles.shelfBar}
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={shelfStats.pct}
+          aria-label={`Получено ${shelfStats.earned} из ${shelfStats.total} трофеев`}
+        >
+          <div
+            className={styles.shelfBarFill}
+            style={{ width: `${shelfStats.pct}%` }}
+          />
+        </div>
+      </div>
+
+      {/* ======== Секция «Спорт» ======== */}
+      <section
+        aria-label="Спортивные достижения"
+        className={styles.trophySection}
+      >
+        <div className={styles.trophySectionHead}>
+          <h3 className={styles.trophySectionTitle}>Спорт</h3>
+          <span className={styles.trophySectionLine} aria-hidden="true" />
+          <button
+            type="button"
+            className={styles.trophyScrollBtn}
+            aria-label="Прокрутить полку спорта вправо"
+            onClick={() => scrollShelf(sportRef)}
+          >
+            ›
+          </button>
         </div>
 
-        <div className={styles.ladderWrap}>
-          <div
-            className={styles.ladderTrack}
-            role="list"
-            aria-label="Уровни программы по возрастанию порогов"
+        <div className={styles.trophyShelfWrap}>
+          <ul
+            ref={sportRef}
+            className={styles.trophyShelf}
+            aria-label="Спортивные трофеи"
           >
-            {levels.map((level, index) => {
-              const min = Number(level?.minPoints) || 0;
-              const bonus = Number(level?.bonusPercent) || 0;
-              const isCompleted = lifetimePoints >= min;
-              const isCurrent = currentLevel?.id === level?.id;
-              const isLocked = !isCompleted && !isCurrent;
-              const tier = getLevelTier(level, levels);
-              const delta = Math.max(0, min - lifetimePoints);
-              const color = level?.color || "#003465";
-
-              const stepClass = isCurrent
-                ? `${styles.ladderStep} ${styles.ladderStepCurrent}`
-                : isCompleted
-                  ? `${styles.ladderStep} ${styles.ladderStepCompleted}`
-                  : `${styles.ladderStep} ${styles.ladderStepLocked}`;
-
-              const markStyle = isCompleted
-                ? {
-                    background: color,
-                    borderColor: color,
-                    color: "#ffffff",
-                  }
-                : undefined;
-
-              return (
-                <div
-                  key={level?.id ?? index}
-                  className={stepClass}
-                  role="listitem"
-                >
-                  <div className={styles.ladderMarkRow}>
-                    <span
-                      className={styles.ladderMark}
-                      style={markStyle}
-                      aria-hidden="true"
-                    >
-                      {tier || "·"}
-                    </span>
-                    <span
-                      className={`${styles.ladderStatusText} ${
-                        isCurrent ? styles.ladderStatusTextCurrent : ""
-                      } ${isCompleted ? styles.ladderStatusTextDone : ""}`}
-                    >
-                      {isCurrent
-                        ? "Текущий"
-                        : isCompleted
-                          ? "Пройден"
-                          : "Заблокирован"}
-                    </span>
-                  </div>
-                  <h3 className={styles.ladderName}>
-                    {level?.name || `Уровень ${index + 1}`}
-                  </h3>
-                  <p className={styles.ladderPoints}>
-                    от {formatPoints(min)} {pluralizePoints(min)}
-                  </p>
-                  <span className={styles.ladderBonus}>+{bonus}% к физ-ре</span>
-                  {level?.prize && (
-                    <span className={styles.ladderPrize}>
-                      Приз: {level.prize}
-                    </span>
-                  )}
-                  {isLocked && delta > 0 && (
-                    <span className={styles.ladderDelta}>
-                      +{formatPoints(delta)} до уровня
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+            {sportTrophies.map((trophy) => (
+              <li
+                key={trophy.id}
+                className={`${styles.trophyCard} ${
+                  trophy.earned ? "" : styles.trophyCardLocked
+                }`}
+              >
+                {trophy.isNew && (
+                  <span className={styles.trophyBadge}>Новое</span>
+                )}
+                <span className={styles.trophyCardStatus}>
+                  {trophy.earned ? "Получено" : "Не получено"}
+                </span>
+                <span className={styles.trophyMedal}>
+                  <img
+                    src={trophy.earned ? trophy.image : medalLocked}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                  />
+                </span>
+                <h4 className={styles.trophyName}>{trophy.name}</h4>
+                <p className={styles.trophyMeta}>{trophy.subtitle}</p>
+              </li>
+            ))}
+          </ul>
+          <div className={styles.trophyShelfBoard} aria-hidden="true" />
         </div>
       </section>
 
-      {/* 2. ПОЛКА ТРОФЕЕВ */}
-      <section aria-label="Личные достижения">
-        <div className={styles.shelfHeader}>
-          <div>
-            <h2 className={styles.sectionTitle}>Полка трофеев</h2>
-            <p className={styles.shelfCounter}>
-              Получено{" "}
-              <span className={styles.shelfCounterStrong}>
-                {shelfStats.earned}
-              </span>{" "}
-              из{" "}
-              <span className={styles.shelfCounterStrong}>
-                {shelfStats.total}
-              </span>
-            </p>
-          </div>
-          <div
-            className={styles.shelfBar}
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={shelfStats.pct}
-            aria-label={`Получено ${shelfStats.earned} из ${shelfStats.total} достижений`}
-          >
-            <div
-              className={styles.shelfBarFill}
-              style={{ width: `${shelfStats.pct}%` }}
-            />
-          </div>
+      {/* ======== Секция «Учёба» ======== */}
+      <section aria-label="Учебные достижения" className={styles.trophySection}>
+        <div className={styles.trophySectionHead}>
+          <h3 className={styles.trophySectionTitle}>Учёба</h3>
+          <span className={styles.trophySectionLine} aria-hidden="true" />
         </div>
 
-        {achievementsList.length === 0 ? (
-          <p className={styles.emptyText}>
-            Список личных достижений появится здесь, как только бэкенд начнёт их
-            отдавать. Пока — лестница уровней выше и правила программы по ссылке
-            внизу.
-          </p>
+        {studyTrophies.length === 0 ? (
+          <div className={styles.trophyShelfWrap}>
+            <p className={styles.trophyEmpty}>
+              Здесь появятся достижения за учёбу — пока полка ждёт первый
+              трофей.
+            </p>
+            <div
+              className={`${styles.trophyShelfBoard} ${styles.trophyShelfBoardEmpty}`}
+              aria-hidden="true"
+            />
+          </div>
         ) : (
-          <ul
-            className={styles.shelfGrid}
-            aria-label="Список личных достижений"
-          >
-            {achievementsList.map((ach, index) => {
-              const Icon = resolveAchievementIcon(ach);
-              const letter = firstLetter(ach.title);
-              const isEarned = !!ach.achieved;
-              return (
+          <div className={styles.trophyShelfWrap}>
+            <ul className={styles.trophyShelf} aria-label="Учебные трофеи">
+              {studyTrophies.map((trophy) => (
                 <li
-                  key={ach.id ?? index}
-                  className={`${styles.shelfTile} ${
-                    isEarned ? styles.shelfTileEarned : styles.shelfTileLocked
+                  key={trophy.id}
+                  className={`${styles.trophyCard} ${
+                    trophy.earned ? "" : styles.trophyCardLocked
                   }`}
                 >
-                  <span className={styles.shelfTileStatus}>
-                    {isEarned ? "Получено" : "Не получено"}
-                  </span>
-                  <span className={styles.shelfTileIconWrap}>
-                    {Icon ? (
-                      <Icon size={26} />
-                    ) : (
-                      <span className={styles.shelfTileMonogram}>{letter}</span>
-                    )}
-                  </span>
-                  <h4 className={styles.shelfTileTitle}>
-                    {ach.title || "Достижение"}
-                  </h4>
-                  {ach.description && (
-                    <p className={styles.shelfTileDesc}>{ach.description}</p>
+                  {trophy.isNew && (
+                    <span className={styles.trophyBadge}>Новое</span>
                   )}
+                  <span className={styles.trophyCardStatus}>
+                    {trophy.earned ? "Получено" : "Не получено"}
+                  </span>
+                  <span className={styles.trophyMedal}>
+                    <img
+                      src={trophy.earned ? trophy.image : medalLocked}
+                      alt=""
+                      aria-hidden="true"
+                      loading="lazy"
+                    />
+                  </span>
+                  <h4 className={styles.trophyName}>{trophy.name}</h4>
+                  <p className={styles.trophyMeta}>{trophy.subtitle}</p>
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+            <div className={styles.trophyShelfBoard} aria-hidden="true" />
+          </div>
         )}
       </section>
 
-      {/* 3. МОСТ К /levels */}
+      {/* Мост к правилам */}
       <div className={styles.levelsBridge}>
         <Link to="/levels" className={styles.levelsBridgeLink}>
           Как начисляются баллы и что даёт каждый уровень

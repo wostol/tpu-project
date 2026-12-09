@@ -24,7 +24,8 @@ import { Level } from "../../domain/level/level.entity";
  *   1. Найти максимальный уровень, чей minPoints ≤ newBalance.
  *   2. Если он выше текущего — для каждого пропущенного уровня записать
  *      LevelHistory и выдать приз в AwardedPrize (если ещё не выдавался).
- *   3. Обновить User.currentLevelId.
+ *   3. Обновить User.currentLevelId + User.physEdBonusPercent (B-016:
+ *      личный % дублирования баллов в физ-ру — снимок с нового уровня).
  *   4. Опубликовать LevelUp → уведомление (FA.04.03).
  */
 @EventsHandler(PointsAwarded)
@@ -80,8 +81,12 @@ export class LevelUpHandler implements IEventHandler<PointsAwarded> {
           prizes.push(level.prize);
         }
       }
-      // Шаг 3: фиксируем текущий уровень.
-      await repos.users.changeLevel(event.userId, target.id);
+      // Шаг 3: фиксируем текущий уровень + снимок % бонуса физ-ры (B-016).
+      await repos.users.changeLevel(
+        event.userId,
+        target.id,
+        target.bonusPercent,
+      );
     });
 
     this.logger.log(

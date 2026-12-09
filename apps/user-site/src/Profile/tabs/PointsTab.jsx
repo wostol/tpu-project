@@ -24,7 +24,7 @@ const FILTERS = [
  * Поля уровня читаются в camelCase (bonusPercent), как в модели Prisma.
  */
 const PointsTab = () => {
-  const { totalPoints, lifetimePoints, currentLevel } = useProfileData();
+  const { totalPoints, lifetimePoints, currentLevel, user } = useProfileData();
   const [filter, setFilter] = useState("all");
   const [month, setMonth] = useState("all");
   const [stats, setStats] = useState({
@@ -34,7 +34,11 @@ const PointsTab = () => {
     months: [],
   });
 
-  const bonusPercent = Number(currentLevel?.bonusPercent) || 0;
+  // B-016: приоритет — личный снимок процента из /profile/me
+  // (physEdBonusPercent фиксируется LevelUpHandler'ом при переходе уровня);
+  // 0 = уровень не зафиксирован — динамический расчёт, как раньше.
+  const bonusPercent =
+    Number(user?.physEdBonusPercent) || Number(currentLevel?.bonusPercent) || 0;
   const levelColor = currentLevel?.color || "#003465";
 
   const handleStats = useCallback((next) => {

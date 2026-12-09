@@ -58,6 +58,11 @@ a {
 .container-page:has(.page-home) {
   padding: 0;
 }
+/* Страница «Правила и уровни» сама управляет полями: секции с фоном
+   тянут его на всю ширину окна, контент держит общий контейнер .inner. */
+.container-page:has(.page-levels) {
+  padding: 0;
+}
 /* Скроллбар */
 ::-webkit-scrollbar {
   width: 5px;

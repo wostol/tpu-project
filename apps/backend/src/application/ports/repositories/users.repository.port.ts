@@ -12,12 +12,15 @@ export interface UserProfile {
   lastName: string;
   middleName: string | null;
   username: string | null;
+  /** КОД роли (Role.code) — репозиторий резолвит FK roleId → код. */
   role: string;
   group: string | null;
   faculty: string | null;
   totalPoints: number;
   lifetimePoints: number;
   physEdBonus: number;
+  /** Личный % бонуса физ-ры — снимок с уровня (0 = не зафиксирован). */
+  physEdBonusPercent: number;
   currentLevelId: number | null;
 }
 
@@ -43,6 +46,7 @@ export interface CreateUserData {
   tpuId?: string | null;
   group?: string | null;
   faculty?: string | null;
+  /** КОД роли (USER | ADMIN | PF) — репозиторий сам резолвит в roleId FK. */
   role?: string;
 }
 
@@ -80,7 +84,15 @@ export interface UsersRepositoryPort {
    * Должен выполняться в одной транзакции с записью PointsHistory.
    */
   applyPointsChange(userId: string, change: UserPointsChange): Promise<void>;
-  changeLevel(userId: string, levelId: number | null): Promise<void>;
+  /**
+   * B-019 + B-016: зафиксировать уровень пользователя и снимок его %
+   * бонуса физ-ры (LevelUpHandler передаёт bonusPercent нового уровня).
+   */
+  changeLevel(
+    userId: string,
+    levelId: number | null,
+    levelBonusPercent?: number | null,
+  ): Promise<void>;
   /** Хэш пароля — только для аутентификации (не входит в UserSnapshot). */
   getPasswordHash(id: string): Promise<string | null>;
 }

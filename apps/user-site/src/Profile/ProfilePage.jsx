@@ -251,18 +251,26 @@ function ProfilePage() {
   );
 
   // Достижения — пока бэкенд не отдаёт их, держим пустой массив; вкладка
-  // честно показывает «получено 0 из 0» и пустую полку, без хардкода.
+  // «Достижения» показывает трофеи лестницы уровней (см. AchievementsTab).
   const achievementsData = useMemo(() => [], []);
 
   // Счётчики на табах (без лишних запросов — из уже загруженных данных).
+  // Пока API-достижений нет, счётчик «Достижения» — полученные трофеи
+  // лестницы уровней: ступени, порог которых закрыт lifetimePoints.
   const counters = useMemo(() => {
     const list = achievementsData || [];
-    const earned = list.filter((a) => a.achieved).length;
+    const listEarned = list.filter((a) => a.achieved).length;
+    const levelEarned = sortedLevels.filter(
+      (l) => lifetimePoints >= Number(l.minPoints),
+    ).length;
     return {
-      achievements: { earned, total: list.length },
+      achievements:
+        list.length > 0
+          ? { earned: listEarned, total: list.length }
+          : { earned: levelEarned, total: sortedLevels.length },
       orders: (orders || []).length,
     };
-  }, [achievementsData, orders]);
+  }, [achievementsData, orders, sortedLevels, lifetimePoints]);
 
   // Прогресс: 0..100 по диапазону уровней. Насечки на порогах, призрак на
   // следующем уровне. Заполняется один раз при монтировании (CSS-анимация).
@@ -383,7 +391,12 @@ function ProfilePage() {
 
   const levelColor = currentLevel?.color || "#003465";
   const tier = getLevelTier(currentLevel, sortedLevels);
-  const bonusPercent = Number(currentLevel?.bonusPercent) || 0;
+  // B-016: приоритет — личный снимок процента из /profile/me
+  // (physEdBonusPercent фиксируется LevelUpHandler'ом при переходе уровня);
+  // 0 = уровень не зафиксирован — динамический расчёт, как раньше.
+  const bonusPercentSnapshot = Number(mergedUser?.physEdBonusPercent) || 0;
+  const bonusPercent =
+    bonusPercentSnapshot || Number(currentLevel?.bonusPercent) || 0;
   const isStartLevel =
     !tier && (!currentLevel || Number(currentLevel?.minPoints) === 0);
 

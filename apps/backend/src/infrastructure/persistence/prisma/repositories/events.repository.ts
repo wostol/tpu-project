@@ -7,25 +7,44 @@ import type {
   MarkAttendanceData,
   RegisterData,
 } from "../../../../application/ports/repositories/events.repository.port";
-import type { Event, EventRegistration } from "@prisma/client";
+import type {
+  Event,
+  EventRegistration,
+  EventType,
+  EventStatus,
+} from "@prisma/client";
 
 /**
  * PrismaEventsRepository — реализация EventsRepositoryPort (B-025).
  * Маппит Prisma-модели в доменные строки. Работает и в транзакции UoW.
+ *
+ * 3НФ: Event.eventTypeId/statusId — FK на справочники EventType/EventStatus.
+ * Домен и API продолжают работать с КОДАМИ ("sport" / "published"):
+ * репозиторий подтягивает справочники через include и отдаёт коды в EventRow.
  */
 @Injectable()
 export class PrismaEventsRepository implements EventsRepositoryPort {
   constructor(@Inject(PrismaService) private readonly db: PrismaClientOrTx) {}
 
+  /** 3НФ: тип и статус —FK-справочники, всегда джойним для кодов. */
+  private readonly includeDicts = {
+    eventType: true,
+    status: true,
+  } as const;
+
   async findAll(): Promise<EventRow[]> {
     const events = await this.db.event.findMany({
       orderBy: { startDate: "asc" },
+      include: this.includeDicts,
     });
-    return events.map(this.toRow);
+    return events.map((e) => this.toRow(e));
   }
 
   async findById(id: number): Promise<EventRow | null> {
-    const event = await this.db.event.findUnique({ where: { id } });
+    const event = await this.db.event.findUnique({
+      where: { id },
+      include: this.includeDicts,
+    });
     return event ? this.toRow(event) : null;
   }
 
@@ -34,7 +53,7 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
   ): Promise<{ event: EventRow; registrations: RegistrationRow[] } | null> {
     const event = await this.db.event.findUnique({
       where: { id },
-      include: { registrations: true },
+      include: { registrations: true, ...this.includeDicts },
     });
     if (!event) return null;
     const { registrations, ...eventFields } = event;
@@ -47,7 +66,7 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
   async findRegisteredByUserId(userId: string): Promise<EventRow[]> {
     const registrations = await this.db.eventRegistration.findMany({
       where: { userId },
-      include: { event: true },
+      include: { event: { include: this.includeDicts } },
       orderBy: { event: { startDate: "asc" } },
     });
     return registrations.map((r) => this.toRow(r.event));
@@ -144,15 +163,17 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
     }
   }
 
-  private toRow(event: Event): EventRow {
+  private toRow(
+    event: Event & { eventType: EventType; status: EventStatus },
+  ): EventRow {
     return {
       id: event.id,
       title: event.title,
       description: event.description,
       fullDescription: event.fullDescription,
-      eventType: event.eventType,
+      eventType: event.eventType.code,
       category: event.category,
-      status: event.status,
+      status: event.status.code,
       startDate: event.startDate,
       endDate: event.endDate,
       registrationDeadline: event.registrationDeadline,

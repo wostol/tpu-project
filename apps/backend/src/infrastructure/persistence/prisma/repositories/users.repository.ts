@@ -8,9 +8,10 @@ import type {
   UserProfile,
 } from "../../../../application/ports/repositories/users.repository.port";
 import type { UserSnapshot } from "../../../../domain/user/user.aggregate";
-import type { User, Level } from "@prisma/client";
+import type { User, Level, Role } from "@prisma/client";
 
-type UserWithLevel = User & { currentLevel: Level | null };
+type UserWithRole = User & { role: Role };
+type UserWithLevel = User & { currentLevel: Level | null; role: Role };
 
 /**
  * PrismaUsersRepository — реализация UsersRepositoryPort (B-025).
@@ -18,18 +19,29 @@ type UserWithLevel = User & { currentLevel: Level | null };
  * Возвращает доменные снапшоты, не Prisma-модели. Поддерживает работу
  * как singleton (свой клиент), так и внутри транзакции UnitOfWork
  * (конструктор принимает PrismaClientOrTx).
+ *
+ * 3НФ: User.roleId — FK на справочник Role. Домен/приложение продолжают
+ * работать с КОДОМ роли (UserSnapshot.role = "USER" | "ADMIN" | "PF"):
+ * репозиторий резолвит код ↔ id на границе persistence. JWT, RolesGuard
+ * и API-контракты не изменились.
  */
 @Injectable()
 export class PrismaUsersRepository implements UsersRepositoryPort {
   constructor(@Inject(PrismaService) private readonly db: PrismaClientOrTx) {}
 
   async findById(id: string): Promise<UserSnapshot | null> {
-    const user = await this.db.user.findUnique({ where: { id } });
+    const user = await this.db.user.findUnique({
+      where: { id },
+      include: { role: true },
+    });
     return user ? this.toSnapshot(user) : null;
   }
 
   async findProfileById(id: string): Promise<UserProfile | null> {
-    const user = await this.db.user.findUnique({ where: { id } });
+    const user = await this.db.user.findUnique({
+      where: { id },
+      include: { role: true },
+    });
     return user ? this.toProfile(user) : null;
   }
 
@@ -41,7 +53,7 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
   > {
     const user = (await this.db.user.findUnique({
       where: { id },
-      include: { currentLevel: true },
+      include: { currentLevel: true, role: true },
     })) as UserWithLevel | null;
     if (!user) return null;
     return {
@@ -54,17 +66,25 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
   async findByEmail(email: string): Promise<UserSnapshot | null> {
     const user = await this.db.user.findUnique({
       where: { email: email.toLowerCase() },
+      include: { role: true },
     });
     return user ? this.toSnapshot(user) : null;
   }
 
   async findByTpuId(tpuId: string): Promise<UserSnapshot | null> {
-    const user = await this.db.user.findUnique({ where: { tpuId } });
+    const user = await this.db.user.findUnique({
+      where: { tpuId },
+      include: { role: true },
+    });
     return user ? this.toSnapshot(user) : null;
   }
 
   async create(data: CreateUserData): Promise<UserSnapshot> {
-    const user = await this.db.user.create({ data: this.toCreateData(data) });
+    const roleId = await this.resolveRoleId(data.role ?? "USER");
+    const user = await this.db.user.create({
+      data: { ...this.toCreateData(data), roleId },
+      include: { role: true },
+    });
     return this.toSnapshot(user);
   }
 
@@ -76,8 +96,12 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
     id: string,
     data: SsoProfileUpdate,
   ): Promise<UserSnapshot | null> {
-    const user = await this.db.user.update({ where: { id }, data });
-    return this.toSnapshot(user);
+    const user = await this.db.user.update({
+      where: { id },
+      data,
+      include: { role: true },
+    });
+    return user ? this.toSnapshot(user) : null;
   }
 
   async applyPointsChange(
@@ -99,10 +123,20 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
     });
   }
 
-  async changeLevel(userId: string, levelId: number | null): Promise<void> {
+  async changeLevel(
+    userId: string,
+    levelId: number | null,
+    levelBonusPercent?: number | null,
+  ): Promise<void> {
     await this.db.user.update({
       where: { id: userId },
-      data: { currentLevelId: levelId },
+      data: {
+        currentLevelId: levelId,
+        // B-016: снимок личного % бонуса физ-ры с нового уровня.
+        ...(levelBonusPercent != null
+          ? { physEdBonusPercent: levelBonusPercent }
+          : {}),
+      },
     });
   }
 
@@ -112,6 +146,17 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
       select: { passwordHash: true },
     });
     return user?.passwordHash || null;
+  }
+
+  /** 3НФ: код роли ("USER") → id справочника Role. Бросает при отсутствии. */
+  private async resolveRoleId(code: string): Promise<number> {
+    const role = await this.db.role.findUnique({ where: { code } });
+    if (!role) {
+      throw new Error(
+        `Роль «${code}» отсутствует в справочнике Role — выполните prisma:seed`,
+      );
+    }
+    return role.id;
   }
 
   private toCreateData(data: CreateUserData) {
@@ -125,15 +170,14 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
       tpuId: data.tpuId ?? null,
       group: data.group ?? null,
       faculty: data.faculty ?? null,
-      role: data.role ?? "USER",
     };
   }
 
-  private toSnapshot(user: User): UserSnapshot {
+  private toSnapshot(user: UserWithRole): UserSnapshot {
     return {
       id: user.id,
       email: user.email,
-      role: user.role,
+      role: user.role.code,
       totalPoints: user.totalPoints,
       lifetimePoints: user.lifetimePoints,
       physEdBonus: Number(user.physEdBonus),
@@ -141,7 +185,7 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
     };
   }
 
-  private toProfile(user: User): UserProfile {
+  private toProfile(user: UserWithRole): UserProfile {
     return {
       id: user.id,
       email: user.email,
@@ -149,12 +193,13 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
       lastName: user.lastName,
       middleName: user.middleName,
       username: user.username,
-      role: user.role,
+      role: user.role.code,
       group: user.group,
       faculty: user.faculty,
       totalPoints: user.totalPoints,
       lifetimePoints: user.lifetimePoints,
       physEdBonus: Number(user.physEdBonus),
+      physEdBonusPercent: user.physEdBonusPercent,
       currentLevelId: user.currentLevelId,
     };
   }

@@ -11,6 +11,7 @@ import {
   UseInterceptors,
   HttpCode,
   HttpStatus,
+  BadRequestException,
 } from "@nestjs/common";
 import { ApiTags, ApiBearerAuth, ApiOperation } from "@nestjs/swagger";
 import {
@@ -197,6 +198,16 @@ export class AdminController {
       return { success: false, message: "Пользователь уже существует" };
     }
     const passwordHash = await bcrypt.hash(dto.password, 10);
+    // 3НФ: User.roleId — FK на справочник Role. dto.role — КОД роли
+    // ("ADMIN" | "PF"), резолвим в roleId на границе persistence.
+    const role = await this.prisma.role.findUnique({
+      where: { code: dto.role },
+    });
+    if (!role) {
+      throw new BadRequestException(
+        `Роль «${dto.role}» отсутствует в справочнике Role`,
+      );
+    }
     const user = await this.prisma.user.create({
       data: {
         email: dto.email.toLowerCase(),
@@ -204,17 +215,18 @@ export class AdminController {
         firstName: dto.firstName,
         lastName: dto.lastName,
         username: dto.username ?? null,
-        role: dto.role,
+        roleId: role.id,
       },
       select: {
         id: true,
         email: true,
-        role: true,
+        role: { select: { code: true } },
         firstName: true,
         lastName: true,
       },
     });
-    return { success: true, user };
+    // Контракт API не изменился: роль отдаётся кодом-строкой, как раньше.
+    return { success: true, user: { ...user, role: user.role.code } };
   }
 
   // ─── B-030: журнал аудита ───────────────────────────────────────────────

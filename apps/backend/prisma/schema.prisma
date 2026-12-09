@@ -3,6 +3,17 @@
 // Провайдер — PostgreSQL (docker/docker-compose.dev.yml).
 // Запуск: docker compose -f docker/docker-compose.dev.yml up -d postgres
 //   затем: npm --workspace apps/backend run prisma:migrate
+//
+// ─── Нормализация (аудит 3НФ — см. docs/DATABASE-3NF.md) ────────────────────
+// Все ссылки на справочники — внешние ключи:
+//   User.roleId      → Role          (RESTRICT)
+//   Event.eventTypeId→ EventType     (RESTRICT)
+//   Event.statusId   → EventStatus   (RESTRICT)
+//   Event.organizerId→ User          (SET NULL)
+//   AwardedPrize.levelId / LevelHistory.fromLevel|toLevel → Level (RESTRICT)
+// Осознанные денормализации (обоснование в docs/DATABASE-3NF.md):
+//   User.totalPoints/lifetimePoints/physEdBonus/physEdBonusPercent,
+//   User.currentLevelId, Order.totalPoints, OrderItem.* (снапшот покупки).
 
 generator client {
   provider = "prisma-client-js"
@@ -25,23 +36,38 @@ model User {
   lastName     String
   middleName   String?
   username     String?
-  role         String   @default("USER") // USER | ADMIN | PF (физвоспитание)
+  // 3НФ: роль — ссылка на справочник Role (раньше — строка-код, дублировавшая
+  // значения справочника). Код роли читается через include: { role: true }.
+  // В API/JWT по-прежнему ходит КОД роли (UserSnapshot.role), а не id.
+  roleId Int
+  role   Role  @relation(fields: [roleId], references: [id])
   group        String?
   faculty      String?
   // Текущий баланс баллов — уменьшается при покупке в магазине.
+  // ДЕНОРМАЛИЗАЦИЯ: выводимо из PointsHistory; материализовано для
+  // горячего чтения (обоснование — docs/DATABASE-3NF.md, раздел 4).
   totalPoints    Int      @default(0)
   // ВСЕГО заработано баллов за всё время — только растёт.
   // Уровень программы считается от lifetimePoints, а не от totalPoints:
   // так покупка мерча не «снижает» уровень пользователя (задача 2).
   lifetimePoints Int      @default(0)
-  // B-016 (ТЗ D.01.03, FA.03.03, FA.06.01): накопленный бонус по физ-ре.
+  // B-016 (ТЗ D.01.03, FA.03.03, FA.06.01): накопленный бонус по физ-ре
+  // в БАЛЛАХ — сколько баллов физ-ры уже начислено (X% баллов с каждого
+  // мероприятия дублируются сюда, где X — процент текущего уровня).
   // Отдаётся в /profile/me отдельно от totalPoints, экспортируется
   // кафедрой ФФК через /api/reports/phys-ed-bonus (B-022).
   physEdBonus  Decimal  @default(0)
+  // B-016: ЛИЧНЫЙ процент дублирования баллов в физ-ру (2/7/10/15/17/20%).
+  // Снимок bonusPercent текущего уровня — фиксируется LevelUpHandler'ом
+  // вместе с currentLevelId (тот же паттерн B-019). 0 = уровень ещё не
+  // зафиксирован (пользователь без начислений) — API считает динамически.
+  physEdBonusPercent Int @default(0)
   // B-012: ID из SSO ТПУ (UUID/числовой — храним строкой, ТПУ не фиксирует тип).
   tpuId        String?  @unique
   // B-019 (ТЗ FA.04.01): текущий уровень — фиксируется LevelUpHandler'ом
   // после каждого начисления баллов (вместо динамического расчёта на фронте).
+  // ДЕНОРМАЛИЗАЦИЯ (выводима из lifetimePoints × Level.minPoints) — оставлена
+  // осознанно, обоснование в docs/DATABASE-3NF.md.
   currentLevelId Int?
   currentLevel  Level?  @relation(fields: [currentLevelId], references: [id], onDelete: SetNull)
   createdAt    DateTime @default(now())
@@ -56,6 +82,10 @@ model User {
   levelHistory    LevelHistory[]
   awardedPrizes   AwardedPrize[]
   auditLogs       AuditLog[]
+  // 3НФ: организатор мероприятия — ссылка на пользователя (раньше — «сырая»
+  // строка без FK). SET NULL: удаление аккаунта организатора не удаляет
+  // мероприятия.
+  organizedEvents Event[]     @relation("EventOrganizer")
 }
 
 model Event {
@@ -63,9 +93,16 @@ model Event {
   title                String
   description          String
   fullDescription      String?
-  eventType            String   @default("sport")
+  // 3НФ: тип мероприятия — FK на справочник EventType (ТЗ C.02.01).
+  // RESTRICT: тип с мероприятиями удалить нельзя (защита ссылочной
+  // целостности). В API отдаётся КОД (EventRow.eventType).
+  eventTypeId Int
+  eventType   EventType @relation(fields: [eventTypeId], references: [id])
   category             String?
-  status               String   @default("published")
+  // 3НФ: статус мероприятия — FK на справочник EventStatus (ТЗ C.02),
+  // по аналогии с Order → OrderStatus (B-020). В API отдаётся КОД.
+  statusId Int
+  status   EventStatus @relation(fields: [statusId], references: [id])
   startDate            DateTime
   endDate              DateTime?
   registrationDeadline DateTime
@@ -74,6 +111,9 @@ model Event {
   maxParticipants      Int?
   price                Int      @default(0)
   duration             String?
+  // ВНИМАНИЕ: это СЛОЖНОСТЬ мероприятия («Любительский»/«Средний»),
+  // НЕ уровень программы «Сибирские львы» (model Level). Совпадение имён
+  // историческое; переименовывать не стали, чтобы не ломать API.
   level                String?
   rules                String?
   equipment            String?
@@ -84,13 +124,19 @@ model Event {
   contactEmail         String?
   contactPhone         String?
   teamName             String?
+  // 3НФ: организатор — настоящий FK на User (раньше строка без связи).
+  // SET NULL: удаление пользователя-организатора не трогает мероприятие.
   organizerId          String?
+  organizer            User?    @relation("EventOrganizer", fields: [organizerId], references: [id], onDelete: SetNull)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
   // B-017 (ТЗ табл. 19): масштаб мероприятия для матрицы начисления.
   // dorm — общежитие (20/30/40), inst — институт (30/40/50),
   // univ — университет (45/65/90), top — топовое (90/130/170).
+  // Код масштаба валидируется матрицей ScoringRule (@@unique([tier, result]))
+  // и доменом ScoringService — отдельный справочник Tier избыточен
+  // (4 фиксированных значения, см. аудит docs/DATABASE-3NF.md).
   tier                String   @default("univ")
 
   registrations EventRegistration[]
@@ -103,8 +149,12 @@ model EventRegistration {
   eventId          Int
   registrationType String   @default("participant")
   status           String   @default("registered") // registered | attended | cancelled
-  // B-015 (ТЗ): капитан — привилегия участника. Один капитан на событие
-  // (уникальность проверяется в EventAggregate + индексом ниже).
+  // B-015 (ТЗ): КАПИТАН МЕРОПРИЯТИЯ — самостоятельный факт предметной
+  // области («капитан — привилегия участника, ОДИН капитан на событие»,
+  // бонус +30 баллов). НЕ дублирует капитанство команды: событие может
+  // иметь капитана и без команды (индивидуальная регистрация через API),
+  // флаг фиксируется/правится при отметке присутствия.
+  // Дублирование isCaptain УДАЛЕНО из TeamMember (выводим из Team.captainId).
   isCaptain        Boolean  @default(false)
   // B-018: результат участника, фиксируется при отметке присутствия
   // админом: participation | prize | winner.
@@ -160,10 +210,26 @@ model OrderStatus {
   orders    Order[]
 }
 
+// 3НФ (ТЗ C.02): справочник статусов мероприятия — как OrderStatus для
+// заказов (B-020). Жизненный цикл: draft → published → completed,
+// альтернативная терминальная ветка: cancelled.
+// Бизнес-правила переходов валидирует EventAggregate (status !== 'published'
+// блокирует регистрацию).
+model EventStatus {
+  id        Int     @id @default(autoincrement())
+  code      String  @unique // draft | published | completed | cancelled
+  name      String
+  sortOrder Int     @default(0)
+  events    Event[]
+}
+
 model Order {
   id          Int         @id @default(autoincrement())
   userId      String
   user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // ДЕНОРМАЛИЗАЦИЯ: totalPoints = SUM(OrderItem.linePoints). Хранится
+  // отдельно, чтобы список заказов читался без JOIN к позициям; константа
+  // после создания (позиции заказа immutable — снапшот покупки).
   totalPoints Int
   // B-020: статус заказа — FK на справочник OrderStatus (ТЗ).
   // В API отдаётся строкой-кодом (OrderMapper).
@@ -183,7 +249,10 @@ model OrderItem {
   productId Int?
   product   ShopItem? @relation(fields: [productId], references: [id], onDelete: SetNull)
 
-  // снапшот на момент оформления (immutable)
+  // СНАПШОТ НА МОМЕНТ ОФОРМЛЕНИЯ (не денормализация): имя/картинка/цена
+  // зафиксированы при покупке — изменение товара в каталоге НЕ меняет
+  // историю заказов. productId — SET NULL: товар из каталога могут удалить,
+  // строка заказа сохранится.
   name       String
   image      String
   points     Int
@@ -205,7 +274,10 @@ model Level {
   // Используется для проверки скидки 10% «Платинового льва» (B-021, FA.02.01)
   // и выдаётся админ-CRUD'ом справочника (B-023).
   code         String?  @unique
-  users        User[]
+  users              User[]
+  awardedPrizes      AwardedPrize[]
+  levelHistoryFrom   LevelHistory[]  @relation("LevelHistoryFrom")
+  levelHistoryTo     LevelHistory[]  @relation("LevelHistoryTo")
 }
 
 // B-017 (ТЗ табл. 19): матрица правил начисления баллов.
@@ -222,6 +294,8 @@ model ScoringRule {
 }
 
 // B-019 (ТЗ FA.04.01): история переходов уровней.
+// 3НФ: fromLevel/toLevel — настоящие FK на Level (RESTRICT: уровень,
+// упомянутый в истории, удалить нельзя — история это факт аудита).
 model LevelHistory {
   id        Int      @id @default(autoincrement())
   userId    String
@@ -230,12 +304,16 @@ model LevelHistory {
   points    Int // баланс на момент перехода
   createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fromLevelRef Level? @relation("LevelHistoryFrom", fields: [fromLevel], references: [id])
+  toLevelRef   Level  @relation("LevelHistoryTo", fields: [toLevel], references: [id])
 
   @@index([userId])
 }
 
 // B-019 (ТЗ FA.04.02): выданные призы — один приз на уровень.
+// 3НФ: levelId — настоящий FK на Level (RESTRICT: уровень с выданными
+// призами удалить нельзя — приз это факт истории).
 model AwardedPrize {
   id        Int      @id @default(autoincrement())
   userId    String
@@ -243,7 +321,8 @@ model AwardedPrize {
   prize     String
   createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  level Level @relation(fields: [levelId], references: [id])
 
   @@unique([userId, levelId])
 }
@@ -269,6 +348,8 @@ model PointsHistory {
   reason    String
   // B-022: тип записи — points | purchase | phys_ed_bonus.
   // По phys_ed_bonus считается экспорт бонусов физ-ры за семестр.
+  // Единственный источник истины по операциям с баллами: агрегаты
+  // User.totalPoints/physEdBonus — материализованные суммы по нему.
   entryType String   @default("points")
   createdAt DateTime @default(now())
 
@@ -296,25 +377,32 @@ model AuditLog {
 
 // B-023 (ТЗ C.02.01): справочник «Типы мероприятий».
 model EventType {
-  id   Int    @id @default(autoincrement())
-  code String @unique
-  name String
+  id     Int     @id @default(autoincrement())
+  code   String  @unique
+  name   String
+  events Event[]
 }
 
-// B-023 (ТЗ C.02.02): справочник «Роли».
+// B-023 (ТЗ C.02.02): справочник «Роли». С 3НФ-нормализации — на него
+// ссылается User.roleId (RESTRICT: роль с пользователями удалить нельзя).
 model Role {
   id          Int     @id @default(autoincrement())
   code        String  @unique // USER | ADMIN | PF
   name        String
   description String?
+  users       User[]
 }
 
 // ─── Команды (функция: регистрация команды с капитаном) ────────────────────
 // Капитан создаёт команду на мероприятие → пользователи подают заявку на
 // вступление → капитан одобряет/отклоняет. Одобренный участник
 // авто-регистрируется на мероприятие (EventRegistration participant).
-// TeamMember.isCaptain фиксирует капитанство — для бонуса +30 баллов
-// при начислении за событие.
+//
+// 3НФ: ЕДИНСТВЕННОЕ место хранения капитанства команды — Team.captainId.
+// TeamMember.isCaptain УДАЛЁН как выводимый (userId === team.captainId);
+// API команд по-прежнему отдаёт вычисленное поле isCaptain — контракт
+// фронтенда не изменился. Капитан МЕРОПРИЯТИЯ (бонус +30) — отдельный
+// факт ТЗ B-015, хранится в EventRegistration.isCaptain.
 model Team {
   id         Int      @id @default(autoincrement())
   eventId    Int
@@ -322,8 +410,8 @@ model Team {
   captainId  String
   createdAt  DateTime @default(now())
 
-  event    Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  captain  User  @relation("TeamCaptain", fields: [captainId], references: [id], onDelete: Cascade)
+  event    Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  captain  User         @relation("TeamCaptain", fields: [captainId], references: [id], onDelete: Cascade)
   members  TeamMember[]
 
   @@unique([eventId, name])
@@ -335,7 +423,6 @@ model TeamMember {
   teamId    Int
   userId    String
   status    String   @default("pending") // pending | approved | rejected
-  isCaptain Boolean  @default(false)
   joinedAt  DateTime @default(now())
 
   team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)

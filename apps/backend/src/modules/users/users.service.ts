@@ -55,6 +55,10 @@ export class UsersService {
       totalPoints: user.totalPoints,
       lifetimePoints: user.lifetimePoints, // задача 2
       physEdBonus: user.physEdBonus, // B-016
+      // B-016: личный % дублирования в физ-ру (снимок с уровня;
+      // 0 = уровень не зафиксирован, проценты считаются динамически).
+      physEdBonusPercent: user.physEdBonusPercent,
+      currentLevelId: user.currentLevelId,
       ...(registeredEvents ? { registeredEvents } : {}),
     };
   }

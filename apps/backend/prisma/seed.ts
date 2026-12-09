@@ -170,6 +170,7 @@ async function main(): Promise<void> {
   await prisma.teamMember.deleteMany();
   await prisma.team.deleteMany();
   await prisma.event.deleteMany();
+  await prisma.eventStatus.deleteMany();
   await prisma.shopItem.deleteMany();
   await prisma.shopCategory.deleteMany();
   await prisma.user.deleteMany();
@@ -227,8 +228,59 @@ async function main(): Promise<void> {
       },
     ],
   });
+  // 3НФ: справочник статусов мероприятия (по образцу OrderStatus, B-020).
+  await prisma.eventStatus.createMany({
+    data: [
+      { code: "draft", name: "Черновик", sortOrder: 1 },
+      { code: "published", name: "Опубликовано", sortOrder: 2 },
+      { code: "completed", name: "Завершено", sortOrder: 3 },
+      { code: "cancelled", name: "Отменено", sortOrder: 4 },
+    ],
+  });
 
   await prisma.level.createMany({ data: LEVELS_SEED });
+
+  // 3НФ: соответствия код → id для FK-ссылок
+  // (User.roleId, Event.eventTypeId, Event.statusId).
+  const roleIds = {
+    USER: (await prisma.role.findUniqueOrThrow({ where: { code: "USER" } })).id,
+    ADMIN: (await prisma.role.findUniqueOrThrow({ where: { code: "ADMIN" } }))
+      .id,
+    PF: (await prisma.role.findUniqueOrThrow({ where: { code: "PF" } })).id,
+  };
+  const eventTypeIds = {
+    sport: (
+      await prisma.eventType.findUniqueOrThrow({ where: { code: "sport" } })
+    ).id,
+    culture: (
+      await prisma.eventType.findUniqueOrThrow({ where: { code: "culture" } })
+    ).id,
+    volunteering: (
+      await prisma.eventType.findUniqueOrThrow({
+        where: { code: "volunteering" },
+      })
+    ).id,
+  };
+  const statusIds = {
+    draft: (
+      await prisma.eventStatus.findUniqueOrThrow({ where: { code: "draft" } })
+    ).id,
+    published: (
+      await prisma.eventStatus.findUniqueOrThrow({
+        where: { code: "published" },
+      })
+    ).id,
+    completed: (
+      await prisma.eventStatus.findUniqueOrThrow({
+        where: { code: "completed" },
+      })
+    ).id,
+    cancelled: (
+      await prisma.eventStatus.findUniqueOrThrow({
+        where: { code: "cancelled" },
+      })
+    ).id,
+  };
   console.log(
     `  ✓ справочники: статусов ${ORDER_STATUSES.length}, правил ${SCORING_RULES.length}, уровней ${LEVELS_SEED.length}`,
   );
@@ -345,12 +397,13 @@ async function main(): Promise<void> {
       lastName: "Петров",
       middleName: "Сергеевич",
       username: "ivanPetrov",
-      role: "USER",
+      roleId: roleIds.USER,
       group: "8А92",
       faculty: "Инженерная школа информационных технологий и робототехники",
       totalPoints: 680, // баланс — тратится в магазине
       lifetimePoints: 1450, // уровень (Серебряный лев) — не тратится
       physEdBonus: 96, // B-016: накопленный бонус физ-ры
+      physEdBonusPercent: 10, // B-016: снимок % с уровня (Серебряный лев)
       currentLevelId: 3,
     },
   });
@@ -362,12 +415,13 @@ async function main(): Promise<void> {
       lastName: "Ковалёва",
       middleName: "Андреевна",
       username: "mariaKovaleva",
-      role: "USER",
+      roleId: roleIds.USER,
       group: "8Б41",
       faculty: "Инженерная школа неразрушающего контроля",
       totalPoints: 2750,
       lifetimePoints: 2900, // Золотой лев
       physEdBonus: 210,
+      physEdBonusPercent: 15, // B-016: снимок % с уровня (Золотой лев)
       currentLevelId: 4,
     },
   });
@@ -378,12 +432,13 @@ async function main(): Promise<void> {
       firstName: "Дмитрий",
       lastName: "Сидоров",
       username: "dmitrySidorov",
-      role: "USER",
+      roleId: roleIds.USER,
       group: "7В11",
       faculty: "Инженерная школа энергетики",
       totalPoints: 40,
       lifetimePoints: 40,
       physEdBonus: 4,
+      physEdBonusPercent: 2, // B-016: снимок % с уровня (Регистрация)
       currentLevelId: 1,
     },
   });
@@ -394,7 +449,7 @@ async function main(): Promise<void> {
       firstName: "Администратор",
       lastName: "Системы",
       username: "admin",
-      role: "ADMIN",
+      roleId: roleIds.ADMIN,
     },
   });
   const pf = await prisma.user.create({
@@ -405,7 +460,7 @@ async function main(): Promise<void> {
       lastName: "Фомина",
       middleName: "Викторовна",
       username: "pfFomina",
-      role: "PF", // B-022: кафедра ФФК — экспорт бонусов
+      roleId: roleIds.PF, // B-022: кафедра ФФК — экспорт бонусов
       group: "кафедра ФВиС",
       faculty: "Физкультурно-оздоровительный центр",
     },
@@ -417,12 +472,13 @@ async function main(): Promise<void> {
       firstName: "Алексей",
       lastName: "Смирнов",
       username: "alexeySmirnov",
-      role: "USER",
+      roleId: roleIds.USER,
       group: "8А92",
       faculty: "Инженерная школа информационных технологий и робототехники",
       totalPoints: 120,
       lifetimePoints: 120,
       physEdBonus: 12,
+      physEdBonusPercent: 2, // B-016: снимок % с уровня
       currentLevelId: 1,
     },
   });
@@ -433,12 +489,13 @@ async function main(): Promise<void> {
       firstName: "Ольга",
       lastName: "Кузнецова",
       username: "olgaKuznetsova",
-      role: "USER",
+      roleId: roleIds.USER,
       group: "6П31",
       faculty: "Инженерная школа природных ресурсов",
       totalPoints: 75,
       lifetimePoints: 75,
       physEdBonus: 7,
+      physEdBonusPercent: 2, // B-016: снимок % с уровня
       currentLevelId: 1,
     },
   });
@@ -449,7 +506,7 @@ async function main(): Promise<void> {
       firstName: "Игорь",
       lastName: "Волков",
       username: "igorVolkov",
-      role: "USER",
+      roleId: roleIds.USER,
       group: "8А92",
       faculty: "Инженерная школа информационных технологий и робототехники",
     },
@@ -461,7 +518,7 @@ async function main(): Promise<void> {
       firstName: "Анна",
       lastName: "Лебедева",
       username: "annaLebedeva",
-      role: "USER",
+      roleId: roleIds.USER,
       group: "4М21",
       faculty: "Институт кибернетики",
     },
@@ -475,9 +532,9 @@ async function main(): Promise<void> {
       description: "Ежегодный турнир сборных факультетов. Формат — 11×11.",
       fullDescription:
         "Межфакультетский кубок по футболу — традиционное соревнование среди студентов ТПУ. Турнир проводится по системе плей-офф с групповым этапом. Каждая команда состоит из 11 игроков основного состава и до 7 запасных. Заявки подаются через капитана команды.",
-      eventType: "sport",
+      eventTypeId: eventTypeIds.sport,
       category: "Футбол",
-      status: "published",
+      statusId: statusIds.published,
       startDate: daysFromNow(7, 15),
       endDate: daysFromNow(7, 18),
       registrationDeadline: daysFromNow(5, 23, 59),
@@ -504,9 +561,9 @@ async function main(): Promise<void> {
       description: "Уличный баскетбол 3×3 — команды по 3 человека.",
       fullDescription:
         "Стритбольный марафон — энергичный турнир в формате уличного баскетбола. Команды из 3 игроков, олимпийская система. Регистрация командой через капитана или индивидуально.",
-      eventType: "sport",
+      eventTypeId: eventTypeIds.sport,
       category: "Баскетбол",
-      status: "published",
+      statusId: statusIds.published,
       startDate: daysFromNow(14, 12),
       endDate: daysFromNow(14, 16),
       registrationDeadline: daysFromNow(12, 23, 59),
@@ -533,9 +590,9 @@ async function main(): Promise<void> {
       description: "Серия ночных матчей по волейболу 6×6.",
       fullDescription:
         "Ночная лига волейбола — уникальное событие для любителей вечернего спорта. Команды 6×6, круговая система + плей-офф. Основная команда турнира — «Снежные барсы».",
-      eventType: "sport",
+      eventTypeId: eventTypeIds.sport,
       category: "Волейбол",
-      status: "published",
+      statusId: statusIds.published,
       startDate: daysFromNow(3, 19),
       endDate: daysFromNow(3, 22),
       registrationDeadline: daysFromNow(1, 23, 59),
@@ -562,9 +619,9 @@ async function main(): Promise<void> {
       description: "Соревнования по плаванию — топовое событие сезона.",
       fullDescription:
         "Заплыв «Буревестник» — ежегодные соревнования по плаванию среди студентов. Дистанции 50/100/200 м вольным стилем. Требуется медицинская справка для бассейна.",
-      eventType: "sport",
+      eventTypeId: eventTypeIds.sport,
       category: "Плавание",
-      status: "published",
+      statusId: statusIds.published,
       startDate: daysFromNow(30, 10),
       endDate: daysFromNow(30, 14),
       registrationDeadline: daysFromNow(27, 23, 59),
@@ -593,9 +650,9 @@ async function main(): Promise<void> {
         "Личный турнир по настольному теннису институтского масштаба.",
       fullDescription:
         "Турнир по настольному теннису среди студентов. Сетка до 2 побед, категории по уровню. Победители получили призовые баллы.",
-      eventType: "sport",
+      eventTypeId: eventTypeIds.sport,
       category: "Настольный теннис",
-      status: "published",
+      statusId: statusIds.published,
       startDate: daysFromNow(-10, 14),
       endDate: daysFromNow(-10, 18),
       registrationDeadline: daysFromNow(-12, 23, 59),
@@ -622,9 +679,9 @@ async function main(): Promise<void> {
       description: "Массовый лыжный кросс в университетском лесопарке.",
       fullDescription:
         "Традиционный лыжный кросс: дистанции 3 и 5 км свободным стилем. Масс-старт по возрастным группам, всем финишировавшим — баллы участника.",
-      eventType: "sport",
+      eventTypeId: eventTypeIds.sport,
       category: "Лыжи",
-      status: "published",
+      statusId: statusIds.published,
       startDate: daysFromNow(-25, 11),
       endDate: daysFromNow(-25, 14),
       registrationDeadline: daysFromNow(-27, 23, 59),
@@ -726,7 +783,7 @@ async function main(): Promise<void> {
       captainId: captain.id,
       members: {
         create: [
-          { userId: captain.id, status: "approved", isCaptain: true },
+          { userId: captain.id, status: "approved" },
           { userId: alexey.id, status: "approved" },
           { userId: olga.id, status: "approved" },
           { userId: igor.id, status: "pending" },
@@ -744,7 +801,7 @@ async function main(): Promise<void> {
       captainId: user.id,
       members: {
         create: [
-          { userId: user.id, status: "approved", isCaptain: true },
+          { userId: user.id, status: "approved" },
           { userId: fan.id, status: "pending" },
         ],
       },
