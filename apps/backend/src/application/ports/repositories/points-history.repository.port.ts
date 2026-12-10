@@ -26,4 +26,9 @@ export interface PointsHistoryRepositoryPort {
    * (для экспорта кафедре ФФК).
    */
   sumPhysEdBonusByUser(from: Date, to: Date): Promise<Map<string, number>>;
+  /**
+   * LR7 I.06.01 («бонус по физкультуре, накоплено за семестр»): сумма
+   * бонусов физ-ры ОДНОГО пользователя за период.
+   */
+  sumUserPhysEdBonus(userId: string, from: Date, to: Date): Promise<number>;
 }

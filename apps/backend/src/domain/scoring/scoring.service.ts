@@ -36,9 +36,16 @@ export interface ScoringOutcome {
   points: number;
   basePoints: number;
   bonusPoints: number;
+  /**
+   * Часть начисления, учитываемая в бонусе по физ-ре (LR7 2.2 п.6,
+   * C.03.01.01): базовые баллы, если правило масштаба даёт бонус физ-ре,
+   * плюс ролевые бонусы (капитан/номинация/сборная) — они зачитываются
+   * независимо от масштаба мероприятия.
+   */
+  physEdPoints: number;
   /** Правило найдено в БД или взят фолбэк ТЗ. */
   fromRule: boolean;
-  /** Начисление учитывается в бонусе физ-ры (B-016). */
+  /** Начисление учитывается в бонусе физ-ры (physEdPoints > 0). */
   appliesToPhysEd: boolean;
 }
 
@@ -50,12 +57,10 @@ export class ScoringService {
 
     const rule = this.rules.find((r) => r.matches(input.tier, result));
     let basePoints: number;
-    let appliesToPhysEd: boolean;
     let fromRule: boolean;
 
     if (rule) {
       basePoints = rule.basePoints;
-      appliesToPhysEd = rule.appliesToPhysEd;
       fromRule = true;
     } else {
       const fallback = ScoringRule.fallbackPoints(input.tier, result);
@@ -65,7 +70,6 @@ export class ScoringService {
         );
       }
       basePoints = fallback;
-      appliesToPhysEd = false;
       fromRule = false;
     }
 
@@ -74,12 +78,18 @@ export class ScoringService {
       (input.hasNomination ? NOMINATION_BONUS : 0) +
       (input.isInUniversityTeam ? UNIVERSITY_TEAM_BONUS : 0);
 
+    // LR7 2.2 п.6: в бонус физ-ре идут базовые баллы правила (если
+    // масштаб даёт бонус) + ролевые бонусы (капитан/номинация/сборная)
+    // независимо от масштаба мероприятия.
+    const physEdPoints = (rule?.appliesToPhysEd ? basePoints : 0) + bonusPoints;
+
     return {
       points: basePoints + bonusPoints,
       basePoints,
       bonusPoints,
+      physEdPoints,
       fromRule,
-      appliesToPhysEd,
+      appliesToPhysEd: physEdPoints > 0,
     };
   }
 

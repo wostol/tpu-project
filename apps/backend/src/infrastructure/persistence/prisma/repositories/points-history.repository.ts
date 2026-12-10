@@ -56,6 +56,23 @@ export class PrismaPointsHistoryRepository implements PointsHistoryRepositoryPor
     return map;
   }
 
+  /** LR7 I.06.01: сумма бонусов физ-ры одного пользователя за период. */
+  async sumUserPhysEdBonus(
+    userId: string,
+    from: Date,
+    to: Date,
+  ): Promise<number> {
+    const agg = await this.db.pointsHistory.aggregate({
+      where: {
+        userId,
+        entryType: "phys_ed_bonus",
+        createdAt: { gte: from, lt: to },
+      },
+      _sum: { points: true },
+    });
+    return agg._sum.points ?? 0;
+  }
+
   private toRow(row: PointsHistoryModel): PointsHistoryRow {
     return {
       id: row.id,

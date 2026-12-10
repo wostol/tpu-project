@@ -207,3 +207,26 @@ export const Compass = make(
     <path d="m15.5 8.5-2 5-5 2 2-5 5-2Z" />
   </>,
 );
+
+/* B-031: иконки ачивок (ключи Achievement.icon из справочника БД). */
+export const GraduationCap = make(
+  <>
+    <path d="m2.5 9 9-4.5 9 4.5-9 4.5L2.5 9Z" />
+    <path d="M6 11.2V15c0 1.6 2.7 3 5.5 3s5.5-1.4 5.5-3v-3.8" />
+    <path d="M20.5 9v5" />
+  </>,
+);
+
+export const BookOpen = make(
+  <>
+    <path d="M12 6.5C10.5 5 8 4.5 4.5 4.8V18c3.5-.3 6 .2 7.5 1.7 1.5-1.5 4-2 7.5-1.7V4.8C16 4.5 13.5 5 12 6.5Z" />
+    <path d="M12 6.5v13.2" />
+  </>,
+);
+
+export const Flag = make(
+  <>
+    <path d="M5.5 3.5V21" />
+    <path d="M5.5 4.5c3.5-1.8 6.5 1.2 10-.4v8.6c-3.5 1.6-6.5-1.4-10 .4V4.5Z" />
+  </>,
+);

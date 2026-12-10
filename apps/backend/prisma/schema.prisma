@@ -82,6 +82,7 @@ model User {
   levelHistory    LevelHistory[]
   awardedPrizes   AwardedPrize[]
   auditLogs       AuditLog[]
+  achievements    UserAchievement[]
   // 3НФ: организатор мероприятия — ссылка на пользователя (раньше — «сырая»
   // строка без FK). SET NULL: удаление аккаунта организатора не удаляет
   // мероприятия.
@@ -288,6 +289,9 @@ model ScoringRule {
   result          String // participation | prize | winner
   basePoints      Int
   // Начисление по этому правилу учитывается в бонусе по физ-ре (B-016).
+  // appliesToPhysEd — справочник LR7 [C.03.01.01]: dorm/inst — нет,
+  // univ — частично (prize/winner), top — да. Ролевые бонусы
+  // (капитан/номинация/сборная) зачитываются в физ-ру всегда — ScoringService.
   appliesToPhysEd Boolean @default(false)
 
   @@unique([tier, result])
@@ -391,6 +395,61 @@ model Role {
   name        String
   description String?
   users       User[]
+}
+
+// B-031 (витрина достижений профиля): справочник категорий достижений —
+// по образцу EventType/Role/EventStatus (3НФ: домен кодов «level | study |
+// activity» живёт в справочнике, а не в строках Achievement).
+model AchievementCategory {
+  id           Int    @id @default(autoincrement())
+  code         String @unique // level | study | activity
+  name         String // «Уровни программы» / «Учёба и наука» / «Активность»
+  sortOrder    Int    @default(0)
+  achievements Achievement[]
+}
+
+// B-031: справочник «Достижения» — витрина в профиле (ТЗ FA.05).
+// Каждая ачивка — атомарная строка; условие автоматической выдачи —
+// правило (rule) + атомарный порог (ruleParam).
+//   REACHED_LEVEL         — ruleParam = порог lifetimePoints уровня;
+//   ATTENDED_EVENTS       — ruleParam = сколько мероприятий посетить;
+//   STUDY_EVENTS_ATTENDED — ruleParam = сколько учебно-научных мероприятий;
+//   WINNER_COUNT          — ruleParam = сколько побед (result = winner);
+//   MANUAL                — только вручную (ruleParam игнорируется).
+// «Для каждого получения уровня — ачивка»: строки level_* seeded из
+// LEVELS (коды уровней), выдача синхронизируется автоматически.
+model Achievement {
+  id          Int                  @id @default(autoincrement())
+  code        String               @unique // level_bronze | study_first | ...
+  title       String
+  description String
+  categoryId  Int
+  category    AchievementCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  // Иконка фронтенда: ключ локальной карты иконок (lucide-стиль), не emoji.
+  icon        String               @default("Trophy")
+  color       String               @default("#003465")
+  sortOrder   Int                  @default(0)
+  rule        String               @default("MANUAL")
+  ruleParam   Int                  @default(0)
+  userAchievements UserAchievement[]
+
+  @@index([categoryId])
+}
+
+// B-031: выданные достижения — M2M «пользователь ↔ ачивка». Уникальность
+// (userId, achievementId) = ачивка выдаётся один раз (идемпотентный sync).
+model UserAchievement {
+  id            Int      @id @default(autoincrement())
+  userId        String
+  achievementId Int
+  awardedAt     DateTime @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+  @@index([achievementId])
 }
 
 // ─── Команды (функция: регистрация команды с капитаном) ────────────────────

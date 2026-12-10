@@ -5,6 +5,7 @@ import {
   type PointsHistoryRepositoryPort,
 } from "../../application/ports/repository-tokens";
 import { PrismaService } from "../../infrastructure/persistence/prisma/prisma.service";
+import { semesterRangeByCode } from "../../shared/semester";
 
 /**
  * ReportsService — экспорт бонусов физ-ры для кафедры ФФК (B-022).
@@ -100,24 +101,13 @@ export class ReportsService {
   }
 
   private semesterRange(semester: string): { from: Date; to: Date } {
-    const match = /^(autumn|spring)_(\d{4})$/.exec(semester ?? "");
-    if (!match) {
+    try {
+      return semesterRangeByCode(semester);
+    } catch {
       throw new BadRequestException(
         "Некорректный семестр: ожидается autumn_2025 или spring_2026",
       );
     }
-    const [, season, yearStr] = match;
-    const year = parseInt(yearStr, 10);
-    if (season === "autumn") {
-      return {
-        from: new Date(Date.UTC(year, 8, 1)),
-        to: new Date(Date.UTC(year + 1, 1, 1)),
-      };
-    }
-    return {
-      from: new Date(Date.UTC(year, 1, 1)),
-      to: new Date(Date.UTC(year, 6, 1)),
-    };
   }
 }
 

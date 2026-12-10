@@ -49,40 +49,48 @@ const ORDER_STATUSES = [
   { code: "refunded", name: "Возврат оформлен", sortOrder: 8 },
 ];
 
-/** B-017: матрица начисления ТЗ табл. 19. */
+/**
+ * B-017: матрица начисления ТЗ табл. 19 + флаги физ-ры по справочнику
+ * LR7 [C.03.01.01] «Типы мероприятий»:
+ *   dorm — «Нет», inst — «Нет», univ — «Частично» (призовые места),
+ *   top — «Да» (все результаты).
+ * Ролевые бонусы (капитан +30 / номинация +70 / сборная +100)
+ * зачитываются в физ-ру независимо от масштаба — см. ScoringService.
+ */
 const SCORING_RULES = [
   {
     tier: "dorm",
     result: "participation",
     basePoints: 20,
-    appliesToPhysEd: true,
+    appliesToPhysEd: false,
   },
-  { tier: "dorm", result: "prize", basePoints: 30, appliesToPhysEd: true },
-  { tier: "dorm", result: "winner", basePoints: 40, appliesToPhysEd: true },
+  { tier: "dorm", result: "prize", basePoints: 30, appliesToPhysEd: false },
+  { tier: "dorm", result: "winner", basePoints: 40, appliesToPhysEd: false },
   {
     tier: "inst",
     result: "participation",
     basePoints: 30,
-    appliesToPhysEd: true,
+    appliesToPhysEd: false,
   },
-  { tier: "inst", result: "prize", basePoints: 40, appliesToPhysEd: true },
-  { tier: "inst", result: "winner", basePoints: 50, appliesToPhysEd: true },
+  { tier: "inst", result: "prize", basePoints: 40, appliesToPhysEd: false },
+  { tier: "inst", result: "winner", basePoints: 50, appliesToPhysEd: false },
   {
     tier: "univ",
     result: "participation",
     basePoints: 45,
     appliesToPhysEd: false,
   },
-  { tier: "univ", result: "prize", basePoints: 65, appliesToPhysEd: false },
-  { tier: "univ", result: "winner", basePoints: 90, appliesToPhysEd: false },
+  // univ — «Частично»: зачёт физ-ре дают призовые места.
+  { tier: "univ", result: "prize", basePoints: 65, appliesToPhysEd: true },
+  { tier: "univ", result: "winner", basePoints: 90, appliesToPhysEd: true },
   {
     tier: "top",
     result: "participation",
     basePoints: 90,
-    appliesToPhysEd: false,
+    appliesToPhysEd: true,
   },
-  { tier: "top", result: "prize", basePoints: 130, appliesToPhysEd: false },
-  { tier: "top", result: "winner", basePoints: 170, appliesToPhysEd: false },
+  { tier: "top", result: "prize", basePoints: 130, appliesToPhysEd: true },
+  { tier: "top", result: "winner", basePoints: 170, appliesToPhysEd: true },
 ];
 
 /** B-023: шесть уровней программы (Таблица уровней ТЗ). */
@@ -155,6 +163,161 @@ const LEVELS_SEED = [
   },
 ];
 
+/** B-031: категории достижений (справочник, по образцу EventType/Role). */
+const ACHIEVEMENT_CATEGORIES = [
+  { code: "level", name: "Уровни программы", sortOrder: 1 },
+  { code: "study", name: "Учёба и наука", sortOrder: 2 },
+  { code: "activity", name: "Активность", sortOrder: 3 },
+];
+
+/**
+ * B-031: справочник достижений. Требование владельца: ачивка за КАЖДЫЙ
+ * полученный уровень (level_*, порог = minPoints уровня) + ачивки за
+ * учёбу (учебно-научные мероприятия, тип 'study') + ачивки активности.
+ * rule + ruleParam — условие авто-выдачи (см. domain/achievements).
+ */
+const ACHIEVEMENTS_SEED: Array<{
+  code: string;
+  title: string;
+  description: string;
+  category: "level" | "study" | "activity";
+  icon: string;
+  color: string;
+  sortOrder: number;
+  rule: string;
+  ruleParam: number;
+}> = [
+  // Уровни программы — «для каждого получения уровня».
+  {
+    code: "level_registration",
+    title: "Клуб открыт",
+    description:
+      "Регистрация в программе «Сибирские львы» — стартовое достижение участника.",
+    category: "level",
+    icon: "Medal",
+    color: "#5aa05a",
+    sortOrder: 1,
+    rule: "REACHED_LEVEL",
+    ruleParam: 0,
+  },
+  {
+    code: "level_bronze",
+    title: "Бронзовый лев",
+    description: "Достигнут уровень «Бронзовый лев» — 500 накопленных баллов.",
+    category: "level",
+    icon: "Medal",
+    color: "#cd7f32",
+    sortOrder: 2,
+    rule: "REACHED_LEVEL",
+    ruleParam: 500,
+  },
+  {
+    code: "level_silver",
+    title: "Серебряный лев",
+    description:
+      "Достигнут уровень «Серебряный лев» — 1200 накопленных баллов.",
+    category: "level",
+    icon: "Medal",
+    color: "#9ea7b3",
+    sortOrder: 3,
+    rule: "REACHED_LEVEL",
+    ruleParam: 1200,
+  },
+  {
+    code: "level_gold",
+    title: "Золотой лев",
+    description: "Достигнут уровень «Золотой лев» — 2500 накопленных баллов.",
+    category: "level",
+    icon: "Trophy",
+    color: "#d4a017",
+    sortOrder: 4,
+    rule: "REACHED_LEVEL",
+    ruleParam: 2500,
+  },
+  {
+    code: "level_platinum",
+    title: "Платиновый лев",
+    description:
+      "Достигнут уровень «Платиновый лев» — 3500 накопленных баллов.",
+    category: "level",
+    icon: "Trophy",
+    color: "#7fa8c9",
+    sortOrder: 5,
+    rule: "REACHED_LEVEL",
+    ruleParam: 3500,
+  },
+  {
+    code: "level_siberian",
+    title: "Сибирский лев",
+    description: "Высший уровень программы — 5000 накопленных баллов.",
+    category: "level",
+    icon: "Trophy",
+    color: "#003466",
+    sortOrder: 6,
+    rule: "REACHED_LEVEL",
+    ruleParam: 5000,
+  },
+  // Учёба и наука — за учебно-научные мероприятия.
+  {
+    code: "study_first",
+    title: "Учёба в приоритете",
+    description:
+      "Принял участие в первом учебно-научном мероприятии: олимпиада, конференция, конкурс.",
+    category: "study",
+    icon: "GraduationCap",
+    color: "#2f7d5f",
+    sortOrder: 1,
+    rule: "STUDY_EVENTS_ATTENDED",
+    ruleParam: 1,
+  },
+  {
+    code: "study_five",
+    title: "Эрудит клуба",
+    description:
+      "Пять учебно-научных мероприятий за всё время — олимпиады, конференции, конкурсы.",
+    category: "study",
+    icon: "BookOpen",
+    color: "#2f7d5f",
+    sortOrder: 2,
+    rule: "STUDY_EVENTS_ATTENDED",
+    ruleParam: 5,
+  },
+  // Активность клуба.
+  {
+    code: "activity_first_event",
+    title: "Первый шаг",
+    description: "Посетил первое мероприятие клуба — с этого всё начинается.",
+    category: "activity",
+    icon: "Flag",
+    color: "#c07a00",
+    sortOrder: 1,
+    rule: "ATTENDED_EVENTS",
+    ruleParam: 1,
+  },
+  {
+    code: "activity_regular",
+    title: "Завсегдатай",
+    description: "Посетил 20 мероприятий клуба — постоянный участник.",
+    category: "activity",
+    icon: "Calendar",
+    color: "#c07a00",
+    sortOrder: 2,
+    rule: "ATTENDED_EVENTS",
+    ruleParam: 20,
+  },
+  {
+    code: "activity_winner",
+    title: "Чемпион",
+    description: "Победил в мероприятии — первое место в протоколе.",
+    category: "activity",
+    icon: "Trophy",
+    color: "#d4a017",
+    sortOrder: 3,
+    rule: "WINNER_COUNT",
+    ruleParam: 1,
+  },
+];
+
 async function main(): Promise<void> {
   console.log("🌱 Полный сид всех данных «Сибирские львы»...");
 
@@ -177,6 +340,10 @@ async function main(): Promise<void> {
   await prisma.level.deleteMany();
   await prisma.scoringRule.deleteMany();
   await prisma.orderStatus.deleteMany();
+  // B-031: витрина достижений (в порядке FK: выдачи → ачивки → категории).
+  await prisma.userAchievement.deleteMany();
+  await prisma.achievement.deleteMany();
+  await prisma.achievementCategory.deleteMany();
   await prisma.eventType.deleteMany();
   await prisma.role.deleteMany();
 
@@ -207,6 +374,9 @@ async function main(): Promise<void> {
       { code: "sport", name: "Спортивное мероприятие" },
       { code: "culture", name: "Культурное мероприятие" },
       { code: "volunteering", name: "Волонтёрство" },
+      // B-031: учебно-научная активность (олимпиады, конференции) —
+      // по этим мероприятиям считаются ачивки за учёбу.
+      { code: "study", name: "Учебно-научное мероприятие" },
     ],
   });
   await prisma.role.createMany({
@@ -260,6 +430,9 @@ async function main(): Promise<void> {
         where: { code: "volunteering" },
       })
     ).id,
+    study: (
+      await prisma.eventType.findUniqueOrThrow({ where: { code: "study" } })
+    ).id,
   };
   const statusIds = {
     draft: (
@@ -281,8 +454,34 @@ async function main(): Promise<void> {
       })
     ).id,
   };
+
+  // B-031: справочник достижений — категории, затем ачивки (FK на категорию).
+  await prisma.achievementCategory.createMany({ data: ACHIEVEMENT_CATEGORIES });
+  const achievementCategoryIds = {
+    level: (
+      await prisma.achievementCategory.findUniqueOrThrow({
+        where: { code: "level" },
+      })
+    ).id,
+    study: (
+      await prisma.achievementCategory.findUniqueOrThrow({
+        where: { code: "study" },
+      })
+    ).id,
+    activity: (
+      await prisma.achievementCategory.findUniqueOrThrow({
+        where: { code: "activity" },
+      })
+    ).id,
+  };
+  await prisma.achievement.createMany({
+    data: ACHIEVEMENTS_SEED.map(({ category, ...rest }) => ({
+      ...rest,
+      categoryId: achievementCategoryIds[category],
+    })),
+  });
   console.log(
-    `  ✓ справочники: статусов ${ORDER_STATUSES.length}, правил ${SCORING_RULES.length}, уровней ${LEVELS_SEED.length}`,
+    `  ✓ справочники: статусов ${ORDER_STATUSES.length}, правил ${SCORING_RULES.length}, уровней ${LEVELS_SEED.length}, ачивок ${ACHIEVEMENTS_SEED.length}`,
   );
 
   /* ─── 2. Категории и товары магазина (B-021) ─────────────────────────── */
@@ -702,8 +901,68 @@ async function main(): Promise<void> {
       tier: "dorm",
     },
   });
+  // B-031: учебно-научные мероприятия (тип 'study') — по ним считаются
+  // ачивки за учёбу. Оба прошедшие, с отметкой присутствия Ивана.
+  const e7 = await prisma.event.create({
+    data: {
+      title: "Студенческая олимпиада по физике",
+      description: "Внутренняя олимпиада ИШИТР: задачи повышенной сложности.",
+      fullDescription:
+        "Олимпиада по физике среди студентов первого-третьего курсов. Индивидуальный зачёт, 5 задач по 10 баллов, работа письменно в течение трёх часов. Призёрам — повышенные баллы активности в зачёт клуба.",
+      eventTypeId: eventTypeIds.study,
+      category: "Олимпиада",
+      statusId: statusIds.completed,
+      startDate: daysFromNow(-45, 10),
+      endDate: daysFromNow(-45, 13),
+      registrationDeadline: daysFromNow(-47, 23, 59),
+      participantPoints: 10,
+      fanPoints: 0,
+      maxParticipants: 120,
+      price: 0,
+      location: "Лекционный корпус, ауд. 215",
+      address: "пр. Ленина, 30",
+      contactEmail: "olymp@university.ru",
+      contactPhone: "+7 (999) 701-23-45",
+      duration: "3 часа",
+      level: "Открытый",
+      format: "Индивидуальный письменный зачёт, 5 задач",
+      rules: "Письменные решения проверяет жюри кафедры.",
+      equipment: "Калькулятор разрешён",
+      requirements: "Знание курса общей физики",
+      tier: "dorm",
+    },
+  });
+  const e8 = await prisma.event.create({
+    data: {
+      title: "Конференция «Спорт, наука, жизнь»",
+      description: "Студенческая научно-практическая конференция клуба.",
+      fullDescription:
+        "Ежегодная конференция клуба «Сибирские львы»: доклады студентов о применении науки в спорте, секции «Спортивная медицина», «Аналитика и статистика», «Организация студенческого спорта». Участие с докладом — баллы активности клуба.",
+      eventTypeId: eventTypeIds.study,
+      category: "Конференция",
+      statusId: statusIds.completed,
+      startDate: daysFromNow(-18, 12),
+      endDate: daysFromNow(-18, 17),
+      registrationDeadline: daysFromNow(-21, 23, 59),
+      participantPoints: 15,
+      fanPoints: 0,
+      maxParticipants: 80,
+      price: 0,
+      location: "Конференц-зал НК, корп. 10",
+      address: "ул. Усова, 7",
+      contactEmail: "conf@university.ru",
+      contactPhone: "+7 (999) 702-34-56",
+      duration: "5 часов",
+      level: "Открытый",
+      format: "Доклады 10 минут + обсуждение, 3 секции",
+      rules: "Тезисы подаются за неделю до конференции.",
+      equipment: "Проектор и ноутбук предоставляются",
+      requirements: "Регистрация с тезисами доклада",
+      tier: "inst",
+    },
+  });
   console.log(
-    `  ✓ мероприятий: 6 (4 будущих + 2 прошедших; tier: univ/inst/dorm/top)`,
+    `  ✓ мероприятий: 8 (4 будущих + 4 прошедших: спорт ×2 + учёба ×2; tier: univ/inst/dorm/top)`,
   );
 
   /* ─── 5. Регистрации (B-013, B-015, B-018) ──────────────────────────── */
@@ -769,8 +1028,29 @@ async function main(): Promise<void> {
       isInUniversityTeam: true,
     },
   });
+  // B-031: Иван на учебно-научных мероприятиях (ачивки за учёбу).
+  await prisma.eventRegistration.create({
+    data: {
+      userId: user.id,
+      eventId: e7.id,
+      registrationType: "participant",
+      status: "attended",
+      result: "participation",
+      pointsAwarded: 10,
+    },
+  });
+  await prisma.eventRegistration.create({
+    data: {
+      userId: user.id,
+      eventId: e8.id,
+      registrationType: "participant",
+      status: "attended",
+      result: "participation",
+      pointsAwarded: 15,
+    },
+  });
   console.log(
-    "  ✓ регистрации: 9 (участник/болельщик/капитан + 2 с отметкой присутствия)",
+    "  ✓ регистрации: 11 (участник/болельщик/капитан + 4 с отметкой присутствия, из них 2 учебных)",
   );
 
   /* ─── 6. КОМАНДЫ (регистрация команды с капитаном) ──────────────────── */
@@ -1266,6 +1546,92 @@ async function main(): Promise<void> {
       },
     ],
   });
+
+  /* ─── 12. Достижения (B-031): витрина профиля ─────────────────────── */
+  // Выданные ачивки демо-аккаунтов с осмысленными датами (уровневые —
+  // в дни переходов из levelHistory выше). Остальное синхронизатор
+  // SyncAchievementsUseCase идемпотентно доначислит при первом
+  // GET /profile/me — так витрина демо-пользователя покажет и полученные,
+  // и неполученные ачивки с прогрессом (3/20 мероприятий, 1450/2500...).
+  const achievementIdByCode = Object.fromEntries(
+    (
+      await prisma.achievement.findMany({
+        select: { id: true, code: true },
+      })
+    ).map((a) => [a.code, a.id]),
+  ) as Record<string, number>;
+  await prisma.userAchievement.createMany({
+    data: [
+      // Иван (Серебряный лев, lifetime 1450; 3 мероприятия, из них 2 учебных)
+      {
+        userId: user.id,
+        achievementId: achievementIdByCode.level_registration,
+        awardedAt: daysFromNow(-300),
+      },
+      {
+        userId: user.id,
+        achievementId: achievementIdByCode.level_bronze,
+        awardedAt: daysFromNow(-120),
+      },
+      {
+        userId: user.id,
+        achievementId: achievementIdByCode.level_silver,
+        awardedAt: daysFromNow(-60),
+      },
+      {
+        userId: user.id,
+        achievementId: achievementIdByCode.activity_first_event,
+        awardedAt: daysFromNow(-45),
+      },
+      // Учебная ачивка — «свежая» (выдана синхронизатором на этой неделе):
+      // в витрине подсветится зелёным бейджем «Новое» (7 дней).
+      {
+        userId: user.id,
+        achievementId: achievementIdByCode.study_first,
+        awardedAt: daysFromNow(-3),
+      },
+      // Мария (Золотой лев, lifetime 2900; победа на лыжном кроссе)
+      {
+        userId: captain.id,
+        achievementId: achievementIdByCode.level_registration,
+        awardedAt: daysFromNow(-400),
+      },
+      {
+        userId: captain.id,
+        achievementId: achievementIdByCode.level_bronze,
+        awardedAt: daysFromNow(-150),
+      },
+      {
+        userId: captain.id,
+        achievementId: achievementIdByCode.level_silver,
+        awardedAt: daysFromNow(-100),
+      },
+      {
+        userId: captain.id,
+        achievementId: achievementIdByCode.level_gold,
+        awardedAt: daysFromNow(-80),
+      },
+      {
+        userId: captain.id,
+        achievementId: achievementIdByCode.activity_first_event,
+        awardedAt: daysFromNow(-160),
+      },
+      {
+        userId: captain.id,
+        achievementId: achievementIdByCode.activity_winner,
+        awardedAt: daysFromNow(-25),
+      },
+      // Дмитрий
+      {
+        userId: fan.id,
+        achievementId: achievementIdByCode.level_registration,
+        awardedAt: daysFromNow(-200),
+      },
+    ],
+  });
+  console.log(
+    "  ✓ достижения: 12 выданных (уровни/активность/учёба) + автосинхронизация при первом входе",
+  );
 
   console.log("✅ Готово. Dev-login аккаунты:");
   console.log(

@@ -1,11 +1,13 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { Inject } from "@nestjs/common";
 import {
+  ACHIEVEMENTS_REPOSITORY,
   EVENTS_REPOSITORY,
   LEVELS_REPOSITORY,
   ORDERS_REPOSITORY,
   POINTS_HISTORY_REPOSITORY,
   USERS_REPOSITORY,
+  type AchievementsRepositoryPort,
   type EventsRepositoryPort,
   type LevelsRepositoryPort,
   type OrdersRepositoryPort,
@@ -13,6 +15,8 @@ import {
   type UsersRepositoryPort,
 } from "../../application/ports/repository-tokens";
 import { OrderMapper } from "../shop/order-mapper";
+import { currentSemester } from "../../shared/semester";
+import { SyncAchievementsUseCase } from "../../application/use-cases/achievements/sync-achievements.use-case";
 
 /**
  * ProfileService — профиль пользователя (query-сторона).
@@ -23,6 +27,11 @@ import { OrderMapper } from "../shop/order-mapper";
  * B-016: /profile/me отдаёт physEdBonus отдельно от totalPoints.
  * B-019: /profile/me отдаёт историю уровней и выданные призы
  * (вместо фейковых ачивок, B-007).
+ * B-031: /profile/me отдаёт achievements — ТОЛЬКО факты получения
+ * (code + awardedAt из UserAchievement, без справочника — он статичен
+ * и не должен дублироваться в каждом ответе профиля). Вся витрина
+ * (справочник + прогресс + идемпотентная синхронизация) — отдельный
+ * GET /profile/achievements; чтение профиля больше ничего не пишет.
  */
 @Injectable()
 export class ProfileService {
@@ -33,7 +42,10 @@ export class ProfileService {
     @Inject(POINTS_HISTORY_REPOSITORY)
     private readonly pointsHistory: PointsHistoryRepositoryPort,
     @Inject(EVENTS_REPOSITORY) private readonly events: EventsRepositoryPort,
+    @Inject(ACHIEVEMENTS_REPOSITORY)
+    private readonly achievementsRepo: AchievementsRepositoryPort,
     private readonly orderMapper: OrderMapper,
+    private readonly syncAchievements: SyncAchievementsUseCase,
   ) {}
 
   /** Список заказов — компактные summary без массива позиций. */
@@ -78,10 +90,14 @@ export class ProfileService {
       levels[0] ??
       null;
     // B-019: предпочитаем зафиксированный LevelUpHandler'ом уровень.
+    // Если currentLevelId не задан или уровня с таким id нет — find вернёт
+    // undefined и сработает ?? dynamicLevel. Это эквивалент прежнего
+    // тернарника «(cond ? (find(...) ?? null) : null) ?? dynamicLevel»,
+    // но без паттерна, который встроенный в VS Code TypeScript 7.x
+    // помечает как TS2871 «This expression is always nullish»
+    // (workspace TS 5.x молчит — проверено на 5.9.3 и 7.0.2).
     const currentLevel =
-      (user.currentLevelId != null
-        ? (levels.find((l) => l.id === user.currentLevelId) ?? null)
-        : null) ?? dynamicLevel;
+      levels.find((l) => l.id === user.currentLevelId) ?? dynamicLevel;
 
     const fullName =
       [user.lastName, user.firstName, user.middleName]
@@ -92,6 +108,24 @@ export class ProfileService {
     const levelHistory = await this.levels.findLevelHistory(userId);
     const awardedPrizes = await this.levels.findAwardedPrizes(userId);
     const registeredEvents = await this.events.findRegisteredEventIds(userId);
+
+    // LR7 I.06.01: «Бонус по физкультуре (накоплено за семестр)» —
+    // сумма записей PointsHistory entryType='phys_ed_bonus' за текущий
+    // учебный семестр (см. shared/semester.ts). Отдаётся отдельно от
+    // накопленного за всё время physEdBonus.
+    const semester = currentSemester();
+    const physEdBonusSemester = await this.pointsHistory.sumUserPhysEdBonus(
+      userId,
+      semester.from,
+      semester.to,
+    );
+
+    // B-031: только факты получения (код + дата) из UserAchievement —
+    // компактный «личный» список. Справочник (названия, иконки, пороги),
+    // флаги achieved и прогресс — в GET /profile/achievements (витрина),
+    // чтобы не гонять статичные ~11 объектов в каждом ответе профиля
+    // и не делать запись при чтении /me.
+    const earnedAchievements = await this.achievementsRepo.findAwarded(userId);
 
     return {
       id: user.id,
@@ -107,6 +141,10 @@ export class ProfileService {
       totalPoints: user.totalPoints, // текущий баланс
       lifetimePoints: user.lifetimePoints, // всего заработано — для уровня
       physEdBonus: user.physEdBonus, // B-016: бонус физ-ры отдельно
+      // LR7 I.06.01: бонус физ-ры за текущий семестр + метка семестра.
+      physEdBonusSemester,
+      semesterCode: semester.code,
+      semesterLabel: semester.label,
 
       // snake_case — чтобы PointsTab/AchievementsTab читали без маппинга
       level: currentLevel
@@ -145,7 +183,25 @@ export class ProfileService {
         createdAt: p.createdAt.toISOString(),
       })),
 
+      // B-031: полученные ачивки — только личные факты (без справочника).
+      achievements: earnedAchievements.map((a) => ({
+        code: a.code,
+        awardedAt: a.awardedAt.toISOString(),
+      })),
+
       registeredEvents: Array.from(registeredEvents),
     };
+  }
+
+  /**
+   * GET /profile/achievements — витрина достижений (B-031): весь справочник
+   * с флагами achieved, датами получения и прогрессом к неполученным.
+   * Здесь же идемпотентная синхронизация (ленивый ремонт): старые заслуги,
+   * накопленные до миграции, доначисляются молча (notify=false); уведомления
+   * о новых ачивках публикует AchievementsHandler из шины при новой
+   * активности (PointsAwarded / AttendanceMarked).
+   */
+  getAchievementsShowcase(userId: string) {
+    return this.syncAchievements.execute(userId, { notify: false });
   }
 }

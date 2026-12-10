@@ -14,6 +14,7 @@ export const POINTS_HISTORY_REPOSITORY = "POINTS_HISTORY_REPOSITORY";
 export const NOTIFICATIONS_REPOSITORY = "NOTIFICATIONS_REPOSITORY";
 export const SCORING_RULES_REPOSITORY = "SCORING_RULES_REPOSITORY";
 export const AUDIT_LOG_REPOSITORY = "AUDIT_LOG_REPOSITORY";
+export const ACHIEVEMENTS_REPOSITORY = "ACHIEVEMENTS_REPOSITORY";
 
 // Реэкспорт типов портов — один import для токена и типа.
 export type {
@@ -67,3 +68,9 @@ export type {
   AuditLogRepositoryPort,
   CreateAuditEntry,
 } from "./repositories/audit-log.repository.port";
+export type {
+  AchievementsRepositoryPort,
+  AchievementRow,
+  AwardedAchievementRow,
+  AchievementView,
+} from "./repositories/achievements.repository.port";

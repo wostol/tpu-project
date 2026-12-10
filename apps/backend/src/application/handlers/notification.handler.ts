@@ -6,6 +6,7 @@ import {
 } from "../ports/repository-tokens";
 import { PointsAwarded } from "../../domain/user/events/points-awarded.event";
 import { LevelUp } from "../../domain/user/events/level-up.event";
+import { AchievementAwarded } from "../../domain/user/events/achievement-awarded.event";
 import { AttendanceMarked } from "../../domain/event/events/attendance-marked.event";
 import { UserRegisteredForEvent } from "../../domain/event/events/user-registered-for-event.event";
 import { OrderStatusChanged } from "../../domain/order/events/order-status-changed.event";
@@ -25,6 +26,7 @@ import { OrderStatusChanged } from "../../domain/order/events/order-status-chang
 @EventsHandler(
   PointsAwarded,
   LevelUp,
+  AchievementAwarded,
   AttendanceMarked,
   UserRegisteredForEvent,
   OrderStatusChanged,
@@ -33,6 +35,7 @@ import { OrderStatusChanged } from "../../domain/order/events/order-status-chang
 export class NotificationHandler implements IEventHandler<
   | PointsAwarded
   | LevelUp
+  | AchievementAwarded
   | AttendanceMarked
   | UserRegisteredForEvent
   | OrderStatusChanged
@@ -48,6 +51,7 @@ export class NotificationHandler implements IEventHandler<
     event:
       | PointsAwarded
       | LevelUp
+      | AchievementAwarded
       | AttendanceMarked
       | UserRegisteredForEvent
       | OrderStatusChanged,
@@ -68,6 +72,16 @@ export class NotificationHandler implements IEventHandler<
           userId: event.userId,
           title: "Новый уровень!",
           message: `Поздравляем! Вы достигли уровня «${event.toLevelName}»${event.prizes.length ? `. Приз: ${event.prizes.join(", ")}` : ""}`,
+          type: "success",
+        });
+        return;
+      }
+
+      if (event instanceof AchievementAwarded) {
+        await this.notifications.create({
+          userId: event.userId,
+          title: "Новое достижение",
+          message: `Вы получили достижение «${event.title}». ${event.description}`,
           type: "success",
         });
         return;

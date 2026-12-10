@@ -5,6 +5,8 @@ import { EVENT_BUS_PORT } from "../../application/ports/event-bus.port";
 import { LevelUpHandler } from "../../application/handlers/level-up.handler";
 import { NotificationHandler } from "../../application/handlers/notification.handler";
 import { AuditLogHandler } from "../../application/handlers/audit-log.handler";
+import { AchievementsHandler } from "../../application/handlers/achievements.handler";
+import { SyncAchievementsUseCase } from "../../application/use-cases/achievements/sync-achievements.use-case";
 import { RepositoriesModule } from "../persistence/prisma/repositories.module";
 
 /**
@@ -25,6 +27,9 @@ import { RepositoriesModule } from "../persistence/prisma/repositories.module";
     LevelUpHandler,
     NotificationHandler,
     AuditLogHandler,
+    // B-031: авто-выдача достижений после баллов/отметки присутствия.
+    AchievementsHandler,
+    SyncAchievementsUseCase,
   ],
   exports: [EVENT_BUS_PORT],
 })

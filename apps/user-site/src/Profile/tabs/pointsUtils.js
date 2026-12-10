@@ -2,9 +2,20 @@
 // Раньше похожие функции дублировались в PointsHistory.jsx и OrdersTab.jsx —
 // теперь здесь единый источник правды.
 
-// В таблице PointsHistory нет поля type — категорию определяем
-// по тексту reason, а приход/расход — по знаку points
-export const getTypeMeta = (reason, points) => {
+// Категория операции. В таблице PointsHistory есть поле entryType
+// (points | purchase | phys_ed_bonus) — записи phys_ed_bonus это
+// дублирование баллов в зачёт по физкультуре: они НЕ меняют баланс
+// баллов клуба (totalPoints), поэтому считаются отдельно от прихода.
+// Для старых записей без entryType категория определяется по reason,
+// а приход/расход — по знаку points.
+export const PHYS_ED_ENTRY = "phys_ed_bonus";
+
+export const isPhysEdEntry = (item) => item?.entryType === PHYS_ED_ENTRY;
+
+export const getTypeMeta = (reason, points, entryType) => {
+  if (entryType === PHYS_ED_ENTRY) {
+    return { label: "Бонус физ-ре", role: "physed" };
+  }
   const isPositive = points > 0;
   const r = (reason || "").toLowerCase();
 
@@ -60,6 +71,10 @@ export const pluralizePoints = (n) => {
   if (m10 >= 2 && m10 <= 4) return "балла";
   return "баллов";
 };
+
+// Бонус физ-ры может быть дробным (округление до 0,5): «34,5» / «1 240».
+export const formatBonus = (n) =>
+  Number(n).toLocaleString("ru-RU", { maximumFractionDigits: 1 });
 
 // Дата операции: «05» + «мая 2026» + «14:30»
 export const formatDate = (iso) => {

@@ -13,7 +13,7 @@ import {
 import { LEVELS_FALLBACK, normalizeLevels } from "../pages/levelsData";
 import { useProfile } from "./useProfile";
 import { ProfileDataProvider } from "./ProfileDataContext";
-import { getLevelTier, pluralizePoints } from "./tabs/pointsUtils";
+import { getLevelTier, pluralizePoints, formatBonus } from "./tabs/pointsUtils";
 import { error as logError } from "../lib/logger";
 import {
   Users,
@@ -148,6 +148,17 @@ function ProfilePage() {
     ? lifetimeRaw
     : totalPoints;
 
+  // LR7 [I.06.01]: «Бонус по физкультуре (накоплено за семестр)».
+  // Бэкенд /profile/me отдаёт physEdBonus (накоплено за всё время) и
+  // physEdBonusSemester (за текущий учебный семестр, расчёт по записям
+  // PointsHistory entryType='phys_ed_bonus' — shared/semester.ts).
+  const physEdBonus = Number(mergedUser?.physEdBonus) || 0;
+  const physEdSemesterRaw = Number(mergedUser?.physEdBonusSemester);
+  const physEdBonusSemester = Number.isFinite(physEdSemesterRaw)
+    ? physEdSemesterRaw
+    : 0;
+  const semesterLabel = mergedUser?.semesterLabel || null;
+
   useEffect(() => {
     const fetchOrders = async () => {
       try {
@@ -250,24 +261,35 @@ function ProfilePage() {
     [sortedLevels, lifetimePoints],
   );
 
-  // Достижения — пока бэкенд не отдаёт их, держим пустой массив; вкладка
-  // «Достижения» показывает трофеи лестницы уровней (см. AchievementsTab).
-  const achievementsData = useMemo(() => [], []);
+  // Достижения — из GET /profile/me (B-031): компактный список ПОЛУЧЕННЫХ
+  // ачивок [{code, awardedAt}] — только личные факты, без справочника.
+  // Вся витрина (справочник + прогресс) — GET /profile/achievements,
+  // его вкладка «Достижения» грузит лениво (см. AchievementsTab).
+  const achievementsData = useMemo(
+    () =>
+      Array.isArray(mergedUser?.achievements) ? mergedUser.achievements : [],
+    [mergedUser],
+  );
 
   // Счётчики на табах (без лишних запросов — из уже загруженных данных).
-  // Пока API-достижений нет, счётчик «Достижения» — полученные трофеи
-  // лестницы уровней: ступени, порог которых закрыт lifetimePoints.
+  // Счётчик «Достижения» = сколько ачивок получено (длина компактного
+  // списка из /profile/me). Совместимость со старым контрактом: если
+  // элементы ещё несут флаг achieved — считаем по флагу. Если списка
+  // нет — фолбэк: ступени лестницы уровней, порог которых закрыт
+  // lifetimePoints.
   const counters = useMemo(() => {
     const list = achievementsData || [];
-    const listEarned = list.filter((a) => a.achieved).length;
+    const earned = list.filter(
+      (a) => a.achieved === undefined || a.achieved,
+    ).length;
     const levelEarned = sortedLevels.filter(
       (l) => lifetimePoints >= Number(l.minPoints),
     ).length;
     return {
-      achievements:
-        list.length > 0
-          ? { earned: listEarned, total: list.length }
-          : { earned: levelEarned, total: sortedLevels.length },
+      achievements: {
+        earned: list.length > 0 ? earned : levelEarned,
+        total: list.length,
+      },
       orders: (orders || []).length,
     };
   }, [achievementsData, orders, sortedLevels, lifetimePoints]);
@@ -331,6 +353,9 @@ function ProfilePage() {
       userFaculty: userFacultyShort,
       totalPoints,
       lifetimePoints,
+      physEdBonus,
+      physEdBonusSemester,
+      semesterLabel,
       currentLevel,
       nextLevel,
       allLevels: sortedLevels,
@@ -346,6 +371,9 @@ function ProfilePage() {
       userFacultyShort,
       totalPoints,
       lifetimePoints,
+      physEdBonus,
+      physEdBonusSemester,
+      semesterLabel,
       currentLevel,
       nextLevel,
       sortedLevels,
@@ -391,12 +419,7 @@ function ProfilePage() {
 
   const levelColor = currentLevel?.color || "#003465";
   const tier = getLevelTier(currentLevel, sortedLevels);
-  // B-016: приоритет — личный снимок процента из /profile/me
-  // (physEdBonusPercent фиксируется LevelUpHandler'ом при переходе уровня);
-  // 0 = уровень не зафиксирован — динамический расчёт, как раньше.
-  const bonusPercentSnapshot = Number(mergedUser?.physEdBonusPercent) || 0;
-  const bonusPercent =
-    bonusPercentSnapshot || Number(currentLevel?.bonusPercent) || 0;
+  const bonusPercent = Number(currentLevel?.bonusPercent) || 0;
   const isStartLevel =
     !tier && (!currentLevel || Number(currentLevel?.minPoints) === 0);
 
@@ -503,14 +526,38 @@ function ProfilePage() {
             </div>
           </div>
 
-          {/* Печать «+N% к зачёту по физ-ре» — свисает с нижнего края карты */}
+          {/* Печать «+N% к зачёту по физ-ре» — свисает с нижнего края карты.
+              LR7 [I.06.01]: рядом — накопленный бонус за семестр. */}
           <div
             className={styles.peStamp}
-            aria-label={`Бонус к зачёту по физической культуре: ${bonusPercent} процентов`}
-            title={`Бонус к зачёту по физической культуре: +${bonusPercent}%`}
+            aria-label={
+              `Бонус к зачёту по физической культуре: ${bonusPercent} процентов` +
+              (physEdBonusSemester > 0
+                ? `, накоплено за семестр: ${formatBonus(physEdBonusSemester)} баллов`
+                : "")
+            }
+            title={
+              physEdBonusSemester > 0
+                ? `+${bonusPercent}% к зачёту · ${formatBonus(physEdBonusSemester)} ${pluralizePoints(Math.round(physEdBonusSemester))} за семестр${physEdBonus > 0 ? ` · всего ${formatBonus(physEdBonus)}` : ""}`
+                : `Бонус к зачёту по физической культуре: +${bonusPercent}%`
+            }
           >
             <span className={styles.peStampValue}>+{bonusPercent}%</span>
             <span className={styles.peStampText}>к зачёту по физ-ре</span>
+            {physEdBonusSemester > 0 && (
+              <>
+                <span className={styles.peStampDivider} aria-hidden="true" />
+                <span className={styles.peStampSub}>
+                  <span className={styles.peStampSubValue}>
+                    {formatBonus(physEdBonusSemester)}
+                  </span>
+                  <span className={styles.peStampSubLabel}>
+                    за семестр,{" "}
+                    {pluralizePoints(Math.round(physEdBonusSemester))}
+                  </span>
+                </span>
+              </>
+            )}
           </div>
         </article>
       </div>

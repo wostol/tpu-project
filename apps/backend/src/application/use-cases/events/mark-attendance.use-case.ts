@@ -145,10 +145,11 @@ export class MarkAttendanceUseCase {
         const user = new UserAggregate(snapshot);
         const history = user.awardPoints(award.points, award.reason);
 
-        // 3c. physEdBonus (B-016) — если правило применимо.
+        // 3c. physEdBonus (B-016, LR7 2.2 п.6) — процент уровня от
+        // физра-eligible части начисления (база по правилу масштаба +
+        // капитан/номинация/сборная).
         const physEdBonus = this.physEdBonusHandler.computeBonus(
-          award.points,
-          award.appliesToPhysEd,
+          award.physEdPoints,
           snapshot.levelBonusPercent,
         );
         const bonusHistory = physEdBonus
@@ -184,7 +185,7 @@ export class MarkAttendanceUseCase {
             award.points,
             user.lifetimePoints,
             snapshot.levelBonusPercent,
-            award.appliesToPhysEd,
+            award.physEdPoints > 0,
             award.reason,
           ),
         );

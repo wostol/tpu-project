@@ -10,6 +10,7 @@ import { PrismaPointsHistoryRepository } from "./repositories/points-history.rep
 import { PrismaNotificationsRepository } from "./repositories/notifications.repository";
 import { PrismaScoringRulesRepository } from "./repositories/scoring-rules.repository";
 import { PrismaAuditLogRepository } from "./repositories/audit-log.repository";
+import { PrismaAchievementsRepository } from "./repositories/achievements.repository";
 import {
   USERS_REPOSITORY,
   EVENTS_REPOSITORY,
@@ -20,6 +21,7 @@ import {
   NOTIFICATIONS_REPOSITORY,
   SCORING_RULES_REPOSITORY,
   AUDIT_LOG_REPOSITORY,
+  ACHIEVEMENTS_REPOSITORY,
 } from "../../../application/ports/repository-tokens";
 import { UNIT_OF_WORK } from "../../../application/ports/unit-of-work.port";
 
@@ -52,6 +54,10 @@ import { UNIT_OF_WORK } from "../../../application/ports/unit-of-work.port";
       useClass: PrismaScoringRulesRepository,
     },
     { provide: AUDIT_LOG_REPOSITORY, useClass: PrismaAuditLogRepository },
+    {
+      provide: ACHIEVEMENTS_REPOSITORY,
+      useClass: PrismaAchievementsRepository,
+    },
     { provide: UNIT_OF_WORK, useClass: PrismaUnitOfWork },
   ],
   exports: [
@@ -65,6 +71,7 @@ import { UNIT_OF_WORK } from "../../../application/ports/unit-of-work.port";
     NOTIFICATIONS_REPOSITORY,
     SCORING_RULES_REPOSITORY,
     AUDIT_LOG_REPOSITORY,
+    ACHIEVEMENTS_REPOSITORY,
     UNIT_OF_WORK,
   ],
 })
