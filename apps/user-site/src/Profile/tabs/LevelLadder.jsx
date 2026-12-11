@@ -1,48 +1,43 @@
 import React, { useEffect, useMemo, useState, useId } from "react";
+import { Link } from "react-router-dom";
 import styles from "./LevelLadder.module.css";
 import { useProfileData } from "../ProfileDataContext";
 import { pluralizePoints } from "./pointsUtils";
-import { lionStageForIndex } from "../lionStages";
-import { Check, ChevronDown, Lock } from "./icons";
+import { finishForIndex } from "../lionFinishes";
+import LionSeal from "../LionSeal";
+import { Check, Lock, Gift } from "./icons";
 
 /*
- * «ПУТЬ СИБИРСКОГО ЛЬВА» — метро-тропа уровней (концепт v2).
+ * «ПУТЬ СИБИРСКОГО ЛЬВА» — тропа уровней (концепт v2, ревизия v6).
  *
- * Линейный прогресс-бар и дубль CTA из блока УДАЛЕНЫ: локальный прогресс
- * живёт в кольце hero, здесь — весь путь сразу:
- *   - горизонтальная тропа с лёгким восхождением вправо (нарратив
- *     «путь вверх к Сибирскому льву»), 6 узлов по Level.minPoints;
- *     узлы сидят НА линии, никаких пьедесталов-прямоугольников;
- *   - узел = герб-бейдж клуба (LION_STAGES из lionsib.svg): львёнок
- *     РАСТЁТ по мере накопления баллов — newborn на «Регистрации»,
- *     полный Сибирский лев на вершине; у пройденных — фактический
- *     цвет герба + галочка + дата из LevelHistory («13 июл»),
- *     текущий — крупнее, свечение цветом уровня и метка «Вы здесь»
- *     (НЕ зелёным: зелёный занят валютой), будущий — обесцвечен с
- *     пунктирным ободом и замком, minPoints показан целью;
- *   - тропа позади залита градиентом цветов пройденных уровней,
- *     впереди — пунктир: «сколько позади / сколько впереди» без чисел;
- *   - приз (Level.prize) раскрывается по тапу (кнопка c aria-expanded);
- *     у будущих — «приз откроется на ступени»;
- *   - номера «УРОВЕНЬ 01…06» и карусельные стрелки УБРАНЫ — позиция на
- *     тропе сама задаёт порядок; на мобильном тропa вертикальная
- *     (узлы слева, названия справа) — естественнее карусели.
+ * ЧТО ИЗМЕНИЛОСЬ В v6 (по итогам ревью превью):
+ *   - подписи ступеней ЧИСТЫЕ: чипы-призы у узлов убраны — призы живут
+ *     на странице правил, куда ведут и «Призы ступеней», и карточка
+ *     «Следующая награда» (якорь #prizes); у тропы остаётся только
+ *     статус узла (цель/дата/«вы здесь»);
+ *   - «Следующая награда» — иконка ПОДАРКА (не звезда) + переход на
+ *     страницу правил по якорю;
+ *   - медальоны: диск — ФИРМЕННЫЙ синий градиент (LION_DISC), львы —
+ *     светлые металлы (см. LionSeal v6: маска исправлена, светотень —
+ *     overlay), Сибирский — оригинальная эмблема с золотой каймой,
+ *     без короны; ghost — приглушённое настоящее (~55/65 %);
+ *   - флажок «вы здесь» — без белой обводки.
+ *
+ * НАСЛЕДИЕ v5: узлы по РЕАЛЬНЫМ дистанциям в баллах
+ * (0→500→1200→2500→3500→5000), подписи чередуются сверху/снизу как
+ * на метро-схеме, тропа позади — цвета пройденных ступеней, метки
+ * «Старт»/«Вершина» задают направление. Фон тропы — сгенерированная
+ * картина сибирского хребта (image/path/path-landscape.png).
+ *
+ * РЕЖИМЫ: >1100 px — тропа с рельефом (S-кривая); ≤1100 px —
+ * серпантин в два ряда; ≤640 px — вертикальная тропа (узлы слева,
+ * подписи справа).
  *
  * Уровень считается по lifetimePoints (накопленный итог, не баланс):
- * покупка мерча не понижает ступень — правило подписано под тропой.
+ * покупка мерча не понижает ступень.
  */
 
 const fmt = (n) => Number(n || 0).toLocaleString("ru-RU");
-
-/* «1 ступень / 2 ступени / 5 ступеней» */
-const pluralizeStairs = (n) => {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m100 >= 11 && m100 <= 14) return "ступеней";
-  if (m10 === 1) return "ступень";
-  if (m10 >= 2 && m10 <= 4) return "ступени";
-  return "ступеней";
-};
 
 /* «13 июл» — дата перехода на ступень (минуты избыточны). */
 const formatStepDate = (iso) => {
@@ -53,37 +48,96 @@ const formatStepDate = (iso) => {
     .replace(/\.$/, "");
 };
 
-/* Геометрия тропы: viewBox 1000×H, узлы восходят слева направо. */
-const TRAIL_W = 1000;
-const GEO = { height: 400, yBottom: 210, yTop: 96 };
+/* Короткое название приза: «Сумка для обуви / Бутылка / Кепка» → «Сумка для обуви». */
+const shortPrize = (prize) =>
+  String(prize || "")
+    .split("/")[0]
+    .replace(/[,;]?\s*$/, "")
+    .trim();
+
+/* ── геометрия тропы ─────────────────────────────────────────────────── */
+
+/* S-образный профиль высот: старт низкий, разгон в середине, выход
+   наверх. smoothstep по ИНДЕКСУ узла — при любой длине справочника. */
+const smoothstep = (f) => f * f * (3 - 2 * f);
+
+const nodePoints = (levels, geo) => {
+  const n = levels.length;
+  const maxPts = Math.max(1, Number(levels[n - 1]?.minPoints) || 1);
+  return levels.map((l, i) => {
+    const f = Math.min(1, Math.max(0, (Number(l.minPoints) || 0) / maxPts));
+    /* x — пропорционально РЕАЛЬНЫМ дистанциям в баллах */
+    const x = geo.padX + f * (geo.width - 2 * geo.padX);
+    /* y — S-подъём по индексу */
+    const y =
+      geo.yBottom -
+      smoothstep(n <= 1 ? 1 : i / (n - 1)) * (geo.yBottom - geo.yTop);
+    return { x, y, f };
+  });
+};
+
+/* Catmull-Rom → кубические Безье: органичная тропа ЧЕРЕЗ узлы. */
+const smoothPathThrough = (pts) => {
+  if (!pts || pts.length < 2) return "";
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[i + 2] || p2;
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)} ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+};
+
+/* Catmull-Rom → кубические Безье: органичная тропа ЧЕРЕЗ узлы. */
+
+/* ── режим отображения ──────────────────────────────────────────────── */
 
 const useLayoutMode = () => {
-  const [mode, setMode] = useState("trail");
+  const [mode, setMode] = useState("curve");
   useEffect(() => {
-    const mq = window.matchMedia("(max-width: 900px)");
-    const update = () => setMode(mq.matches ? "rail" : "trail");
+    const mqWide = window.matchMedia("(max-width: 1100px)");
+    const mqRail = window.matchMedia("(max-width: 640px)");
+    const update = () =>
+      setMode(mqRail.matches ? "rail" : mqWide.matches ? "serp" : "curve");
     update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
+    mqWide.addEventListener("change", update);
+    mqRail.addEventListener("change", update);
+    return () => {
+      mqWide.removeEventListener("change", update);
+      mqRail.removeEventListener("change", update);
+    };
   }, []);
   return mode;
 };
 
-/* Печать-герб: бейдж стадии льва; галочка на пройденной, замок на будущей. */
-const Seal = ({ level, state, size, stageSrc }) => {
+/* ── элементы узла ────────────────────────────────────────────────────── */
+
+/*
+ * Медальон узла: ОДИН лев в отделке ступени на navy-диске.
+ * Пройденное/текущее — полная отделка; БУДУЩЕЕ — ghost: тот же
+ * медальон в muted-стали на ~45 % + замок-бейдж (идентичность
+ * сохраняется, статус читается дополнительно). Текущая ступень
+ * отличается ОРЕОЛОМ (sealGlow) и меткой-флажком.
+ */
+const SealPlate = ({ level, finish, size, state }) => {
   const color = level?.color || "#003466";
   return (
     <div className={styles.seal} style={{ "--node-color": color }}>
-      <img
-        className={styles.sealImg}
-        src={stageSrc}
-        alt=""
-        width={size}
-        height={size}
-        aria-hidden="true"
-        draggable={false}
-        loading="lazy"
-        decoding="async"
+      {state === "current" && (
+        <span className={styles.sealGlow} aria-hidden="true" />
+      )}
+      <LionSeal
+        className={styles.sealArt}
+        finish={finish}
+        color={color}
+        size={size}
+        ghost={state === "future"}
       />
       {state === "passed" && (
         <span className={styles.sealCheck}>
@@ -94,6 +148,20 @@ const Seal = ({ level, state, size, stageSrc }) => {
         <span className={styles.sealLock}>
           <Lock size={12} />
         </span>
+      )}
+      {state === "current" && (
+        <>
+          {/* флажок-пин над печатью: метка узла */}
+          <svg
+            className={styles.sealFlag}
+            viewBox="0 0 14 22"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M3 2 V20" strokeWidth="2" strokeLinecap="round" />
+            <path d="M3 2 H12.5 L9 6 L12.5 10 H3 Z" strokeLinejoin="round" />
+          </svg>
+        </>
       )}
     </div>
   );
@@ -130,35 +198,32 @@ const NodeMeta = ({ level, state, date, hereText }) => {
   return null;
 };
 
-/* Приз уровня: раскрывается по тапу (aria-expanded), у будущих — тихий серый. */
-const PrizeDisclosure = ({ level, state }) => {
-  const [open, setOpen] = useState(false);
-  const prizeId = `prize-${level?.id ?? level?.code ?? "x"}`;
+/* Чипы-призы убраны с узлов (v6): призы живут на странице правил —
+   туда ведут «Призы ступеней» и карточка «Следующая награда». */
 
-  if (state === "future") {
-    return <p className={styles.nodePrizeMuted}>Приз откроется на ступени</p>;
-  }
-  if (!level?.prize) return null;
+/* ── геометрия режимов ───────────────────────────────────────────────── */
 
-  return (
-    <>
-      <button
-        type="button"
-        className={styles.prizeToggle}
-        aria-expanded={open}
-        aria-controls={prizeId}
-        onClick={() => setOpen((v) => !v)}
-      >
-        Приз
-        <ChevronDown size={12} className={styles.prizeChev} />
-      </button>
-      {open && (
-        <p id={prizeId} className={styles.nodePrize}>
-          {level.prize}
-        </p>
-      )}
-    </>
-  );
+/* Тропа (десктоп): viewBox 1000×560, узлы на кривой. Высоты выбраны
+   так, чтобы «надтропные» подписи плотного кластера не упирались в
+   верхнюю кромку карточки. */
+/* yTop/padX с запасом под «надтропные» подписи плотного кластера
+   и под кромки карточки (медальон у «Вершины» не обрезается). */
+const TRAIL_GEO = {
+  width: 1000,
+  height: 560,
+  padX: 88,
+  yBottom: 442,
+  yTop: 132,
+};
+
+/* Серпантин: два ряда по три, поворот справа; ряды сомкнуты — без
+   мёртвого зазора по вертикали. */
+const SERP_GEO = {
+  width: 1000,
+  height: 530,
+  cols: [167, 500, 833],
+  yBottom: 400,
+  yTop: 170,
 };
 
 const LevelLadder = () => {
@@ -205,39 +270,135 @@ const LevelLadder = () => {
 
   if (n === 0 || currentIdx < 0) return null;
 
+  const nextLevel = sorted[currentIdx + 1] || null;
+  const left = nextLevel
+    ? Math.max(0, Number(nextLevel.minPoints) - lifetimePoints)
+    : 0;
   const done = currentIdx; // ступени строго позади текущей
-  const reached = currentIdx + 1; // «текущая — N-я из …»
-  const chipText =
-    done > 0
-      ? `Освоено ${done} ${pluralizeStairs(done)} · текущая — ${reached}-я из ${n}`
-      : `Текущая — стартовая, 1-я из ${n}`;
-
   const curColor = sorted[currentIdx]?.color || "#003466";
-
-  /* Геометрия узлов: центры по колонкам тропы с восхождением вправо. */
-  const xAt = (i) => ((i + 0.5) / n) * TRAIL_W;
-  const yAt = (i) =>
-    n <= 1
-      ? GEO.yBottom
-      : GEO.yBottom - (i * (GEO.yBottom - GEO.yTop)) / (n - 1);
+  const hasPrizes = sorted.some((l) => l?.prize);
 
   const nodeState = (i) =>
     i < currentIdx ? "passed" : i === currentIdx ? "current" : "future";
 
-  /* Тропа позади — градиент цветов пройденных ступеней, впереди — пунктир. */
-  const donePoints = sorted
-    .slice(0, currentIdx + 1)
-    .map((l, i) => `${xAt(i)},${yAt(i)}`)
-    .join(" ");
-  const aheadPoints =
-    currentIdx < n - 1
-      ? sorted
-          .slice(currentIdx)
-          .map((l, i) => `${xAt(currentIdx + i)},${yAt(currentIdx + i)}`)
-          .join(" ")
-      : null;
+  /* ── координаты узлов ─────────────────────────────────────────────── */
+  const trailPts = nodePoints(sorted, TRAIL_GEO);
+  const serpPts = sorted.map((_, i) => {
+    const col = SERP_GEO.cols[i % 3];
+    const row = i < 3 ? 0 : 1; // 0..2 нижний ряд, 3..5 верхний
+    return {
+      x: row === 0 ? col : SERP_GEO.cols[2 - (i - 3)],
+      y: row === 0 ? SERP_GEO.yBottom : SERP_GEO.yTop,
+    };
+  });
 
-  const stampSize = (state) => (state === "current" ? 72 : 56);
+  /* Тропа позади — градиент цветов пройденных ступеней, впереди — пунктир. */
+  const trailGrad = (
+    <linearGradient id={trailGradId} x1="0" y1="0" x2="1" y2="0">
+      {sorted.slice(0, currentIdx + 1).map((l, i, arr) => (
+        <stop
+          key={l.id ?? i}
+          offset={`${(i / Math.max(1, arr.length - 1)) * 100}%`}
+          stopColor={l.color || "#003466"}
+        />
+      ))}
+    </linearGradient>
+  );
+
+  const donePath = smoothPathThrough(trailPts.slice(0, currentIdx + 1));
+  const aheadPath = smoothPathThrough(trailPts.slice(currentIdx));
+
+  /* серпантин: полная тропа + пройденный участок до текущего узла */
+  const serpFullPath = `M ${serpPts.map((p) => `${p.x} ${p.y}`).join(" L ")}`;
+  const serpDonePath = `M ${serpPts
+    .slice(0, currentIdx + 1)
+    .map((p) => `${p.x} ${p.y}`)
+    .join(" L ")}`;
+
+  const sealSizeFor = (state) => (state === "current" ? 76 : 62);
+  const dateFor = (level) => dateByLevelId.get(Number(level.id)) || null;
+
+  /* Кластеры близких узлов (пропорциональные дистанции сжимают старт
+     в плотную группу) чередуем СВЕРХ/СНИЗ от тропы и сужаем колонку
+     подписи до «своего» сегмента со сдвигом — подписи не слипаются,
+     как на метро-схемах. Печать всегда остаётся НА тропе. */
+  const activePts = mode === "serp" ? serpPts : trailPts;
+  const geoWidth = mode === "serp" ? SERP_GEO.width : TRAIL_GEO.width;
+  const labelGeom = useMemo(() => {
+    const FULL_W = 152;
+    const TIGHT_W = 126;
+    const res = [];
+    let last = "below";
+    for (let i = 0; i < n; i++) {
+      const x = activePts[i].x;
+      const gL = i > 0 ? x - activePts[i - 1].x : Infinity;
+      const gR = i < n - 1 ? activePts[i + 1].x - x : Infinity;
+      const tight = Math.min(gL, gR) < 175;
+      /* чередование направление ↔ в кластере */
+      const dir = tight ? (last === "below" ? "above" : "below") : "below";
+      if (tight) last = dir;
+      else last = "below";
+      const w = tight ? TIGHT_W : FULL_W;
+      const centered = x - w / 2;
+      let left = centered;
+      if (i > 0) left = Math.max(left, (activePts[i - 1].x + x) / 2 + 6);
+      if (i < n - 1)
+        left = Math.min(left, (x + activePts[i + 1].x) / 2 - w - 6);
+      left = Math.min(Math.max(left, 8), geoWidth - w - 8);
+      res.push({ dir, w, shift: Math.round(left - centered) });
+    }
+    return res;
+  }, [activePts, n, geoWidth]);
+
+  /* Узел тропы/серпантина: общий рендер; печать на тропе, подписи —
+     своей колонкой (ширина/сдвиг посчитаны выше). Метки «Старт»/
+     «Вершина» задают направление маршрута без стрелок. */
+  const renderNode = (level, i, pt) => {
+    const state = nodeState(i);
+    const size = sealSizeFor(state);
+    const { dir, w, shift } = labelGeom[i] || {
+      dir: "below",
+      w: 152,
+      shift: 0,
+    };
+    return (
+      <li
+        key={level.id ?? i}
+        className={styles.node}
+        data-state={state}
+        data-dir={dir === "above" ? "above" : undefined}
+        style={{
+          left: `${(pt.x / geoWidth) * 100}%`,
+          top:
+            dir === "above" ? `${pt.y + size / 2}px` : `${pt.y - size / 2}px`,
+          "--node-color": level.color || "#003466",
+        }}
+      >
+        <SealPlate
+          level={level}
+          state={state}
+          size={size}
+          finish={finishForIndex(i, n)}
+        />
+        <div
+          className={styles.nodeLabels}
+          style={{ width: `${w}px`, transform: `translateX(${shift}px)` }}
+        >
+          {i === 0 && n > 1 && <span className={styles.nodeMark}>Старт</span>}
+          {i === n - 1 && n > 1 && (
+            <span className={styles.nodeMark}>Вершина</span>
+          )}
+          <h3 className={styles.nodeName}>{level.name}</h3>
+          <NodeMeta
+            level={level}
+            state={state}
+            date={dateFor(level)}
+            hereText="Вы здесь"
+          />
+        </div>
+      </li>
+    );
+  };
 
   return (
     <section className={styles.ladder} aria-label="Лестница уровней клуба">
@@ -248,94 +409,134 @@ const LevelLadder = () => {
             От первой ступени до высшего звания клуба
           </p>
         </div>
-        <span className={styles.chip}>{chipText}</span>
+        {done > 0 ? (
+          <span className={styles.chip}>
+            Освоено {done} из {n} · {fmt(lifetimePoints)}{" "}
+            {pluralizePoints(lifetimePoints)}
+          </span>
+        ) : (
+          <span className={styles.chip}>Старт пути · 1-я из {n}</span>
+        )}
       </div>
 
-      <div
-        className={styles.card}
-        style={{
-          "--cur-x": `${((currentIdx + 0.5) / n) * 100}%`,
-          "--level-color": curColor,
-        }}
-      >
-        {mode === "trail" ? (
+      <div className={styles.card} style={{ "--level-color": curColor }}>
+        {/* шапка карточки: слева — сводка пути, справа — мост к призам
+            ступеней на странице правил (якорь там уже есть) */}
+        <div className={styles.cardRow}>
+          <p className={styles.routeSummary}>
+            {done > 0
+              ? `Пройдено ${done} ${pluralizeStepsairs(done)} · до «${sorted[n - 1]?.name}» — ${fmt(
+                  Math.max(
+                    0,
+                    Number(sorted[n - 1]?.minPoints) - lifetimePoints,
+                  ),
+                )}`
+              : "Первые баллы откроют вторую ступень"}
+          </p>
+          {hasPrizes && (
+            <Link
+              to="/levels#prizes"
+              className={styles.prizesLink}
+              title="Призы всех ступеней — на странице правил"
+            >
+              Призы ступеней
+            </Link>
+          )}
+        </div>
+
+        {mode === "curve" ? (
           <div className={styles.trailBox}>
+            {/* фон — сгенерированная картина сибирского хребта
+                (CSS, .trailBox::before + оверлеи ::after); тропа — svg */}
             <svg
               className={styles.trailSvg}
-              viewBox={`0 0 ${TRAIL_W} ${GEO.height}`}
+              viewBox={`0 0 ${TRAIL_GEO.width} ${TRAIL_GEO.height}`}
               preserveAspectRatio="none"
               aria-hidden="true"
               focusable="false"
             >
-              <defs>
-                <linearGradient id={trailGradId} x1="0" y1="0" x2="1" y2="0">
-                  {sorted.slice(0, currentIdx + 1).map((l, i, arr) => (
-                    <stop
-                      key={l.id ?? i}
-                      offset={`${(i / Math.max(1, arr.length - 1)) * 100}%`}
-                      stopColor={l.color || "#003466"}
-                    />
-                  ))}
-                </linearGradient>
-              </defs>
+              <defs>{trailGrad}</defs>
 
-              {aheadPoints && (
-                <polyline
+              {/* тропа: впереди пунктир, позади — цвета ступеней */}
+              {currentIdx < n - 1 && (
+                <path
                   className={styles.trailAhead}
-                  points={aheadPoints}
+                  d={aheadPath}
                   vectorEffect="non-scaling-stroke"
                 />
               )}
-              <polyline
+              <path
                 className={styles.trailDone}
-                points={donePoints}
+                d={donePath}
                 stroke={`url(#${trailGradId})`}
                 vectorEffect="non-scaling-stroke"
               />
             </svg>
 
             <ol className={styles.trail} role="list">
-              {sorted.map((level, i) => {
-                const state = nodeState(i);
-                const size = stampSize(state);
-                const date = dateByLevelId.get(Number(level.id)) || null;
-                return (
-                  <li
-                    key={level.id ?? i}
-                    className={styles.node}
-                    data-state={state}
-                    style={{
-                      left: `${((i + 0.5) / n) * 100}%`,
-                      top: `${yAt(i) - size / 2}px`,
-                      width: `${100 / n}%`,
-                      "--node-color": level.color || "#003466",
-                    }}
-                  >
-                    <Seal
-                      level={level}
-                      state={state}
-                      size={size}
-                      stageSrc={lionStageForIndex(i, n)}
-                    />
-                    <h3 className={styles.nodeName}>{level.name}</h3>
-                    <NodeMeta
-                      level={level}
-                      state={state}
-                      date={date}
-                      hereText="Вы здесь"
-                    />
-                    <PrizeDisclosure level={level} state={state} />
-                  </li>
-                );
-              })}
+              {sorted.map((level, i) => renderNode(level, i, trailPts[i]))}
+            </ol>
+
+            {/* карточка ближайшей награды — мост к якорю призов на
+                странице правил; иконка-ПОДАРОК (не звезда) */}
+            {nextLevel && (
+              <Link to="/levels#prizes" className={styles.rewardCard}>
+                <Gift
+                  size={15}
+                  className={styles.rewardIcon}
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className={styles.rewardKicker}>Следующая награда</p>
+                  <p className={styles.rewardTitle}>
+                    {shortPrize(nextLevel.prize) ||
+                      `бонус +${nextLevel.bonusPercent || 0}%`}
+                    {" · "}
+                    через {fmt(left)} {pluralizePoints(left)}
+                  </p>
+                </div>
+              </Link>
+            )}
+          </div>
+        ) : mode === "serp" ? (
+          /* серпантин ≤1100 px: направление задают метки «Старт»/«Вершина»
+             у крайних узлов — стрелки поворота больше не нужны */
+          <div className={styles.serpBox}>
+            <svg
+              className={styles.serpSvg}
+              viewBox={`0 0 ${SERP_GEO.width} ${SERP_GEO.height}`}
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <defs>{trailGrad}</defs>
+
+              {/* впереди — пунктир, позади — цвета ступеней */}
+              {currentIdx < n - 1 && (
+                <path
+                  className={styles.trailAhead}
+                  d={serpFullPath}
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
+              <path
+                className={styles.trailDone}
+                d={serpDonePath}
+                stroke={`url(#${trailGradId})`}
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+
+            <ol className={styles.serp} role="list">
+              {sorted.map((level, i) => renderNode(level, i, serpPts[i]))}
             </ol>
           </div>
         ) : (
-          /* мобильная вертикальная тропa: узлы слева, названия справа */
+          /* мобильная вертикальная тропа: узлы слева, подписи справа */
           <ol className={styles.rail} role="list">
             {sorted.map((level, i) => {
               const state = nodeState(i);
-              const date = dateByLevelId.get(Number(level.id)) || null;
               return (
                 <li
                   key={level.id ?? i}
@@ -343,21 +544,26 @@ const LevelLadder = () => {
                   data-state={state}
                   style={{ "--node-color": level.color || "#003466" }}
                 >
-                  <Seal
+                  <SealPlate
                     level={level}
                     state={state}
                     size={state === "current" ? 64 : 52}
-                    stageSrc={lionStageForIndex(i, n)}
+                    finish={finishForIndex(i, n)}
                   />
                   <div className={styles.railBody}>
+                    {i === 0 && n > 1 && (
+                      <span className={styles.nodeMark}>Старт</span>
+                    )}
+                    {i === n - 1 && n > 1 && (
+                      <span className={styles.nodeMark}>Вершина</span>
+                    )}
                     <h3 className={styles.nodeName}>{level.name}</h3>
                     <NodeMeta
                       level={level}
                       state={state}
-                      date={date}
+                      date={dateFor(level)}
                       hereText="Вы здесь"
                     />
-                    <PrizeDisclosure level={level} state={state} />
                   </div>
                 </li>
               );
@@ -365,14 +571,29 @@ const LevelLadder = () => {
           </ol>
         )}
 
-        {/* легенда пути — правило программы, один раз на экран */}
-        <p className={styles.legend}>
-          Ступень определяется накопленными за всё время баллами — покупки в
-          магазине её не снижают
-        </p>
+        {/* подвал карточки: правило накопления + мост к правилам баллов */}
+        <div className={styles.cardFooter}>
+          <p className={styles.legend}>
+            Ступень определяется накопленными за всё время баллами — покупки в
+            магазине её не снижают
+          </p>
+          <Link to="/levels" className={styles.collectLink}>
+            Как копить баллы
+          </Link>
+        </div>
       </div>
     </section>
   );
+};
+
+/* «3 ступени» — для сводки пути в шапке карточки. */
+const pluralizeStepsairs = (num) => {
+  const m10 = num % 10;
+  const m100 = num % 100;
+  if (m100 >= 11 && m100 <= 14) return "ступеней";
+  if (m10 === 1) return "ступень";
+  if (m10 >= 2 && m10 <= 4) return "ступени";
+  return "ступеней";
 };
 
 export default LevelLadder;

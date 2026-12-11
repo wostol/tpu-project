@@ -4,8 +4,8 @@ import styles from "./AchievementsTab.module.css";
 import LevelLadder from "./LevelLadder";
 import { useProfileData } from "../ProfileDataContext";
 import { apiRequest } from "../../auth/apiClient";
-import { pluralizePoints } from "./pointsUtils";
-import { LION_STAGES, lionStageForIndex } from "../lionStages";
+import { finishForIndex } from "../lionFinishes";
+import LionSeal from "../LionSeal";
 import {
   ArrowUpRight,
   BookOpen,
@@ -13,6 +13,7 @@ import {
   Check,
   Flag,
   GraduationCap,
+  Lock,
   Medal,
   Trophy,
 } from "./icons";
@@ -22,21 +23,30 @@ import {
  *
  *   0. МЕТРО-ТРОПА УРОВНЕЙ (LevelLadder) — весь путь по Level.minPoints,
  *      даты из LevelHistory, призы по раскрытию (концепт v2).
- *   1. ШАПКА: «Коллекция трофеев» + «получено X из Y» + мини-бар.
- *   2. СЕТКА ПЕЧАТЕЙ «Спорт» и «Учёба» — ОДИН визуальный словарь с
- *      лестницей: плоские круглые печати без 3D-металла, витрин и
- *      бежевых полок. Уровневые ачивки — герб-бейдж стадии льва
- *      (lionsib.svg: львёнок растёт с уровнем); прочие — иконка ачивки
- *      в круглой печати, незнакомый ключ — заглушка Medal.
- *      Полученные — полноцветные с галочкой и датой (зелёный = успех),
- *      неполученные — контурные с пунктиром и подсказкой условия
- *      (Achievement.description / прогресс).
+ *   1. ШАПКА: «Коллекция трофеев» + «получено X из Y» — числом, БЕЗ
+ *      мини-бара: прогресс уровня живёт в кольце профиля и на тропе,
+ *      третьего дублирования здесь нет.
+ *   2. СЕТКА МЕДАЛЬОНОВ «Спорт» — ОДИН визуальный словарь с тропой:
+ *      уровневые ачивки — медальон льва В ОТДЕЛКЕ ступени (гравировка →
+ *      металлы → сталь+корона); прочие — иконка ачивки в круглой печати,
+ *      незнакомый ключ — заглушка Medal.
  *
- * Карусели больше НЕТ: сетка печатей auto-fill — весь справочник
- * виден сразу, стрелок-обманок «тут много, скролль» не осталось.
+ * ПРАВИЛА КОЛЛЕКЦИИ (ревизия v5 — «один лев, шесть отделок»):
+ *   • БЕЗ АЧИВОК ЗА УЧЁБУ: достижения учебно-научных мероприятий не
+ *     сидируются и на полке не показываются (B-007/B-031) — фильтр
+ *     category !== "study" страховкой на случай старых данных;
+ *   • БЕЗ ПОЛОСОК И ПРОЦЕНТОВ: полученные — полноцветные с галочкой
+ *     (navy) и датой, неполученные — GHOST-МЕДАЛЬОН (тот же лев
+ *     в muted-стали, ~45 %) + замок-бейдж и условие обычным текстом
+ *     (Achievement.description). Никаких «0/1 · 0%», колец и баров —
+ *     «сколько осталось» уже сказано в кольце и на тропе;
+ *   • ЗЕЛЁНЫЙ — ТОЛЬКО ВАЛЮТА (баллы в магазине): статусы и галочки
+ *     коллекции — navy/ink, у успеха нет цвета уровня.
+ *
+ * Карусели нет: сетка печатей auto-fill — весь справочник виден сразу.
  *
  * Источник данных — GET /profile/achievements (бэкенд B-031): витрина —
- * весь справочник + факт получения + прогресс. Вкладка грузит его ЛЕНИВО.
+ * весь справочник + факт получения. Вкладка грузит его ЛЕНИВО.
  * Если эндпоинт недоступен — фолбэк: печати уровней лестницы.
  */
 
@@ -50,8 +60,6 @@ const ACHIEVEMENT_ICONS = {
   BookOpen,
 };
 
-const fmt = (n) => Number(n || 0).toLocaleString("ru-RU");
-
 const formatDate = (iso) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
@@ -60,13 +68,16 @@ const formatDate = (iso) => {
     .replace(/\.$/, "");
 };
 
-/* Одна печать коллекции: герб-бейдж/иконка + подпись. */
+/*
+ * Одна печать коллекции: медальон-бейдж/иконка + подпись + статус.
+ * Неполученная уровневая ачивка — GHOST: тот же лев той же ступени
+ * в muted-стали (~45 %), «вот что заберёшь», + замок-бейдж поверх.
+ */
 const TrophyCell = ({ trophy }) => {
-  const MedalIcon = trophy.lionSrc
+  const MedalIcon = trophy.lionFinish
     ? null
     : (ACHIEVEMENT_ICONS[trophy.iconKey] ?? Medal);
   const earned = trophy.earned;
-  const progress = !earned ? trophy.progress : null;
   const color = trophy.color || "#003466";
 
   return (
@@ -76,15 +87,13 @@ const TrophyCell = ({ trophy }) => {
         style={{ "--seal-color": color }}
         aria-hidden="true"
       >
-        {trophy.lionSrc ? (
-          <img
+        {trophy.lionFinish ? (
+          <LionSeal
             className={styles.sealLion}
-            src={trophy.lionSrc}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            loading="lazy"
-            decoding="async"
+            finish={trophy.lionFinish}
+            color={color}
+            size={84}
+            ghost={!earned}
           />
         ) : (
           <MedalIcon size={30} className={styles.sealIcon} />
@@ -94,33 +103,17 @@ const TrophyCell = ({ trophy }) => {
             <Check size={11} />
           </span>
         )}
+        {!earned && trophy.lionFinish && (
+          <span className={styles.sealLock}>
+            <Lock size={11} />
+          </span>
+        )}
       </div>
       <h4 className={styles.name}>{trophy.name}</h4>
       <p className={styles.meta}>{trophy.subtitle}</p>
-      {earned ? (
+      {earned && (
         <span className={styles.status}>
           Получено{trophy.awardedDate ? ` · ${trophy.awardedDate}` : ""}
-        </span>
-      ) : (
-        <span className={styles.statusLocked}>
-          {progress
-            ? `${progress.current}/${progress.target} · ${progress.percent}%`
-            : trophy.hint || "Не получено"}
-        </span>
-      )}
-      {!earned && progress && (
-        <span
-          className={styles.progress}
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={progress.target}
-          aria-valuenow={progress.current}
-          aria-label={`Прогресс: ${progress.current} из ${progress.target}`}
-        >
-          <span
-            className={styles.progressFill}
-            style={{ width: `${progress.percent}%` }}
-          />
         </span>
       )}
     </article>
@@ -187,7 +180,7 @@ const AchievementsTab = () => {
   );
   const hasApiAchievements = achievementsList.length > 0;
 
-  /* Справочник уровней (для стадии льва уровневых ачивок). */
+  /* Справочник уровней (возраст льва уровневых ачивок). */
   const levels = useMemo(
     () =>
       [...(Array.isArray(allLevels) ? allLevels : [])]
@@ -196,8 +189,8 @@ const AchievementsTab = () => {
     [allLevels],
   );
 
-  /* Стадия льва для уровневой ачивки: по порогу прогресса, потом по названию. */
-  const lionStageForLevelAchievement = (ach) => {
+  /* Отделка льва уровневой ачивки: по порогу прогресса, потом по названию. */
+  const finishForLevelAchievement = (ach) => {
     const byTarget = levels.findIndex(
       (l) => Number(l.minPoints) === Number(ach?.progress?.target),
     );
@@ -205,39 +198,39 @@ const AchievementsTab = () => {
       (l) => l.name && l.name === (ach.title || ""),
     );
     const idx = byTarget >= 0 ? byTarget : byName;
-    return idx >= 0
-      ? lionStageForIndex(idx, levels.length)
-      : LION_STAGES[LION_STAGES.length - 1];
+    return idx >= 0 ? finishForIndex(idx, levels.length) : "siberian";
   };
 
+  /*
+   * Витрина → трофеи. Учёба (category === "study") НЕ показывается:
+   * ачивок за учёбу в справочнике нет (B-007), страховочный фильтр —
+   * на случай старых записей в БД. Подзаголовок у неполученной —
+   * условие обычным текстом (description), БЕЗ «осталось N» и
+   * «current/target · %»: полосок и процентов на полке нет.
+   */
   const apiTrophies = useMemo(
     () =>
-      achievementsList.map((ach) => {
-        const earned = !!ach.achieved;
-        const progress = !earned && ach.progress ? ach.progress : null;
-        const isLevel = ach.category === "level";
-        const subtitle = earned
-          ? ach.description || "Получено"
-          : progress && isLevel
-            ? `Ещё ${fmt(Math.max(0, progress.target - progress.current))} ${pluralizePoints(Math.max(0, progress.target - progress.current))}`
-            : ach.description || "Не получено";
-        return {
-          id: ach.id ?? ach.code,
-          name: ach.title || "Достижение",
-          subtitle,
-          category: ach.category,
-          iconKey: isLevel ? null : ach.icon,
-          lionSrc:
-            isLevel && levels.length > 0
-              ? lionStageForLevelAchievement(ach)
-              : null,
-          color: ach.color,
-          earned,
-          progress,
-          hint: !earned && !progress ? ach.description || "" : "",
-          awardedDate: earned ? formatDate(ach.awardedAt) : "",
-        };
-      }),
+      achievementsList
+        .filter((ach) => ach.category !== "study")
+        .map((ach) => {
+          const earned = !!ach.achieved;
+          const isLevel = ach.category === "level";
+          const subtitle = ach.description || "Получено";
+          return {
+            id: ach.id ?? ach.code,
+            name: ach.title || "Достижение",
+            subtitle,
+            category: ach.category,
+            iconKey: isLevel ? null : ach.icon,
+            lionFinish:
+              isLevel && levels.length > 0
+                ? finishForLevelAchievement(ach)
+                : null,
+            color: ach.color,
+            earned,
+            awardedDate: earned ? formatDate(ach.awardedAt) : "",
+          };
+        }),
     [achievementsList, levels],
   );
 
@@ -247,20 +240,15 @@ const AchievementsTab = () => {
       levels.map((level, index) => {
         const min = Number(level.minPoints) || 0;
         const earned = lifetimePoints >= min;
-        const delta = Math.max(0, min - lifetimePoints);
         return {
           id: `level-${level.id ?? index}`,
           name: level.name || `Уровень ${index + 1}`,
-          subtitle: earned
-            ? `Порог ${fmt(min)} ${pluralizePoints(min)}`
-            : `Ещё ${fmt(delta)} ${pluralizePoints(delta)}`,
+          subtitle: `Порог ${min.toLocaleString("ru-RU")} баллов`,
           category: "level",
           iconKey: null,
-          lionSrc: lionStageForIndex(index, levels.length),
+          lionFinish: finishForIndex(index, levels.length),
           color: level.color,
           earned,
-          progress: null,
-          hint: "",
           awardedDate: "",
         };
       }),
@@ -268,35 +256,22 @@ const AchievementsTab = () => {
   );
 
   const sportTrophies = useMemo(
-    () =>
-      hasApiAchievements
-        ? apiTrophies.filter((t) => t.category !== "study")
-        : levelTrophies,
+    () => (hasApiAchievements ? apiTrophies : levelTrophies),
     [hasApiAchievements, apiTrophies, levelTrophies],
-  );
-  const studyTrophies = useMemo(
-    () =>
-      hasApiAchievements
-        ? apiTrophies.filter((t) => t.category === "study")
-        : [],
-    [hasApiAchievements, apiTrophies],
   );
 
   const shelfStats = useMemo(() => {
-    const total = sportTrophies.length + studyTrophies.length;
-    const earned = [...sportTrophies, ...studyTrophies].filter(
-      (t) => t.earned,
-    ).length;
-    const pct = total === 0 ? 0 : Math.round((earned / total) * 100);
-    return { total, earned, pct };
-  }, [sportTrophies, studyTrophies]);
+    const total = sportTrophies.length;
+    const earned = sportTrophies.filter((t) => t.earned).length;
+    return { total, earned };
+  }, [sportTrophies]);
 
   return (
     <div className={styles.achievementsTab}>
       {/* 0. МЕТРО-ТРОПА УРОВНЕЙ — «где я на всём пути» */}
       <LevelLadder />
 
-      {/* Шапка коллекции */}
+      {/* Шапка коллекции: счёт числом, без мини-бара */}
       <div className={styles.header}>
         <div>
           <h2 className={styles.title}>Коллекция трофеев</h2>
@@ -305,25 +280,12 @@ const AchievementsTab = () => {
               "Загружаем коллекцию…"
             ) : (
               <>
-                Все достижения спортсмена · получено{" "}
+                Спортивные достижения клуба · получено{" "}
                 <strong>{shelfStats.earned}</strong> из{" "}
                 <strong>{shelfStats.total}</strong>
               </>
             )}
           </p>
-        </div>
-        <div
-          className={styles.bar}
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={shelfStats.pct}
-          aria-label={`Получено ${shelfStats.earned} из ${shelfStats.total} трофеев`}
-        >
-          <div
-            className={styles.barFill}
-            style={{ width: `${shelfStats.pct}%` }}
-          />
         </div>
       </div>
 
@@ -339,22 +301,6 @@ const AchievementsTab = () => {
           <TrophyGrid
             trophies={sportTrophies}
             emptyText="Здесь появятся печати за спорт и активность клуба."
-          />
-        )}
-      </section>
-
-      {/* ======== Печати «Учёба» ======== */}
-      <section aria-label="Учебные достижения" className={styles.section}>
-        <div className={styles.sectionHead}>
-          <h3 className={styles.sectionTitle}>Учёба</h3>
-          <span className={styles.sectionLine} aria-hidden="true" />
-        </div>
-        {showcaseLoading ? (
-          <ShelfSkeleton />
-        ) : (
-          <TrophyGrid
-            trophies={studyTrophies}
-            emptyText="Ачивки за учёбу — за учебно-научные мероприятия: олимпиады, конференции, конкурсы. Посетите первый — и печать займёт место в коллекции."
           />
         )}
       </section>

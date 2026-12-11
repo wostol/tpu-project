@@ -1,52 +1,34 @@
-/* ProfileHero — карточка льва (концепт v2): сцена с кольцом-прогрессом,
-   валюты с иерархией, академ-справка. Токены наследуются с .profilePage
-   (ProfileShell.module.css). Цвет уровня приходит инлайн-переменной
-   --level-color (Level.color из справочника, B-023) — палитра в UI
-   не хардкодится. Зелёный занят валютой/успехом, статус уровня — своим
-   цветом; фон — радиальное свечение + полуконтур льва, без решёток. */
+/* ProfileHero — карточка льва (концепт v2, ревизия v4): сцена с кольцом-
+   прогрессом, валюты с иерархией, академ-справка. Токены наследуются с
+   .profilePage (ProfileShell.module.css). Цвет уровня приходит инлайном
+   переменной --level-color (Level.color, B-023). Зелёный занят валютой;
+   статус ступени — цвет ступени. Свечение — нимб за гербом + glow дуги
+   (только за графикой, текст отделён — WCAG AA). */
 
 .hero {
   position: relative;
   max-width: 1080px;
   margin: 24px auto 0;
-  padding: 0 24px;
+  padding: 0 24px 3px;
   border-radius: var(--r-card);
   background: var(--surface);
-  border: 1px solid var(--hairline);
-  box-shadow: var(--shadow-soft);
+  border: 1px solid color-mix(in srgb, var(--level-color) 40%, transparent);
+  box-shadow:
+    var(--shadow-soft),
+    0 12px 44px -6px color-mix(in srgb, var(--level-color) 55%, transparent),
+    0 4px 16px color-mix(in srgb, var(--level-color) 30%, transparent);
   overflow: hidden;
 }
 
-/* фон: мягкое радиальное свечение цветом уровня за гербом */
-.heroGlow {
+/* цветная кромка карточки — статус ступени, 3 px сверху */
+.heroEdge {
   position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(
-      560px 300px at 16% 24%,
-      color-mix(in srgb, var(--level-color) 16%, transparent),
-      transparent 68%
-    ),
-    radial-gradient(
-      420px 240px at 88% 88%,
-      color-mix(in srgb, var(--level-color) 7%, transparent),
-      transparent 70%
-    );
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--level-color);
   pointer-events: none;
-}
-
-/* полуконтур льва с градиентной маской — бренд-акцент, не текстура */
-.heroEcho {
-  position: absolute;
-  right: -84px;
-  bottom: -110px;
-  width: 360px;
-  height: 360px;
-  color: var(--level-color);
-  opacity: 0.1;
-  pointer-events: none;
-  -webkit-mask-image: radial-gradient(closest-side, #000 42%, transparent 96%);
-  mask-image: radial-gradient(closest-side, #000 42%, transparent 96%);
 }
 
 /* ── сетка: сцена слева, идентичность + валюты справа ───────────────── */
@@ -59,7 +41,7 @@
   padding: 26px 28px 18px;
 }
 
-/* ── ЗОНА A: сцена — герб с кольцом ─────────────────────────────────── */
+/* ── ЗОНА A: сцена — герб-монета с кольцом ─────────────────────────── */
 
 .scene {
   display: flex;
@@ -70,10 +52,11 @@
   padding-top: 6px;
 }
 
+/* колодец 224 px, кольцо ≈ 13 px на экране, зазор диск↔дуга 4–6 px */
 .ringBox {
   position: relative;
-  width: 216px;
-  height: 216px;
+  width: 224px;
+  height: 224px;
   display: grid;
   place-items: center;
 }
@@ -86,18 +69,27 @@
   overflow: visible;
 }
 
+/* трек — светлый холодно-серый: остаток пути — «расстояние», а не
+   «почти пустое кольцо»; светлый трек не даёт кольцу оптически съезжать
+   на мобиле (дуга заливки визуально перевешивала тёмный трек) */
 .ringTrack {
-  stroke: rgba(11, 31, 51, 0.08);
+  stroke: #b0becc;
   transition: stroke 200ms ease;
 }
 
+/* заполнение — цвет текущей ступени + СВЕЧЕНИЕ дуги в тот же цвет:
+   пройденное «светится», а не лежит краской */
 .ringFill {
+  filter: drop-shadow(
+    0 0 5px color-mix(in srgb, var(--level-color) 55%, transparent)
+  );
   transition: stroke-dashoffset 700ms ease;
 }
 
+/* максимум программы — свечение чуть сильнее */
 .ringFull {
   filter: drop-shadow(
-    0 0 8px color-mix(in srgb, var(--level-color) 55%, transparent)
+    0 0 8px color-mix(in srgb, var(--level-color) 65%, transparent)
   );
 }
 
@@ -119,13 +111,61 @@
   pointer-events: none;
 }
 
-/* герб-бейдж стадии льва в центре кольца */
-.ringLionImg {
-  width: 124px;
-  height: 124px;
+/* герб-монета: 79 % от кольца → диск почти касается дуги — кольцо
+   читается как ОКАЁМКА герба (зазор ~3 px); изоляция — чтобы нимб
+   жил строго за печатью, под текст не заходя */
+.ringLionBox {
+  position: relative;
+  isolation: isolate;
+  width: 79%;
+  height: 79%;
+  aspect-ratio: 1 / 1;
+}
+
+/* НИМБ за медальоном — ПЛОТНЫЙ (tight): radial цветом ТЕКУЩЕЙ
+   ступени (--level-color = Level.color), радиус ≈1.16 диаметра диска,
+   затухает В ПРЕДЕЛАХ медальона (не page-wide wash): «статус
+   светится», фон карточки остаётся холодным белым. Тот же сигнал —
+   у текущего узла тропы (LevelLadder.sealGlow). */
+.crestHalo {
+  position: absolute;
+  inset: -8%;
   border-radius: 50%;
-  box-shadow: 0 6px 24px rgba(11, 31, 51, 0.18);
-  user-select: none;
+  background: radial-gradient(
+    closest-side,
+    var(--level-color),
+    transparent 70%
+  );
+  opacity: 0.3;
+  filter: blur(9px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* сама печать — над нимбом */
+.crest {
+  position: relative;
+  z-index: 1;
+  display: block;
+}
+
+/* процент — ВНУТРИ кольца снизу: связывает дугу и число баллов */
+.ringPct {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--level-color);
+  color: #ffffff;
+  font-size: 11.5px;
+  line-height: 15px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 12px rgba(11, 31, 51, 0.25);
+  pointer-events: none;
 }
 
 /* максимум программы: искры по кольцу */
@@ -234,6 +274,10 @@
 
 /* ── правая колонка: идентичность + валюты ──────────────────────────── */
 
+.side {
+  min-width: 0;
+}
+
 .kicker {
   font-size: 11px;
   line-height: 14px;
@@ -339,14 +383,6 @@
   color: var(--label);
 }
 
-.coinHint {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--level-color);
-}
-
 .coinValue {
   margin: 6px 0 0;
   font-size: 30px;
@@ -395,7 +431,7 @@
 .coinBonus {
   padding: 12px 16px;
   border-radius: var(--r-panel);
-  border: 1px dashed color-mix(in srgb, var(--level-color) 42%, transparent);
+  border: 1px solid color-mix(in srgb, var(--level-color) 34%, transparent);
   background: color-mix(in srgb, var(--level-color) 4%, transparent);
 }
 
@@ -499,13 +535,6 @@
     padding: 22px 22px 14px;
   }
 
-  .heroEcho {
-    width: 260px;
-    height: 260px;
-    right: -70px;
-    bottom: -80px;
-  }
-
   .scene {
     padding-top: 0;
   }
@@ -523,7 +552,7 @@
 @media (max-width: 640px) {
   .hero {
     margin: 16px auto 0;
-    padding: 0 16px;
+    padding: 0 16px 2px;
   }
 
   .heroGrid {
@@ -532,13 +561,8 @@
   }
 
   .ringBox {
-    width: 188px;
-    height: 188px;
-  }
-
-  .ringLionImg {
-    width: 108px;
-    height: 108px;
+    width: 196px;
+    height: 196px;
   }
 
   .levelName {

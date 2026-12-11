@@ -1,9 +1,9 @@
-import React, { useId, useMemo } from "react";
+import React, { useMemo } from "react";
 import { Link } from "react-router-dom";
 import styles from "./ProfileHero.module.css";
-import LionCrest from "./LionCrest";
-import { lionStageForLevel } from "./lionStages";
-import { Sparkle, ArrowRight } from "./tabs/icons";
+import LionSeal from "./LionSeal";
+import { finishForLevel } from "./lionFinishes";
+import { Sparkle } from "./tabs/icons";
 import {
   pluralizePoints,
   formatBonus,
@@ -12,38 +12,33 @@ import {
 } from "./tabs/pointsUtils";
 
 /*
- * HERO ЛИЧНОГО КАБИНЕТА — «карточка льва» по концепту v2.
+ * HERO ЛИЧНОГО КАБИНЕТА — «карточка льва» (концепт v2, ревизия v4).
  *
- * Линейный бар-дубль из шапки УДАЛЁН: его роль играет кольцо-прогресс
- * вокруг гербового льва. Прогресс уровня больше живёт в двух местах с
- * разными задачами и не дублирует сам себя:
+ * Прогресс уровня живёт в кольце вокруг гербового льва:
+ *   - ЗАЛИТАЯ дуга — ЧИСТЫЙ цвет текущей ступени (Level.color) +
+ *     мягкое свечение дуги (drop-shadow в тот же цвет) — «пройденное
+ *     светится», а не лежит краской;
+ *   - ТРЕК — холодный серый средней плотности (#9AA8B8): остаток пути
+ *     читается как расстояние, а не «почти пустое кольцо»;
+ *   - старт дуги — 12 часов (от «где ты» вверх);
+ *   - головка дуги — белое ядро с цветным ободком + мягкое гало;
+ *   - процент — чипом ВНУТРИ кольца снизу: дуга и число связаны.
  *
- *   ЗОНА A (сцена)   — «где я прямо сейчас»: герб + кольцо, заполнение =
- *                       доля lifetimePoints между minPoints текущего и
- *                       следующего уровня; заливка — градиент Level.color
- *                       текущего → следующего («к какому цвету идёшь»);
- *                       головка дуги — точка цвета следующего уровня.
- *                       В центре — настоящий герб-бейдж клуба на ТЕКУЩЕЙ
- *                       стадии взросления (LION_STAGES): львёнок растёт
- *                       вместе с баллами — newborn у новичка, полный
- *                       Сибирский лев на вершине программы.
- *                       Состояния: новичок (CTA-подпись вместо остатка),
- *                       середина пути (остаток в баллах), максимум
- *                       siberian (кольцо замкнуто, «до следующего» нет).
- *                       Доступность: role=progressbar + текстовый дубль.
- *   ЗОНА B (валюты)   — три валюты с иерархией, НЕ равные плитки:
- *                       lifetimePoints (главная, связана с кольцом,
- *                       правило — подписью прямо под числом),
- *                       totalPoints (зелёный = валюта/успех),
- *                       «Бонус к зачёту по физ-ре» (+N% уровня, семестр)
- *                       — отдельным блоком со своей рамкой.
- *   ЗОНА C (справка)  — группа / институт (перенос + title-тултип) /
- *                       «в клубе с» — компактной строкой, отдельно от
- *                       львиной идентичности (ПДн не в «сцене»).
- *   ЗОНА D (CTA)      — «Заработать баллы» один раз, рядом с остатком.
+ * СВЕЧЕНИЕ — статус карточки: ПЛОТНЫЙ нимб за диском герба (tight
+ * radial, ≈1.16 диаметра, затухает в пределах медальона — не
+ * page-wide wash). Канвас карточки холодный белый: уровень живёт в
+ * медальоне (navy-диск + отделка льва цветом ступени), фон не
+ * конкурирует с цветом. Тот же сигнал — у текущего узла тропы.
  *
- * Фон — мягкое радиальное свечение цветом Level.color за гербом +
- * полуконтур льва с градиентной маской; никаких диагональных полос.
+ * В центре — медальон: ОДИН рычащий лев в отделке текущей ступени
+ * (LION_FINISHES): гравировка на регистрации, дальше металлы, у
+ * Сибирского — сталь + корона. Геометрия льва одна на всех ступенях:
+ * рост несёт металл, а не форма.
+ *
+ * Валюты (ЗОНА B): lifetimePoints главная (правило подписью),
+ * totalPoints — зелёный (= валюта), бонус физ-ры — отдельным блоком.
+ * ЗОНА C — академ-справка; ЗОНА D — одна CTA. Доступность: role=
+ * progressbar + текстовый дубль под кольцом.
  */
 
 const fmt = (n) => Number(n || 0).toLocaleString("ru-RU");
@@ -70,8 +65,8 @@ const memberSince = (user) => {
   });
 };
 
-/* Радиус/окружность кольца (viewBox 200×200). */
-const RING_R = 88;
+/* Кольцо: viewBox 200×200, R = 84 → при 224 px на экране дуга ≈ 13 px. */
+const RING_R = 84;
 const RING_C = 2 * Math.PI * RING_R;
 
 export const ProfileHero = ({
@@ -91,7 +86,6 @@ export const ProfileHero = ({
   bonusPercent,
 }) => {
   const levelColor = currentLevel?.color || "#003465";
-  const nextColor = nextLevel?.color || levelColor;
   const tier = getLevelTier(currentLevel, allLevels);
   const isMax = !nextLevel;
   const isStart = !tier; // стартовая ступень «Регистрация в клубе»
@@ -111,13 +105,7 @@ export const ProfileHero = ({
     ? Math.max(0, Number(nextLevel.minPoints) - lifetimePoints)
     : 0;
 
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const gradId = `hero-ring-${uid}`;
-
-  /* Герб в центре — стадия взросления текущего уровня (lionsib.svg). */
-  const lionSrc = lionStageForLevel(currentLevel, allLevels);
-
-  /* Головка дуги — точка на конце заполнения (цвет следующего уровня). */
+  /* Головка дуги: на конце заполнения — белое ядро, цветной ободок. */
   const head = (() => {
     if (progress <= 0 || progress >= 1) return null;
     const rad = ((-90 + progress * 360) * Math.PI) / 180;
@@ -129,16 +117,13 @@ export const ProfileHero = ({
 
   const since = memberSince(user);
 
+  /* Медальон в центре — лев в ОТДЕЛКЕ текущей ступени на navy-диске. */
+  const lionFinish = finishForLevel(currentLevel, allLevels);
+
   return (
-    <header
-      className={styles.hero}
-      style={{ "--level-color": levelColor, "--next-color": nextColor }}
-    >
-      {/* фон: радиальное свечение + полуконтур льва с маской */}
-      <span className={styles.heroGlow} aria-hidden="true" />
-      <span className={styles.heroEcho} aria-hidden="true">
-        <LionCrest color={levelColor} size={360} outline />
-      </span>
+    <header className={styles.hero} style={{ "--level-color": levelColor }}>
+      {/* цветная кромка карточки — статус ступени (3 px сверху) */}
+      <span className={styles.heroEdge} aria-hidden="true" />
 
       <div className={styles.heroGrid}>
         {/* ── ЗОНА A: сцена — герб + кольцо-прогресс ─────────────────── */}
@@ -157,21 +142,7 @@ export const ProfileHero = ({
                   : `Прогресс до уровня «${nextLevel?.name || ""}»: ${pct}%`
               }
             >
-              <defs>
-                <linearGradient
-                  id={gradId}
-                  x1="0"
-                  y1="0"
-                  x2="1"
-                  y2="1"
-                  gradientUnits="objectBoundingBox"
-                >
-                  <stop offset="0%" stopColor={levelColor} />
-                  <stop offset="100%" stopColor={nextColor} />
-                </linearGradient>
-              </defs>
-
-              {/* трек — «остаток пути», нейтральный тон фона карточки */}
+              {/* трек — холодный серый: остаток пути = расстояние */}
               <circle
                 className={styles.ringTrack}
                 cx="100"
@@ -181,14 +152,14 @@ export const ProfileHero = ({
                 strokeWidth="12"
               />
 
-              {/* заполнение — градиент текущий → следующий уровень */}
+              {/* заполнение — ЧИСТЫЙ цвет ТЕКУЩЕЙ ступени + свечение */}
               <circle
                 className={`${styles.ringFill} ${isMax ? styles.ringFull : ""}`}
                 cx="100"
                 cy="100"
                 r={RING_R}
                 fill="none"
-                stroke={`url(#${gradId})`}
+                stroke={levelColor}
                 strokeWidth="12"
                 strokeLinecap="round"
                 strokeDasharray={RING_C}
@@ -196,38 +167,45 @@ export const ProfileHero = ({
                 transform="rotate(-90 100 100)"
               />
 
-              {/* головка дуги — единственный подвижный акцент покоя */}
+              {/* головка дуги: белое ядро + ободок цветом ступени + гало */}
               {head && (
                 <>
                   <circle
                     className={styles.ringHeadHalo}
                     cx={head.x}
                     cy={head.y}
-                    r="11"
-                    fill={nextColor}
+                    r="10"
+                    fill={levelColor}
                   />
                   <circle
                     className={styles.ringHead}
                     cx={head.x}
                     cy={head.y}
-                    r="5.5"
-                    fill={nextColor}
+                    r="4.4"
+                    fill="#ffffff"
+                    stroke={levelColor}
+                    strokeWidth="3"
                   />
                 </>
               )}
             </svg>
 
-            {/* герб в центре: бейдж стадии льва — львёнок растёт с уровнем */}
+            {/* медальон в центре: плотный нимб за navy-диском + лев в отделке */}
             <span className={styles.ringLion}>
-              <img
-                className={styles.ringLionImg}
-                src={lionSrc}
-                alt=""
-                aria-hidden="true"
-                draggable={false}
-                decoding="async"
-              />
+              <span className={styles.ringLionBox}>
+                <span className={styles.crestHalo} aria-hidden="true" />
+                <LionSeal
+                  className={styles.crest}
+                  finish={lionFinish}
+                  color={levelColor}
+                  size={164}
+                  fill
+                />
+              </span>
             </span>
+
+            {/* процент — ВНУТРИ кольца снизу: дуга и число связаны */}
+            {!isMax && <span className={styles.ringPct}>{pct}%</span>}
 
             {/* максимум программы: почётные искры по кольцу */}
             {isMax && (
@@ -268,7 +246,6 @@ export const ProfileHero = ({
           {/* ── ЗОНА D: единственная CTA — рядом с остатком ────────────── */}
           <Link to="/events" className={styles.cta}>
             Заработать баллы
-            <ArrowRight size={14} />
           </Link>
         </div>
 
@@ -288,15 +265,7 @@ export const ProfileHero = ({
           <div className={styles.coins}>
             {/* главная валюта — определяет звание, связана с кольцом */}
             <div className={styles.coinMain}>
-              <p className={styles.coinLabel}>
-                Заработано всего
-                <span
-                  className={styles.coinHint}
-                  title="Эта сумма двигает ваше звание"
-                >
-                  → двигает звание
-                </span>
-              </p>
+              <p className={styles.coinLabel}>Заработано всего</p>
               <p className={styles.coinValue}>
                 {fmt(lifetimePoints)}
                 <span className={styles.coinUnit}>

@@ -1,6 +1,9 @@
 /* AchievementsTab — «Коллекция трофеев» в том же плоском словаре, что и
-   лестница (концепт v2): круглые печати без полок, металла и карусели.
-   Токены наследуются с .profilePage (ProfileShell.module.css). */
+   лестница (концепт v2, ревизия v4 — «витрина фактов, не статус»):
+   круглые печати без полок и металла; БЕЗ полосок/процентов и «Ещё N
+   баллов» (прогресс уровня уже сказали кольцо и тропа); БЕЗ учёбы;
+   зелёный — только валюта: галочка и статусы — navy/ink. Токены
+   наследуются с .profilePage (ProfileShell.module.css). */
 
 .achievementsTab {
   display: flex;
@@ -8,7 +11,7 @@
   gap: 28px;
 }
 
-/* ── шапка коллекции ───────────────────────────────────────────────── */
+/* шапка коллекции: счёт числом, мини-бара нет */
 
 .header {
   display: flex;
@@ -37,23 +40,7 @@
   font-weight: 700;
 }
 
-.bar {
-  flex: 1;
-  max-width: 220px;
-  height: 4px;
-  border-radius: 99px;
-  background: rgba(11, 31, 51, 0.08);
-  overflow: hidden;
-}
-
-.barFill {
-  height: 100%;
-  border-radius: 99px;
-  background: var(--accent);
-  transition: width 600ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* ── секции «Спорт» / «Учёба» ──────────────────────────────────────── */
+/* ── секция «Спорт» ─────────────────────────────────────────── */
 
 .section {
   display: flex;
@@ -105,8 +92,9 @@
   gap: 7px;
 }
 
-/* печать: плоская тарелка + герб/иконка; полученная — полноцвет,
-   неполученная — контур с пунктиром и подсказкой условия */
+/* печать: плоская тарелка + герб/иконка; полученная — полноцветная на
+   тёмном колодце, неполученная — КОНТУР своего возраста цветом
+   ступени + пунктирный обод */
 .seal {
   position: relative;
   width: 84px;
@@ -125,7 +113,7 @@
   background: color-mix(in srgb, var(--seal-color, #003466) 10%, transparent);
 }
 
-/* герб-бейдж стадии льва (уровневые ачивки) — lionsib.svg */
+/* герб-бейдж возраста льва (уровневые ачивки) — LionSeal */
 .sealLion {
   display: block;
   width: 84px;
@@ -133,16 +121,17 @@
   border-radius: 50%;
 }
 
+/* неполученная уровневая — GHOST-медальон (LionSeal ghost: тот же
+   лев в muted-стали ~45 %): пунктирных рамок нет — «выключенный
+   настоящий предмет», приглушение несёт сам ghost */
 .cellLocked .sealLion {
-  filter: grayscale(0.85) contrast(0.92);
-  opacity: 0.55;
-  border: 2px dashed rgba(11, 31, 51, 0.3);
+  opacity: 1;
 }
 
+/* тень полученной печати — нейтральная: коллекция не светится
+   (свечение — статус, он живёт в hero и на тропе) */
 .cell:not(.cellLocked) .seal {
-  filter: drop-shadow(
-    0 5px 16px color-mix(in srgb, var(--seal-color, #003466) 32%, transparent)
-  );
+  filter: drop-shadow(0 5px 16px rgba(11, 31, 51, 0.2));
 }
 
 .cell:not(.cellLocked) .seal:hover {
@@ -156,6 +145,21 @@
   color: #9aa2ab;
 }
 
+/* замок ghost-медальона: поверх льва, не вместо него */
+.sealLock {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(11, 31, 51, 0.78);
+  color: #ffffff;
+  border: 2px solid #f4f7fa;
+}
+
 .sealCheck {
   position: absolute;
   right: -2px;
@@ -165,7 +169,7 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #1f9c46; /* зелёный = «получено» (валюта/успех) */
+  background: var(--navy); /* navy: зелёный в коллекции занят валютой */
   color: #ffffff;
   border: 2px solid #ffffff;
 }
@@ -192,35 +196,13 @@
   max-width: 190px;
 }
 
+/* статус полученной печати — тёмным: это факт витрины, не «успех»
+   валюты; неполученная статуса не имеет — контур говорит сам */
 .status {
   font-size: 10.5px;
   font-weight: 700;
-  color: #1f9c46;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
-}
-
-.statusLocked {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.progress {
-  display: block;
-  width: 90px;
-  height: 4px;
-  border-radius: 99px;
-  background: rgba(11, 31, 51, 0.1);
-  overflow: hidden;
-}
-
-.progressFill {
-  display: block;
-  height: 100%;
-  border-radius: 99px;
-  background: var(--seal-color, #003466);
-  transition: width 600ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .empty {
