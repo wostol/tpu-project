@@ -1,0 +1,8 @@
+[
+  { "id": 1, "code": "registration", "name": "Регистрация в клубе", "minPoints": 0, "bonusPercent": 2, "color": "#8a94a0", "prize": null, "description": "2% баллов с мероприятий дублируются в баллы по физической культуре" },
+  { "id": 2, "code": "bronze", "name": "Бронзовый лев", "minPoints": 500, "bonusPercent": 7, "color": "#b87333", "prize": "Ручка", "description": "7% баллов с мероприятий дублируются в баллы по физической культуре" },
+  { "id": 3, "code": "silver", "name": "Серебряный лев", "minPoints": 1200, "bonusPercent": 10, "color": "#9ea7b3", "prize": "Блокнот", "description": "10% баллов с мероприятий дублируются в баллы по физической культуре" },
+  { "id": 4, "code": "gold", "name": "Золотой лев", "minPoints": 2500, "bonusPercent": 15, "color": "#d4a017", "prize": "Сумка для обуви / Бутылка / Кепка", "description": "15% баллов с мероприятий дублируются в баллы по физической культуре" },
+  { "id": 5, "code": "platinum", "name": "Платиновый лев", "minPoints": 3500, "bonusPercent": 17, "color": "#a9c3d6", "prize": "Футболка", "description": "17% баллов дублируются в физ-ру + скидка 10% на услуги ФОЦ" },
+  { "id": 6, "code": "siberian", "name": "Сибирский лев", "minPoints": 5000, "bonusPercent": 20, "color": "#003466", "prize": "Толстовка", "description": "20% баллов с мероприятий дублируются в баллы по физической культуре" }
+]

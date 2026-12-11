@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { imageUrl } from "../../config";
 import cap from "../../image/cap.png";
-import styles from "./ProfileTabs.module.css";
+import styles from "./OrdersTab.module.css";
 import { useProfileData } from "../ProfileDataContext";
 import { pluralizePoints } from "./pointsUtils";
 import {

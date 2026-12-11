@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import useAuth from "../auth/useAuth";
 import { apiRequest } from "../auth/apiClient";
-import { ProfileSkeleton } from "../component/Skeleton";
+import { ProfileSkeleton } from "../components/ui/Skeleton";
 import {
   OverviewTab,
   AchievementsTab,
@@ -13,7 +13,6 @@ import {
 import { LEVELS_FALLBACK, normalizeLevels } from "../pages/levelsData";
 import { useProfile } from "./useProfile";
 import { ProfileDataProvider } from "./ProfileDataContext";
-import { getLevelTier, pluralizePoints, formatBonus } from "./tabs/pointsUtils";
 import { error as logError } from "../lib/logger";
 import {
   Users,
@@ -22,20 +21,20 @@ import {
   ShoppingBag,
   Settings as SettingsIcon,
 } from "./tabs/icons";
-import styles from "./tabs/ProfileTabs.module.css";
+import ProfileHero from "./ProfileHero";
+import styles from "./ProfileShell.module.css";
 
 /*
  * Личный кабинет «Сибирских Львов» — цифровая клубная карта спортсмена.
  *
- * Концепция: один физический объект-якорь (клубная карта уровня) +
- * бумажный кабинет с лентами операций, билетами на мероприятия и полкой
- * трофеев. Не сетка одинаковых карточек, не лендинг, не motivational poster.
- *
- * Структура вкладок осталась прежней (?tab=...), но оболочка пересобрана:
- *   - шапка без «Выйти» (кнопка уехала в Настройки, где ей место);
- *   - одна клубная карта (уровень + баланс по смыслам + бонус к физ-ре
- *     отдельной маркой с перфорацией, висящей на краю карты);
- *   - сегментированный прогресс-бар с насечками порогов уровней;
+ * Оболочка по концепту v2 («кольцо вокруг герба»):
+ *   - hero-карточка: сцена с гербом-львом в кольце-прогрессе (доля
+ *     lifetimePoints между minPoints текущего и следующего уровня),
+ *     валюты с иерархией (lifetimePoints → звание, totalPoints — зелёный
+ *     «доступно», «бонус к зачёту по физ-ре» — отдельным блоком),
+ *     академ-справка компактной строкой и ОДНА CTA;
+ *   - линейный бар прогресса из шапки УДАЛЁН — его роль играет кольцо;
+ *     полный путь уровней — на вкладке «Достижения» (метро-тропа);
  *   - таб-бар с ink-bar, счётчиками и клавиатурной навигацией.
  *
  * Данные: useProfile (GET /profile/me) + authStore + заказы + уровни.
@@ -64,42 +63,6 @@ const normalizeTab = (raw) => {
   if (TABS.some((x) => x.key === t)) return t;
   return LEGACY_TAB_MAP[t] || "overview";
 };
-
-/*
- * Водяной лев — силуэт в углу клубной карты. Геометрический: 8 эллипсов
- * гривы + голова + уши + морда. Цвет currentColor, opacity регулируется
- * на обёртке. Не иконка — отдельный inline SVG только для карты.
- */
-const LionWatermark = ({ className }) => (
-  <svg
-    className={className}
-    viewBox="0 0 240 240"
-    aria-hidden="true"
-    focusable="false"
-  >
-    <g fill="currentColor">
-      {Array.from({ length: 8 }).map((_, i) => {
-        const angle = (i * 45 * Math.PI) / 180;
-        const cx = 120 + Math.cos(angle) * 72;
-        const cy = 120 + Math.sin(angle) * 72;
-        return (
-          <ellipse
-            key={i}
-            cx={cx}
-            cy={cy}
-            rx="20"
-            ry="44"
-            transform={`rotate(${i * 45} ${cx} ${cy})`}
-          />
-        );
-      })}
-      <circle cx="120" cy="120" r="52" />
-      <circle cx="92" cy="90" r="14" />
-      <circle cx="148" cy="90" r="14" />
-      <ellipse cx="120" cy="150" rx="22" ry="16" />
-    </g>
-  </svg>
-);
 
 function ProfilePage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -140,9 +103,6 @@ function ProfilePage() {
   // Накопленный итог (определяет уровень) — НЕ тратится. Бэкенд отдаёт
   // lifetimePoints в /profile/me; если поля нет — падаем на totalPoints,
   // чтобы вкладки не падали.
-  // Багфикс фазы 4: раньше `Number(...) ?? totalPoints` — Number() не
-  // возвращает null/undefined, поэтому NaN так и оставался NaN и ломал
-  // прогресс-бар. Теперь явная проверка Number.isFinite.
   const lifetimeRaw = Number(mergedUser?.lifetimePoints);
   const lifetimePoints = Number.isFinite(lifetimeRaw)
     ? lifetimeRaw
@@ -271,12 +231,14 @@ function ProfilePage() {
     [mergedUser],
   );
 
+  // История переходов по уровням (B-019: GET /profile/me → levelHistory) —
+  // даты «получено …» на узлах метро-тропы вкладки «Достижения».
+  const levelHistory = useMemo(
+    () => (Array.isArray(mergedUser?.levelHistory) ? mergedUser.levelHistory : []),
+    [mergedUser],
+  );
+
   // Счётчики на табах (без лишних запросов — из уже загруженных данных).
-  // Счётчик «Достижения» = сколько ачивок получено (длина компактного
-  // списка из /profile/me). Совместимость со старым контрактом: если
-  // элементы ещё несут флаг achieved — считаем по флагу. Если списка
-  // нет — фолбэк: ступени лестницы уровней, порог которых закрыт
-  // lifetimePoints.
   const counters = useMemo(() => {
     const list = achievementsData || [];
     const earned = list.filter(
@@ -294,56 +256,6 @@ function ProfilePage() {
     };
   }, [achievementsData, orders, sortedLevels, lifetimePoints]);
 
-  // Прогресс: 0..100 по диапазону уровней. Насечки на порогах, призрак на
-  // следующем уровне. Заполняется один раз при монтировании (CSS-анимация).
-  const progress = useMemo(() => {
-    if (sortedLevels.length === 0) {
-      return {
-        pct: 0,
-        notches: [],
-        ghostPct: null,
-        startName: "",
-        endName: "",
-        isMax: false,
-        pointsToNext: 0,
-        range: "",
-      };
-    }
-    const min0 = Number(sortedLevels[0].minPoints) || 0;
-    const last = sortedLevels[sortedLevels.length - 1];
-    const maxAll = Number(last.minPoints) || min0;
-    const range = Math.max(1, maxAll - min0);
-    const clamped = Math.min(maxAll, Math.max(min0, lifetimePoints));
-    const pct = Math.min(100, Math.max(0, ((clamped - min0) / range) * 100));
-
-    const notches = sortedLevels
-      .slice(1)
-      .map((l) => {
-        const v = Number(l.minPoints) || 0;
-        return { pct: ((v - min0) / range) * 100, level: l };
-      })
-      .filter((n) => Number.isFinite(n.pct) && n.pct > 0 && n.pct < 100);
-
-    const ghostPct = nextLevel
-      ? ((Number(nextLevel.minPoints) - min0) / range) * 100
-      : null;
-
-    const isMax = !nextLevel;
-    const pointsToNext = nextLevel
-      ? Math.max(0, Number(nextLevel.minPoints) - lifetimePoints)
-      : 0;
-
-    return {
-      pct,
-      notches,
-      ghostPct,
-      startName: sortedLevels[0]?.name || "",
-      endName: last?.name || "",
-      isMax,
-      pointsToNext,
-    };
-  }, [sortedLevels, lifetimePoints, nextLevel]);
-
   // Контекст профиля — единый объект для всех вкладок.
   const profileData = useMemo(
     () => ({
@@ -359,6 +271,7 @@ function ProfilePage() {
       currentLevel,
       nextLevel,
       allLevels: sortedLevels,
+      levelHistory,
       orders,
       achievements: achievementsData,
       logout: handleLogout,
@@ -377,6 +290,7 @@ function ProfilePage() {
       currentLevel,
       nextLevel,
       sortedLevels,
+      levelHistory,
       orders,
       achievementsData,
       refreshProfile,
@@ -417,222 +331,27 @@ function ProfilePage() {
     );
   }
 
-  const levelColor = currentLevel?.color || "#003465";
-  const tier = getLevelTier(currentLevel, sortedLevels);
   const bonusPercent = Number(currentLevel?.bonusPercent) || 0;
-  const isStartLevel =
-    !tier && (!currentLevel || Number(currentLevel?.minPoints) === 0);
 
   return (
     <div className={styles.profilePage}>
-      <header className={styles.profileHeader}>
-        <span className={styles.profileKicker}>
-          Клуб «Сибирские Львы» · ТПУ
-        </span>
-        <h1 className={styles.profileTitle}>Личный кабинет спортсмена</h1>
-        <p className={styles.profileSubtitle}>
-          {userFullName}
-          {userGroup !== "—" ? ` · ${userGroup}` : ""}
-          {userFacultyShort !== "—" ? ` · ${userFacultyShort}` : ""}
-        </p>
-      </header>
-
-      {/* КЛУБНАЯ КАРТА */}
-      <div className={styles.cardStage}>
-        <article className={styles.clubCard} aria-label="Клубная карта уровня">
-          <LionWatermark className={styles.clubCardWatermark} />
-
-          {/* Полоса ступени — единственное место с level.color */}
-          <div
-            className={styles.levelStripe}
-            style={{ background: levelColor }}
-            aria-hidden="true"
-          />
-
-          {/* Левое поле — личность уровня */}
-          <div className={styles.clubCardIdentity}>
-            <div className={styles.identityTier}>
-              <span
-                className={
-                  tier
-                    ? styles.identityTierMark
-                    : `${styles.identityTierMark} ${styles.identityTierMarkBlank}`
-                }
-                aria-hidden="true"
-              >
-                {tier || ""}
-              </span>
-              <span>
-                {isStartLevel
-                  ? "Стартовая ступень"
-                  : tier
-                    ? `Ступень ${tier}`
-                    : "Текущий уровень"}
-              </span>
-            </div>
-            <h2 className={styles.levelName}>
-              {currentLevel?.name || "Регистрация в клубе"}
-            </h2>
-            <p className={styles.levelNameMuted}>
-              {nextLevel
-                ? `Следующая ступень — ${nextLevel.name}`
-                : "Достигнут максимальный уровень программы"}
-            </p>
-
-            <dl className={styles.requisites}>
-              <div className={styles.reqRow}>
-                <dt className={styles.reqLabel}>Группа</dt>
-                <dd className={styles.reqValue}>{userGroup}</dd>
-              </div>
-              <div className={styles.reqRow}>
-                <dt className={styles.reqLabel}>Институт</dt>
-                <dd className={styles.reqValue}>{userFacultyShort}</dd>
-              </div>
-              <div className={styles.reqRow}>
-                <dt className={styles.reqLabel}>Статус</dt>
-                <dd className={styles.reqValue}>Учащийся ТПУ</dd>
-              </div>
-              <div className={styles.reqRow}>
-                <dt className={styles.reqLabel}>Бонус к физ-ре</dt>
-                <dd className={styles.reqValue}>+{bonusPercent}%</dd>
-              </div>
-            </dl>
-          </div>
-
-          {/* Правое поле — баланс по смыслам */}
-          <div className={styles.balanceBlock}>
-            <div className={styles.balanceAvailable}>
-              <span className={styles.balanceAvailableLabel}>
-                Доступно к трате
-              </span>
-              <span className={styles.balanceAvailableValue}>
-                {totalPoints.toLocaleString("ru-RU")}
-                <span className={styles.balanceAvailableUnit}>
-                  {pluralizePoints(totalPoints)}
-                </span>
-              </span>
-            </div>
-            <div className={styles.balanceLifetime}>
-              <span className={styles.balanceLifetimeLabel}>
-                Заработано за всё время
-              </span>
-              <span className={styles.balanceLifetimeValue}>
-                {lifetimePoints.toLocaleString("ru-RU")}{" "}
-                {pluralizePoints(lifetimePoints)}
-              </span>
-              <span className={styles.balanceLifetimeSub}>
-                определяет уровень — не тратится в магазине
-              </span>
-            </div>
-          </div>
-
-          {/* Печать «+N% к зачёту по физ-ре» — свисает с нижнего края карты.
-              LR7 [I.06.01]: рядом — накопленный бонус за семестр. */}
-          <div
-            className={styles.peStamp}
-            aria-label={
-              `Бонус к зачёту по физической культуре: ${bonusPercent} процентов` +
-              (physEdBonusSemester > 0
-                ? `, накоплено за семестр: ${formatBonus(physEdBonusSemester)} баллов`
-                : "")
-            }
-            title={
-              physEdBonusSemester > 0
-                ? `+${bonusPercent}% к зачёту · ${formatBonus(physEdBonusSemester)} ${pluralizePoints(Math.round(physEdBonusSemester))} за семестр${physEdBonus > 0 ? ` · всего ${formatBonus(physEdBonus)}` : ""}`
-                : `Бонус к зачёту по физической культуре: +${bonusPercent}%`
-            }
-          >
-            <span className={styles.peStampValue}>+{bonusPercent}%</span>
-            <span className={styles.peStampText}>к зачёту по физ-ре</span>
-            {physEdBonusSemester > 0 && (
-              <>
-                <span className={styles.peStampDivider} aria-hidden="true" />
-                <span className={styles.peStampSub}>
-                  <span className={styles.peStampSubValue}>
-                    {formatBonus(physEdBonusSemester)}
-                  </span>
-                  <span className={styles.peStampSubLabel}>
-                    за семестр,{" "}
-                    {pluralizePoints(Math.round(physEdBonusSemester))}
-                  </span>
-                </span>
-              </>
-            )}
-          </div>
-        </article>
-      </div>
-
-      {/* ПРОГРЕСС-БАР */}
-      <div className={styles.progressWrap}>
-        <div className={styles.progressHeader}>
-          <span className={styles.progressTitle}>
-            Прогресс по уровням программы
-          </span>
-          {progress.isMax ? (
-            <span className={styles.progressDelta}>
-              <span className={styles.progressDeltaStrong}>
-                Максимальный уровень
-              </span>
-              {" · "}
-              {lifetimePoints.toLocaleString("ru-RU")}{" "}
-              {pluralizePoints(lifetimePoints)} за всё время
-            </span>
-          ) : (
-            <span className={styles.progressDelta}>
-              До «{nextLevel?.name}» —{" "}
-              <span className={styles.progressDeltaStrong}>
-                {progress.pointsToNext.toLocaleString("ru-RU")}{" "}
-                {pluralizePoints(progress.pointsToNext)}
-              </span>
-            </span>
-          )}
-        </div>
-
-        <div className={styles.progressTrackWrap}>
-          <div
-            className={styles.progressTrack}
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progress.pct)}
-            aria-label={
-              progress.isMax
-                ? "Достигнут максимальный уровень программы"
-                : `Прогресс до уровня «${nextLevel?.name || ""}»: ${Math.round(
-                    progress.pct,
-                  )}%`
-            }
-          >
-            <div
-              className={styles.progressFill}
-              style={{ width: `${Math.max(2, progress.pct)}%` }}
-            />
-            {progress.notches.map((n, i) => (
-              <span
-                key={`notch-${i}`}
-                className={styles.progressNotch}
-                style={{ left: `${n.pct}%` }}
-                aria-hidden="true"
-              />
-            ))}
-            {progress.ghostPct !== null &&
-              Number.isFinite(progress.ghostPct) && (
-                <span
-                  className={styles.progressGhost}
-                  style={{ left: `${progress.ghostPct}%` }}
-                  aria-hidden="true"
-                  title={`Порог «${nextLevel?.name}»`}
-                />
-              )}
-          </div>
-          <div className={styles.progressLabels}>
-            <span className={styles.progressLabelCurrent}>
-              {progress.startName}
-            </span>
-            <span className={styles.progressLabelNext}>{progress.endName}</span>
-          </div>
-        </div>
-      </div>
+      {/* HERO-КАРТОЧКА: кольцо вокруг герба + валюты + справка + CTA */}
+      <ProfileHero
+        user={mergedUser}
+        userFullName={userFullName}
+        userGroup={userGroup}
+        userFaculty={userFaculty}
+        userFacultyShort={userFacultyShort}
+        currentLevel={currentLevel}
+        nextLevel={nextLevel}
+        allLevels={sortedLevels}
+        totalPoints={totalPoints}
+        lifetimePoints={lifetimePoints}
+        physEdBonus={physEdBonus}
+        physEdBonusSemester={physEdBonusSemester}
+        semesterLabel={semesterLabel}
+        bonusPercent={bonusPercent}
+      />
 
       {/* ВКЛАДКИ */}
       <div className={styles.tabsSection} data-search-scroll="profile-tabs">

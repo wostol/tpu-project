@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import useAuthStore from "./auth/authStore";
 import { useState, useEffect } from "react";
-import ConfirmDialog from "./component/ConfirmDialog";
+import ConfirmDialog from "./components/ui/ConfirmDialog";
 
 /**
  * F-002 (фаза 4): ConfirmDialog раньше импортировался, showAuthDialog

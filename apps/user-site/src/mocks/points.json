@@ -1,0 +1,7 @@
+[
+  { "id": 1, "points": 30, "reason": "Посещение тренировки спортклуба", "entryType": "points", "createdAt": "2026-12-05T18:30:00.000Z" },
+  { "id": 2, "points": 90, "reason": "Победа в университетском турнире", "entryType": "points", "createdAt": "2026-12-03T14:10:00.000Z" },
+  { "id": 3, "points": 4.5, "reason": "Дублирование баллов в зачёт по физкультуре", "entryType": "phys_ed_bonus", "createdAt": "2026-12-05T18:30:00.000Z" },
+  { "id": 4, "points": -120, "reason": "Покупка: футболка клуба", "entryType": "purchase", "createdAt": "2026-11-28T12:00:00.000Z" },
+  { "id": 5, "points": 45, "reason": "Участие в межфакультетской лиге", "entryType": "points", "createdAt": "2026-11-20T16:45:00.000Z" }
+]

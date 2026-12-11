@@ -1,0 +1,411 @@
+/* LevelLadder — метро-тропа «Путь сибирского льва» (концепт v2):
+   плоские гербовые печати на восходящей тропе, даты из LevelHistory,
+   приз по раскрытию. Токены наследуются с .profilePage (ProfileShell).
+   Фон карточки — чистый светлый + едва заметное свечение ЦВЕТОМ ТЕКУЩЕГО
+   узла (не волны и не диагональные линии): «где я» без решётки под текстом. */
+
+.ladder {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ── заголовок секции + счётчик ступеней ────────────────────────────── */
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.title {
+  margin: 0;
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 26px;
+  letter-spacing: -0.1px;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.chip {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  background: rgba(18, 102, 179, 0.1);
+  color: var(--steel);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── карточка тропы ─────────────────────────────────────────────────── */
+
+.card {
+  position: relative;
+  border-radius: var(--r-card);
+  border: 1px solid color-mix(in srgb, var(--level-color) 20%, #e3e9f0);
+  /* свечение текущего узла за тропой — положение задаётся --cur-x */
+  background:
+    radial-gradient(
+      380px 220px at var(--cur-x, 50%) 30%,
+      color-mix(in srgb, var(--level-color) 12%, transparent),
+      transparent 72%
+    ),
+    #f2f6fa;
+  padding: 22px 10px 14px;
+}
+
+/* ── тропа (десктоп): SVG-линия + абсолютно расставленные узлы ─────── */
+
+/* одна координатная сетка: и линия, и узлы — в trailBox */
+.trailBox {
+  position: relative;
+  height: 400px;
+}
+
+.trailSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.trail {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trailDone {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.trailAhead {
+  fill: none;
+  stroke: rgba(11, 31, 51, 0.28);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 3 10;
+}
+
+/* один узел: колонка своей ступени (width задаётся инлайном) */
+.node {
+  position: absolute;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 7px;
+}
+
+/* ── печать-герб ────────────────────────────────────────────────────── */
+
+.seal {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+/* герб-бейдж стадии льва: круглый, обод — цвет ступени */
+.sealImg {
+  display: block;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--node-color) 45%, #ffffff);
+}
+
+/* будущая ступень: бейдж обесцвечен, обод — пунктир */
+.node[data-state="future"] .sealImg,
+.railRow[data-state="future"] .sealImg {
+  filter: grayscale(0.9) contrast(0.92);
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+.node[data-state="future"] .seal::before,
+.railRow[data-state="future"] .seal::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 2px dashed color-mix(in srgb, var(--node-color) 55%, transparent);
+  pointer-events: none;
+}
+
+/* текущая ступень: свечение ЦВЕТОМ уровня (не зелёным) */
+.node[data-state="current"] .seal::after,
+.railRow[data-state="current"] .seal::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--node-color) 45%, transparent);
+  box-shadow: 0 6px 26px color-mix(in srgb, var(--node-color) 42%, transparent);
+  animation: sealGlow 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.sealCheck {
+  position: absolute;
+  right: -1px;
+  bottom: 1px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #1f9c46; /* зелёный = «получено» (валюта/успех) */
+  color: #ffffff;
+  border: 2px solid #ffffff;
+}
+
+.sealLock {
+  position: absolute;
+  right: -1px;
+  bottom: 1px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(11, 31, 51, 0.55);
+  color: #ffffff;
+  border: 2px solid #ffffff;
+}
+
+/* ── подписи узла ───────────────────────────────────────────────────── */
+
+.nodeName {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 18px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.node[data-state="future"] .nodeName,
+.railRow[data-state="future"] .nodeName {
+  color: var(--muted);
+}
+
+/* галочка/замок поверх герба */
+.sealCheck,
+.sealLock {
+  z-index: 1;
+}
+
+.nodeGoal {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--label);
+  font-variant-numeric: tabular-nums;
+}
+
+.nodeHere {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--node-color);
+}
+
+.hereDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--node-color);
+  animation: herePulse 1.8s ease-in-out infinite;
+}
+
+.nodeDate {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--label);
+  font-variant-numeric: tabular-nums;
+}
+
+/* приз — кнопка раскрытия (aria-expanded) */
+.prizeToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  color: var(--steel);
+  border-bottom: 1px dotted var(--steel);
+  cursor: pointer;
+  transition:
+    color 200ms ease,
+    border-color 200ms ease;
+}
+
+.prizeToggle:hover {
+  color: var(--navy);
+  border-bottom-color: var(--navy);
+}
+
+.prizeChev {
+  transition: transform 200ms ease;
+}
+
+.prizeToggle[aria-expanded="true"] .prizeChev {
+  transform: rotate(180deg);
+}
+
+.nodePrize {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--muted);
+  max-width: 22ch;
+}
+
+.nodePrizeMuted {
+  margin: 0;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--faint);
+}
+
+/* ── легенда пути (правило программы) ───────────────────────────────── */
+
+.legend {
+  margin: 10px 14px 2px;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+/* ── мобильная вертикальная тропa: узлы слева, названия справа ───────── */
+
+.rail {
+  position: relative;
+  margin: 0;
+  padding: 0 4px 0 2px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.railRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: center;
+  padding: 2px 6px;
+}
+
+/* вертикальная тропa: позади — цвет ступени, впереди — пунктир */
+.railRow::before {
+  content: "";
+  position: absolute;
+  left: 36px;
+  top: 0;
+  bottom: 0;
+  border-left: 3px solid var(--node-color);
+  opacity: 0.75;
+}
+
+.railRow[data-state="future"]::before {
+  border-left-style: dashed;
+  border-left-color: rgba(11, 31, 51, 0.3);
+  opacity: 1;
+}
+
+.railRow:first-child::before {
+  top: 36px;
+}
+
+.railRow:last-child::before {
+  bottom: auto;
+  height: 36px;
+}
+
+.railBody {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  text-align: left;
+  min-width: 0;
+}
+
+.railBody .nodeName {
+  font-size: 15px;
+  line-height: 19px;
+}
+
+/* ── анимации покоя ──────────────────────────────────────────────────── */
+
+@keyframes herePulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: 0.55;
+  }
+}
+
+@keyframes sealGlow {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (max-width: 640px) {
+  .head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .card {
+    padding: 18px 6px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hereDot,
+  .node[data-state="current"] .seal::after,
+  .railRow[data-state="current"] .seal::after {
+    animation: none;
+  }
+}

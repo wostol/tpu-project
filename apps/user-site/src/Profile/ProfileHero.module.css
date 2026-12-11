@@ -1,0 +1,579 @@
+/* ProfileHero — карточка льва (концепт v2): сцена с кольцом-прогрессом,
+   валюты с иерархией, академ-справка. Токены наследуются с .profilePage
+   (ProfileShell.module.css). Цвет уровня приходит инлайн-переменной
+   --level-color (Level.color из справочника, B-023) — палитра в UI
+   не хардкодится. Зелёный занят валютой/успехом, статус уровня — своим
+   цветом; фон — радиальное свечение + полуконтур льва, без решёток. */
+
+.hero {
+  position: relative;
+  max-width: 1080px;
+  margin: 24px auto 0;
+  padding: 0 24px;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
+}
+
+/* фон: мягкое радиальное свечение цветом уровня за гербом */
+.heroGlow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      560px 300px at 16% 24%,
+      color-mix(in srgb, var(--level-color) 16%, transparent),
+      transparent 68%
+    ),
+    radial-gradient(
+      420px 240px at 88% 88%,
+      color-mix(in srgb, var(--level-color) 7%, transparent),
+      transparent 70%
+    );
+  pointer-events: none;
+}
+
+/* полуконтур льва с градиентной маской — бренд-акцент, не текстура */
+.heroEcho {
+  position: absolute;
+  right: -84px;
+  bottom: -110px;
+  width: 360px;
+  height: 360px;
+  color: var(--level-color);
+  opacity: 0.1;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(closest-side, #000 42%, transparent 96%);
+  mask-image: radial-gradient(closest-side, #000 42%, transparent 96%);
+}
+
+/* ── сетка: сцена слева, идентичность + валюты справа ───────────────── */
+
+.heroGrid {
+  position: relative;
+  display: grid;
+  grid-template-columns: 316px minmax(0, 1fr);
+  gap: 8px 44px;
+  padding: 26px 28px 18px;
+}
+
+/* ── ЗОНА A: сцена — герб с кольцом ─────────────────────────────────── */
+
+.scene {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.ringBox {
+  position: relative;
+  width: 216px;
+  height: 216px;
+  display: grid;
+  place-items: center;
+}
+
+.ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ringTrack {
+  stroke: rgba(11, 31, 51, 0.08);
+  transition: stroke 200ms ease;
+}
+
+.ringFill {
+  transition: stroke-dashoffset 700ms ease;
+}
+
+.ringFull {
+  filter: drop-shadow(
+    0 0 8px color-mix(in srgb, var(--level-color) 55%, transparent)
+  );
+}
+
+.ringHead {
+  transition:
+    cx 700ms ease,
+    cy 700ms ease;
+}
+
+.ringHeadHalo {
+  animation: heroHaloPulse 2.4s ease-in-out infinite;
+}
+
+.ringLion {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+/* герб-бейдж стадии льва в центре кольца */
+.ringLionImg {
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  box-shadow: 0 6px 24px rgba(11, 31, 51, 0.18);
+  user-select: none;
+}
+
+/* максимум программы: искры по кольцу */
+.maxSparkles {
+  position: absolute;
+  inset: -6px;
+  pointer-events: none;
+  color: #d4a017;
+}
+
+.maxSparkleA {
+  position: absolute;
+  top: -2px;
+  right: 34px;
+}
+
+.maxSparkleB {
+  position: absolute;
+  right: -4px;
+  bottom: 66px;
+}
+
+.maxSparkleC {
+  position: absolute;
+  left: 26px;
+  bottom: -6px;
+  color: var(--level-color);
+}
+
+.maxSparkleA,
+.maxSparkleB,
+.maxSparkleC {
+  animation: heroSparkle 2.8s ease-in-out infinite;
+}
+
+.stageKicker {
+  margin: 4px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--level-color);
+}
+
+.stageDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--level-color);
+  flex-shrink: 0;
+}
+
+.levelName {
+  margin: 0;
+  font-size: 23px;
+  line-height: 28px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  color: var(--ink);
+}
+
+.remain {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+  max-width: 26ch;
+}
+
+/* ── ЗОНА D: единственная CTA — рядом с остатком кольца ────────────── */
+
+.cta {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 22px;
+  border-radius: 99px;
+  background: var(--navy);
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 700;
+  text-decoration: none;
+  transition:
+    background-color 200ms ease,
+    transform 200ms ease;
+}
+
+.cta:hover {
+  background: var(--navy-mid);
+  transform: translateY(-1px);
+}
+
+.cta svg {
+  transition: transform 200ms ease;
+}
+
+.cta:hover svg {
+  transform: translateX(3px);
+}
+
+/* ── правая колонка: идентичность + валюты ──────────────────────────── */
+
+.kicker {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--steel);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kicker::before {
+  content: "";
+  display: inline-block;
+  width: 18px;
+  height: 2px;
+  background: var(--steel);
+  border-radius: 2px;
+}
+
+.title {
+  margin: 6px 0 0;
+  font-weight: 700;
+  font-size: 24px;
+  line-height: 30px;
+  letter-spacing: -0.2px;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.idRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 14px 0 22px;
+}
+
+.avatar {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--navy);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  user-select: none;
+}
+
+.name {
+  font-size: 16px;
+  line-height: 21px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ── ЗОНА B: валюты с иерархией — не три равные плитки ─────────────── */
+
+.coins {
+  display: grid;
+  gap: 14px;
+  max-width: 560px;
+}
+
+.coinMain {
+  padding: 14px 18px 12px;
+  border-radius: var(--r-panel);
+  border: 1px solid color-mix(in srgb, var(--level-color) 30%, transparent);
+  background: color-mix(in srgb, var(--level-color) 6%, transparent);
+}
+
+.coinLabel {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  line-height: 15px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--label);
+}
+
+.coinHint {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--level-color);
+}
+
+.coinValue {
+  margin: 6px 0 0;
+  font-size: 30px;
+  line-height: 34px;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.coinUnit {
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.coinRule {
+  margin: 7px 0 0;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--muted);
+}
+
+.coinRest {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 14px;
+}
+
+.coinWallet {
+  padding: 12px 16px;
+  border-radius: var(--r-panel);
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+}
+
+.coinWallet .coinValue {
+  font-size: 22px;
+  line-height: 26px;
+}
+
+.coinValueGreen {
+  color: #1f9c46;
+}
+
+.coinBonus {
+  padding: 12px 16px;
+  border-radius: var(--r-panel);
+  border: 1px dashed color-mix(in srgb, var(--level-color) 42%, transparent);
+  background: color-mix(in srgb, var(--level-color) 4%, transparent);
+}
+
+.coinBonus .coinValue {
+  font-size: 22px;
+  line-height: 26px;
+}
+
+.percentChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--level-color) 16%, transparent);
+  color: color-mix(in srgb, var(--level-color) 88%, #001d3a);
+  font-size: 10.5px;
+  line-height: 13px;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.coinSub {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--muted);
+}
+
+/* ── ЗОНА C: академ-справка — компактной строкой, отдельно от сцены ── */
+
+.academic {
+  position: relative;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 28px;
+  margin: 6px 0 0;
+  padding: 14px 0 16px;
+  border-top: 1px solid var(--hairline);
+}
+
+.academicItem {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.academicLabel {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--label);
+  white-space: nowrap;
+}
+
+.academicValue {
+  margin: 0;
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ── анимации покоя: головка дуги и искры максимума ─────────────────── */
+
+@keyframes heroHaloPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.12;
+  }
+}
+
+@keyframes heroSparkle {
+  0%,
+  100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.25;
+    transform: scale(0.82);
+  }
+}
+
+/* ── адаптивность ───────────────────────────────────────────────────── */
+
+@media (max-width: 960px) {
+  .heroGrid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding: 22px 22px 14px;
+  }
+
+  .heroEcho {
+    width: 260px;
+    height: 260px;
+    right: -70px;
+    bottom: -80px;
+  }
+
+  .scene {
+    padding-top: 0;
+  }
+
+  .title {
+    font-size: 20px;
+    line-height: 25px;
+  }
+
+  .coinRest {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero {
+    margin: 16px auto 0;
+    padding: 0 16px;
+  }
+
+  .heroGrid {
+    padding: 18px 16px 12px;
+    gap: 20px;
+  }
+
+  .ringBox {
+    width: 188px;
+    height: 188px;
+  }
+
+  .ringLionImg {
+    width: 108px;
+    height: 108px;
+  }
+
+  .levelName {
+    font-size: 20px;
+    line-height: 25px;
+  }
+
+  .remain {
+    max-width: 30ch;
+  }
+
+  .title {
+    font-size: 17px;
+    line-height: 22px;
+  }
+
+  .coinValue {
+    font-size: 26px;
+    line-height: 30px;
+  }
+
+  .academic {
+    gap: 6px 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ringFill {
+    transition: none;
+  }
+
+  .ringHeadHalo,
+  .maxSparkleA,
+  .maxSparkleB,
+  .maxSparkleC {
+    animation: none;
+  }
+}

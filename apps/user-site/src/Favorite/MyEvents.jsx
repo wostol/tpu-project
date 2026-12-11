@@ -7,9 +7,9 @@ import useEventStore, {
 } from "../Events/eventStore";
 import { checkAuthAndRefresh } from "../auth/apiClient";
 import { error as logError } from "../lib/logger";
-import ConfirmDialog from "../component/ConfirmDialog.jsx";
-import SafeImage from "../component/SafeImage.jsx";
-import { EventsListSkeleton } from "../component/Skeleton";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
+import SafeImage from "../components/ui/SafeImage";
+import { EventsListSkeleton } from "../components/ui/Skeleton";
 import styles from "./MyEvents.module.css";
 
 /* Фото-обложки мероприятий: в БД у события нет картинки, поэтому

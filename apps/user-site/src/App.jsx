@@ -1,7 +1,7 @@
 import "./App.css";
-import Header from "./component/Header";
-import Footer from "./component/Footer";
-import Layout from "./component/Layout";
+import Header from "./components/layout/Header";
+import Footer from "./components/layout/Footer";
+import Layout from "./components/layout/Layout";
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 // F-021 (фаза 6): тяжёлые страницы грузятся лениво — ShopPage, CartPage,
 // ProfilePage, EventDetail и остальные съедают бандл первого рендера.
@@ -12,10 +12,10 @@ import AuthInitializer from "./AuthInitializer";
 import ProtectedRoute from "./ProtectedRoute";
 import { LoadingProvider } from "./context/PageLoadingContext";
 import { BASE_URL } from "./config";
-import ScrollToTop from "./component/ScrollToTop";
-import ScrollToHash from "./component/ScrollToHash";
-import ErrorBoundary from "./component/ErrorBoundary";
-import Loader from "./component/Loader";
+import ScrollToTop from "./components/ui/ScrollToTop";
+import ScrollToHash from "./components/ui/ScrollToHash";
+import ErrorBoundary from "./components/ui/ErrorBoundary";
+import Loader from "./components/ui/Loader";
 
 const EventsPage = lazy(() => import("./Events/EventsPage"));
 const EventDetail = lazy(() => import("./Events/EventDetail"));
@@ -26,12 +26,12 @@ const FavoritesPage = lazy(() => import("./Favorite/MyEvents"));
 const LevelsPage = lazy(() => import("./pages/LevelsPage"));
 const OrderDetailPage = lazy(() => import("./pages/OrderDetailPage"));
 const PrivacyPolicyPage = lazy(() =>
-  import("./component/LegalPages").then((m) => ({
+  import("./pages/LegalPages").then((m) => ({
     default: m.PrivacyPolicyPage,
   })),
 );
 const PersonalDataConsentPage = lazy(() =>
-  import("./component/LegalPages").then((m) => ({
+  import("./pages/LegalPages").then((m) => ({
     default: m.PersonalDataConsentPage,
   })),
 );

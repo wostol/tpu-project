@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { apiRequest } from "../auth/apiClient";
 import { imageUrl } from "../config";
-import { OrderDetailSkeleton } from "../component/Skeleton"; // задача 4: matching-скелетон
+import { OrderDetailSkeleton } from "../components/ui/Skeleton"; // задача 4: matching-скелетон
 import cap from "../image/cap.png";
 import styles from "./OrderDetailPage.module.css";
 

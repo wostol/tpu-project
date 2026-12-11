@@ -22,6 +22,8 @@ export interface UserProfile {
   /** Личный % бонуса физ-ры — снимок с уровня (0 = не зафиксирован). */
   physEdBonusPercent: number;
   currentLevelId: number | null;
+  /** Дата регистрации — пилюля «В клубе с …» в шапке ЛК. */
+  createdAt: Date;
 }
 
 /**

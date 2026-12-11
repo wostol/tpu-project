@@ -6,7 +6,7 @@ import useEventStore, {
   useEventError,
 } from "./eventStore";
 import "./EventsPage.css";
-import { EventsListSkeleton } from "../component/Skeleton";
+import { EventsListSkeleton } from "../components/ui/Skeleton";
 
 // Фаза 4 (мёртвый код): закомментированный ConfirmDialog и неиспользуемое
 // состояние showAuthDialog удалены — после рефакторинга ProtectedRoute

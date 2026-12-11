@@ -201,6 +201,7 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
       physEdBonus: Number(user.physEdBonus),
       physEdBonusPercent: user.physEdBonusPercent,
       currentLevelId: user.currentLevelId,
+      createdAt: user.createdAt,
     };
   }
 }

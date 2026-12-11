@@ -9,7 +9,7 @@ import heroImage from "../image/people.jpg";
 import { apiRequest } from "../auth/apiClient";
 import { warn as logWarn } from "../lib/logger";
 import { imageUrl } from "../config";
-import { EventCardSkeleton } from "../component/Skeleton";
+import { EventCardSkeleton } from "../components/ui/Skeleton";
 
 /* GSAP + ScrollTrigger — скролл-анимации и parallax. */
 gsap.registerPlugin(ScrollTrigger);

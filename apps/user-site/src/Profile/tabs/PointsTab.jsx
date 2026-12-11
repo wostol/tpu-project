@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import styles from "./ProfileTabs.module.css";
+import styles from "./PointsTab.module.css";
 import PointsHistory from "./PointsHistory";
 import { useProfileData } from "../ProfileDataContext";
 import { pluralizePoints } from "./pointsUtils";

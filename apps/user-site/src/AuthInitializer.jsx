@@ -7,7 +7,7 @@
 import { useEffect, useRef } from "react";
 import useAuthStore from "./auth/authStore";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ProfileSkeleton } from "./component/Skeleton";
+import { ProfileSkeleton } from "./components/ui/Skeleton";
 import { safeReturnUrl } from "./config";
 import { log } from "./lib/logger";
 

@@ -5,13 +5,16 @@ import styles from "./CartPage.module.css";
 import useAuth from "../auth/useAuth";
 import useAuthStore from "../auth/authStore";
 import { useProfile } from "../Profile/useProfile";
-import { CartSkeleton } from "../component/Skeleton";
-import SafeImage from "../component/SafeImage";
+import { CartSkeleton } from "../components/ui/Skeleton";
+import SafeImage from "../components/ui/SafeImage";
 import { apiRequest } from "../auth/apiClient";
 import { imageUrl } from "../config";
-import ConfirmDialog from "../component/ConfirmDialog";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
 // F-023: общий toast-компонент вместо локальной копии Notification.
-import { ToastContainer, useNotifications } from "../component/Notification";
+import {
+  ToastContainer,
+  useNotifications,
+} from "../components/ui/Notification";
 import { error as logError } from "../lib/logger";
 import {
   useCartStore,

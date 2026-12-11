@@ -1,0 +1,304 @@
+/* SettingsTab — стили, извлечённые из ProfileTabs.module.css */
+
+.settingsTab {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+.settingsSection {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.settingsSectionHead {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.settingsSectionTitle {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+    letter-spacing: -0.1px;
+}
+.settingsSectionHint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 16px;
+}
+.tpuPanel {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+    overflow: hidden;
+}
+.tpuPanelHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--hairline);
+    background: rgba(11, 31, 51, 0.02);
+}
+.tpuPanelHeadLeft {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--label);
+}
+.tpuReadOnlyGlyph {
+    display: inline-flex;
+    color: var(--steel);
+}
+.tpuLink {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+    transition: border-color 200ms ease;
+}
+.tpuLink:hover {
+    border-bottom-color: var(--accent);
+}
+.tpuRows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+}
+.tpuRow {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--hairline);
+}
+.tpuRow:nth-child(odd) {
+    border-right: 1px solid var(--hairline);
+}
+.tpuRowLabel {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--label);
+}
+.tpuRowValue {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    word-break: break-word;
+}
+.tpuChips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.tpuChip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 99px;
+    background: rgba(18, 102, 179, 0.08);
+    color: var(--steel);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+}
+.toggleRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+}
+.toggleRow + .toggleRow {
+    margin-top: 8px;
+}
+.toggleInfo {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+.toggleTitle {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+}
+.toggleDesc {
+    margin: 0;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 15px;
+    max-width: 460px;
+}
+.switchTrack {
+    position: relative;
+    width: 44px;
+    height: 24px;
+    border-radius: 99px;
+    background: rgba(11, 31, 51, 0.18);
+    border: 0;
+    cursor: pointer;
+    flex-shrink: 0;
+    padding: 0;
+    transition: background-color 200ms ease;
+}
+.switchOn {
+    background: var(--accent);
+}
+.switchDisabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+.switchKnob {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--navy-deep);
+    transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 1px 3px rgba(0, 16, 34, 0.3);
+}
+.switchOn .switchKnob {
+    transform: translateX(20px);
+    background: var(--navy-deep);
+}
+.switchState {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0;
+    color: transparent;
+}
+.inlineHint {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: var(--r-pill);
+    background: rgba(214, 69, 69, 0.06);
+    color: var(--danger);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 14px;
+    margin-top: 6px;
+}
+.inlineHintSteel {
+    background: rgba(18, 102, 179, 0.06);
+    color: var(--steel);
+}
+.notifPreview {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.notifPreviewCard {
+    position: relative;
+    padding: 14px;
+    border-radius: var(--r-card);
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: opacity 200ms ease;
+}
+.notifPreviewDim {
+    opacity: 0.4;
+}
+.notifPreviewHeader {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: var(--label);
+}
+.notifPreviewHeaderIcon {
+    display: inline-flex;
+    color: var(--accent);
+}
+.notifPreviewBody {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 16px;
+}
+.notifPreviewTitle {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+}
+.notifPreviewOff {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: var(--faint);
+}
+.logoutRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-left: 3px solid var(--danger);
+    border-radius: var(--r-card);
+}
+.logoutInfo {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+.logoutTitle {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--danger);
+}
+.logoutDesc {
+    margin: 0;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 15px;
+}
+@media (max-width: 768px) {
+  .tpuRows {
+    grid-template-columns: 1fr;
+  }
+  .tpuRow:nth-child(odd) {
+    border-right: 0;
+  }
+  .notifPreview {
+    grid-template-columns: 1fr;
+  }
+}

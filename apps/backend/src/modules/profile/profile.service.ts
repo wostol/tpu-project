@@ -143,6 +143,8 @@ export class ProfileService {
       physEdBonus: user.physEdBonus, // B-016: бонус физ-ры отдельно
       // LR7 I.06.01: бонус физ-ры за текущий семестр + метка семестра.
       physEdBonusSemester,
+      // Дата регистрации — пилюля «В клубе с …» в шапке ЛК (макет).
+      createdAt: user.createdAt.toISOString(),
       semesterCode: semester.code,
       semesterLabel: semester.label,
 

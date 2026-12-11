@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import styles from "./ProfileTabs.module.css";
+import styles from "./OverviewTab.module.css";
 import { apiRequest } from "../../auth/apiClient";
 import { useProfileData } from "../ProfileDataContext";
 import {

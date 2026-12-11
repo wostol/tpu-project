@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import styles from "./ProfileTabs.module.css";
+import styles from "./PointsHistory.module.css";
 import { apiRequest } from "../../auth/apiClient";
 import { useProfileData } from "../ProfileDataContext";
 import { getTypeMeta, formatDate, pluralizePoints } from "./pointsUtils";

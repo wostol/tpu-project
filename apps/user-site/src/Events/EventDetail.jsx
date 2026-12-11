@@ -7,7 +7,7 @@ import useEventStore, {
 } from "./eventStore";
 import { useIsAuthenticated } from "../auth/authStore";
 import { useImageLoading } from "../hooks/useLoading";
-import { EventDetailSkeleton } from "../component/Skeleton";
+import { EventDetailSkeleton } from "../components/ui/Skeleton";
 import "./EventDetail.css";
 import logo from "../image/lionsib.svg";
 import { apiRequest } from "../auth/apiClient";

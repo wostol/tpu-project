@@ -1,17 +1,20 @@
 import { useState, useEffect, useCallback } from "react";
 import styles from "./ShopPage.module.css";
-import { ShopSkeleton } from "../component/Skeleton";
-import SafeImage from "../component/SafeImage";
+import { ShopSkeleton } from "../components/ui/Skeleton";
+import SafeImage from "../components/ui/SafeImage";
 import { apiRequest } from "../auth/apiClient";
 import { imageUrl } from "../config";
 // F-023: общий toast-компонент вместо локальной копии Notification.
-import { ToastContainer, useNotifications } from "../component/Notification";
+import {
+  ToastContainer,
+  useNotifications,
+} from "../components/ui/Notification";
 import { error as logError } from "../lib/logger";
 import { useCartStore, migrateLegacyCart, cartTotalCount } from "./cartStore";
 
 // ─── Страница магазина ───
 // F-023: локальная копия <Notification/> удалена — используется общий
-// компонент src/component/Notification.jsx (было 2 дубликата кода+CSS).
+// компонент src/components/ui/Notification.jsx (было 2 дубликата кода+CSS).
 const ShopPage = () => {
   const [products, setProducts] = useState([]);
   const [status, setStatus] = useState("loading");

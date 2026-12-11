@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
-import styles from "./ProfileTabs.module.css";
-import ExitButton from "../../component/ExitButton";
-import ConfirmDialog from "../../component/ConfirmDialog";
+import styles from "./SettingsTab.module.css";
+import ExitButton from "../../components/ui/ExitButton";
+import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import { useProfileData } from "../ProfileDataContext";
 import { Lock, Bell, Mail, ArrowUpRight, Info } from "./icons";
 

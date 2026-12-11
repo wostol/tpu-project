@@ -18,18 +18,11 @@ import { createContext, useContext } from "react";
  *   userGroup     — учебная группа («8К32»);
  *   userInstitute — институт («ИШИТР»);
  *   totalPoints   — баланс (User.totalPoints; поля user.points в БД нет);
- *   lifetimePoints — накопленный итог (определяет уровень, не тратится);
- *   physEdBonus   — накопленный бонус физ-ры за всё время (LR7 I.06.01);
- *   physEdBonusSemester — бонус физ-ры за текущий семестр (LR7 I.06.01);
- *   semesterLabel — метка текущего семестра («Весенний семестр 2026»);
  *   currentLevel  — текущий уровень (camelCase: minPoints / bonusPercent);
  *   nextLevel     — следующий уровень или null, если достигнут максимум;
  *   allLevels     — все уровни по возрастанию minPoints;
  *   orders        — заказы пользователя;
- *   achievements  — полученные ачивки: компактный список [{code, awardedAt}]
- *                   из /profile/me (только личные факты, без справочника);
- *                   витрина (справочник + прогресс) — GET /profile/achievements,
- *                   вкладка «Достижения» грузит его лениво;
+ *   achievements  — личные достижения;
  *   logout        — выход из аккаунта;
  *   refreshProfile — перезагрузка GET /profile/me (после покупок/начислений).
  */
