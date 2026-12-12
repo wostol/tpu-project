@@ -171,150 +171,212 @@ const ACHIEVEMENT_CATEGORIES = [
 ];
 
 /**
- * B-031: справочник достижений. Требование владельца: ачивка за КАЖДЫЙ
- * полученный уровень (level_*, порог = minPoints уровня) + ачивки за
- * учёбу (учебно-научные мероприятия, тип 'study') + ачивки активности.
- * rule + ruleParam — условие авто-выдачи (см. domain/achievements).
+ * B-031 → полка трофеев: справочник достижений (спорт, без учёбы).
+ *
+ * Спека полки: ачивка = ПРЕДМЕТ на полке — форма (form: cup/medal/badge/
+ * plaque, «высота = вес заслуги»), табличка (title + tagline + дата),
+ * цвет категории. Пожизненные (milestone) контуры живут только пока не
+ * получены; сезонные (seasonal) сгорают с концом семестра.
+ *
+ * В КАТАЛОГЕ НЕТ:
+ *   • рубежных ачивок званий (level_bronze…) — кубок звания на полке =
+ *     проекция LevelHistory/AwardedPrize, иначе звание стояло бы дважды;
+ *   • учебных (STUDY_EVENTS_ATTENDED) — учёба вне зала славы; правило
+ *     остаётся в домене, но не сидируется (B-007: без фейковых сущностей).
+ * «Клуб открыт» — founding-грамота: REACHED_LEVEL 0, выдаётся новичку
+ * автоматически при первой синхронизации.
  */
 const ACHIEVEMENTS_SEED: Array<{
   code: string;
   title: string;
   description: string;
-  category: "level" | "study" | "activity";
+  category: "activity";
   icon: string;
   color: string;
   sortOrder: number;
   rule: string;
   ruleParam: number;
+  form: "cup" | "medal" | "badge" | "plaque";
+  tagline: string;
+  seasonal: boolean;
 }> = [
-  // Уровни программы — «для каждого получения уровня».
+  // ── Пожизненные (milestone): контур живёт, пока не получена. ──────────
   {
-    code: "level_registration",
+    code: "club_open",
     title: "Клуб открыт",
     description:
-      "Регистрация в программе «Сибирские львы» — стартовое достижение участника.",
-    category: "level",
-    icon: "Medal",
-    color: "#5aa05a",
+      "Регистрация в программе «Сибирские Львы» — полка начинается с этой грамоты.",
+    category: "activity",
+    icon: "Flag",
+    color: "#003465",
     sortOrder: 1,
     rule: "REACHED_LEVEL",
     ruleParam: 0,
+    form: "plaque",
+    tagline: "Полка началась в день регистрации",
+    seasonal: false,
   },
   {
-    code: "level_bronze",
-    title: "Бронзовый лев",
-    description: "Достигнут уровень «Бронзовый лев» — 500 накопленных баллов.",
-    category: "level",
-    icon: "Medal",
-    color: "#cd7f32",
-    sortOrder: 2,
-    rule: "REACHED_LEVEL",
-    ruleParam: 500,
-  },
-  {
-    code: "level_silver",
-    title: "Серебряный лев",
-    description:
-      "Достигнут уровень «Серебряный лев» — 1200 накопленных баллов.",
-    category: "level",
-    icon: "Medal",
-    color: "#9ea7b3",
-    sortOrder: 3,
-    rule: "REACHED_LEVEL",
-    ruleParam: 1200,
-  },
-  {
-    code: "level_gold",
-    title: "Золотой лев",
-    description: "Достигнут уровень «Золотой лев» — 2500 накопленных баллов.",
-    category: "level",
-    icon: "Trophy",
-    color: "#d4a017",
-    sortOrder: 4,
-    rule: "REACHED_LEVEL",
-    ruleParam: 2500,
-  },
-  {
-    code: "level_platinum",
-    title: "Платиновый лев",
-    description:
-      "Достигнут уровень «Платиновый лев» — 3500 накопленных баллов.",
-    category: "level",
-    icon: "Trophy",
-    color: "#7fa8c9",
-    sortOrder: 5,
-    rule: "REACHED_LEVEL",
-    ruleParam: 3500,
-  },
-  {
-    code: "level_siberian",
-    title: "Сибирский лев",
-    description: "Высший уровень программы — 5000 накопленных баллов.",
-    category: "level",
-    icon: "Trophy",
-    color: "#003466",
-    sortOrder: 6,
-    rule: "REACHED_LEVEL",
-    ruleParam: 5000,
-  },
-  // Учёба и наука — за учебно-научные мероприятия.
-  {
-    code: "study_first",
-    title: "Учёба в приоритете",
-    description:
-      "Принял участие в первом учебно-научном мероприятии: олимпиада, конференция, конкурс.",
-    category: "study",
-    icon: "GraduationCap",
-    color: "#2f7d5f",
-    sortOrder: 1,
-    rule: "STUDY_EVENTS_ATTENDED",
-    ruleParam: 1,
-  },
-  {
-    code: "study_five",
-    title: "Эрудит клуба",
-    description:
-      "Пять учебно-научных мероприятий за всё время — олимпиады, конференции, конкурсы.",
-    category: "study",
-    icon: "BookOpen",
-    color: "#2f7d5f",
-    sortOrder: 2,
-    rule: "STUDY_EVENTS_ATTENDED",
-    ruleParam: 5,
-  },
-  // Активность клуба.
-  {
-    code: "activity_first_event",
-    title: "Первый шаг",
-    description: "Посетил первое мероприятие клуба — с этого всё начинается.",
+    code: "activity_first_finish",
+    title: "Первый финиш",
+    description: "Финишируй в любом старте клуба — с этого начинается полка.",
     category: "activity",
     icon: "Flag",
     color: "#c07a00",
-    sortOrder: 1,
-    rule: "ATTENDED_EVENTS",
-    ruleParam: 1,
-  },
-  {
-    code: "activity_regular",
-    title: "Завсегдатай",
-    description: "Посетил 20 мероприятий клуба — постоянный участник.",
-    category: "activity",
-    icon: "Calendar",
-    color: "#c07a00",
     sortOrder: 2,
     rule: "ATTENDED_EVENTS",
-    ruleParam: 20,
+    ruleParam: 1,
+    form: "badge",
+    tagline: "Первый старт в карьере",
+    seasonal: false,
   },
   {
-    code: "activity_winner",
-    title: "Чемпион",
-    description: "Победил в мероприятии — первое место в протоколе.",
+    code: "activity_first_podium",
+    title: "Первый подиум",
+    description:
+      "Попади в тройку призёров любого турнира — первое призовое место.",
+    category: "activity",
+    icon: "Medal",
+    color: "#c07a00",
+    sortOrder: 3,
+    rule: "PODIUM_COUNT",
+    ruleParam: 1,
+    form: "medal",
+    tagline: "Первое призовое место",
+    seasonal: false,
+  },
+  {
+    code: "activity_first_win",
+    title: "Первая победа",
+    description: "Финишируй первым в любом турнире клуба.",
     category: "activity",
     icon: "Trophy",
     color: "#d4a017",
-    sortOrder: 3,
+    sortOrder: 4,
     rule: "WINNER_COUNT",
     ruleParam: 1,
+    form: "medal",
+    tagline: "Первая победа в карьере",
+    seasonal: false,
+  },
+  {
+    code: "activity_starts_20",
+    title: "Двадцать стартов",
+    description:
+      "Двадцать финишированных стартов за всё время — железная регулярность.",
+    category: "activity",
+    icon: "Calendar",
+    color: "#c07a00",
+    sortOrder: 5,
+    rule: "ATTENDED_EVENTS",
+    ruleParam: 20,
+    form: "badge",
+    tagline: "Серия: двадцать стартов",
+    seasonal: false,
+  },
+  {
+    code: "activity_starts_50",
+    title: "Полсотни стартов",
+    description:
+      "Пятьдесят финишированных стартов за всё время — ветеран полки.",
+    category: "activity",
+    icon: "Calendar",
+    color: "#c07a00",
+    sortOrder: 6,
+    rule: "ATTENDED_EVENTS",
+    ruleParam: 50,
+    form: "badge",
+    tagline: "Серия: пятьдесят стартов",
+    seasonal: false,
+  },
+  {
+    code: "activity_wins_5",
+    title: "Пять побед",
+    description: "Пять первых мест в протоколах за всё время.",
+    category: "activity",
+    icon: "Medal",
+    color: "#d4a017",
+    sortOrder: 7,
+    rule: "WINNER_COUNT",
+    ruleParam: 5,
+    form: "medal",
+    tagline: "Пять первых мест",
+    seasonal: false,
+  },
+  {
+    code: "activity_wins_10",
+    title: "Десять побед",
+    description: "Десять первых мест за всё время — путь чемпиона клуба.",
+    category: "activity",
+    icon: "Trophy",
+    color: "#d4a017",
+    sortOrder: 8,
+    rule: "WINNER_COUNT",
+    ruleParam: 10,
+    form: "medal",
+    tagline: "Десять первых мест",
+    seasonal: false,
+  },
+  {
+    code: "activity_cup_major",
+    title: "Кубок турнира",
+    description:
+      "Победи в топ-турнире клуба — межуниверситетском чемпионате или спартакиаде (масштаб «топовый»).",
+    category: "activity",
+    icon: "Trophy",
+    color: "#003466",
+    sortOrder: 9,
+    rule: "TOP_WINNER_COUNT",
+    ruleParam: 1,
+    form: "cup",
+    tagline: "Победа в топ-турнире",
+    seasonal: false,
+  },
+  // ── Сезонные: сгорают с концом семестра, выдача — с кодом семестра. ──
+  {
+    code: "season_champion",
+    title: "Чемпион сезона",
+    description:
+      "Лучший по очкам зачёта семестра. Кубок вручается по итогам сезона.",
+    category: "activity",
+    icon: "Trophy",
+    color: "#003466",
+    sortOrder: 10,
+    rule: "MANUAL",
+    ruleParam: 0,
+    form: "cup",
+    tagline: "Лучший зачёт сезона",
+    seasonal: true,
+  },
+  {
+    code: "season_series_6",
+    title: "Серия: 6 стартов в сезоне",
+    description:
+      "Сделай шесть стартов за один семестр — значок сгорит с концом сезона.",
+    category: "activity",
+    icon: "Calendar",
+    color: "#c07a00",
+    sortOrder: 11,
+    rule: "SEASON_ATTENDED",
+    ruleParam: 6,
+    form: "badge",
+    tagline: "Шесть стартов за семестр",
+    seasonal: true,
+  },
+  {
+    code: "season_grit",
+    title: "Волевой приз",
+    description:
+      "Займи призовое место в старте, следующем за проигранным, — награда за характер.",
+    category: "activity",
+    icon: "Medal",
+    color: "#c07a00",
+    sortOrder: 12,
+    rule: "MANUAL",
+    ruleParam: 0,
+    form: "medal",
+    tagline: "Возврат на подиум",
+    seasonal: true,
   },
 ];
 
@@ -1547,12 +1609,15 @@ async function main(): Promise<void> {
     ],
   });
 
-  /* ─── 12. Достижения (B-031): витрина профиля ─────────────────────── */
-  // Выданные ачивки демо-аккаунтов с осмысленными датами (уровневые —
-  // в дни переходов из levelHistory выше). Остальное синхронизатор
-  // SyncAchievementsUseCase идемпотентно доначислит при первом
-  // GET /profile/me — так витрина демо-пользователя покажет и полученные,
-  // и неполученные ачивки с прогрессом (3/20 мероприятий, 1450/2500...).
+  /* ─── 12. Достижения (B-031): полка трофеев ─────────────────────────── */
+  // Выдачи демо-аккаунтов: пожизненные — просто дата; сезонные — с кодом
+  // семестра (semester = 'autumn_2025' | 'spring_2026', см. shared/
+  // semester.ts: июль и август входят в весенний семестр, летнего кода
+  // больше нет; легаси-строки summer_* читаются как весна).
+  // Автосинхронизация (club_open, серии с прогрессом) доначислит при
+  // первом GET /profile/achievements. Кубки званий НЕ выдаются ачивками —
+  // они приходят из levelHistory (см. блок выше): полка показывает их
+  // проекцией LevelHistory/AwardedPrize.
   const achievementIdByCode = Object.fromEntries(
     (
       await prisma.achievement.findMany({
@@ -1562,75 +1627,69 @@ async function main(): Promise<void> {
   ) as Record<string, number>;
   await prisma.userAchievement.createMany({
     data: [
-      // Иван (Серебряный лев, lifetime 1450; 3 мероприятия, из них 2 учебных)
+      // Иван (Серебряный лев, lifetime 1450; осень 2025/26 на полке:
+      // грамота + два значка/медали; синк покажет прогресс 3/20 стартов).
       {
         userId: user.id,
-        achievementId: achievementIdByCode.level_registration,
-        awardedAt: daysFromNow(-300),
+        achievementId: achievementIdByCode.club_open,
+        awardedAt: daysFromNow(-450), // осень 2025/26
       },
       {
         userId: user.id,
-        achievementId: achievementIdByCode.level_bronze,
-        awardedAt: daysFromNow(-120),
+        achievementId: achievementIdByCode.activity_first_finish,
+        awardedAt: daysFromNow(-440), // осень 2025/26
       },
       {
         userId: user.id,
-        achievementId: achievementIdByCode.level_silver,
-        awardedAt: daysFromNow(-60),
+        achievementId: achievementIdByCode.activity_first_podium,
+        awardedAt: daysFromNow(-425), // осень 2025/26
       },
-      {
-        userId: user.id,
-        achievementId: achievementIdByCode.activity_first_event,
-        awardedAt: daysFromNow(-45),
-      },
-      // Учебная ачивка — «свежая» (выдана синхронизатором на этой неделе):
-      // в витрине подсветится зелёным бейджем «Новое» (7 дней).
-      {
-        userId: user.id,
-        achievementId: achievementIdByCode.study_first,
-        awardedAt: daysFromNow(-3),
-      },
-      // Мария (Золотой лев, lifetime 2900; победа на лыжном кроссе)
+      // Мария (капитан, Золотой лев, lifetime 2900): весна 2026 — сезонные
+      // кубок+значок и волевой приз (июль — в счёте весеннего семестра),
+      // осень 2026/27 — первая победа.
       {
         userId: captain.id,
-        achievementId: achievementIdByCode.level_registration,
+        achievementId: achievementIdByCode.club_open,
         awardedAt: daysFromNow(-400),
       },
       {
         userId: captain.id,
-        achievementId: achievementIdByCode.level_bronze,
-        awardedAt: daysFromNow(-150),
+        achievementId: achievementIdByCode.activity_first_finish,
+        awardedAt: daysFromNow(-390),
       },
       {
         userId: captain.id,
-        achievementId: achievementIdByCode.level_silver,
-        awardedAt: daysFromNow(-100),
+        achievementId: achievementIdByCode.season_series_6,
+        semester: "spring_2026",
+        awardedAt: daysFromNow(-200), // весна 2026
       },
       {
         userId: captain.id,
-        achievementId: achievementIdByCode.level_gold,
-        awardedAt: daysFromNow(-80),
+        achievementId: achievementIdByCode.season_champion,
+        semester: "spring_2026",
+        awardedAt: daysFromNow(-190), // весна 2026
       },
       {
         userId: captain.id,
-        achievementId: achievementIdByCode.activity_first_event,
-        awardedAt: daysFromNow(-160),
+        achievementId: achievementIdByCode.season_grit,
+        semester: "spring_2026", // июль = весенний семестр
+        awardedAt: daysFromNow(-135), // весна 2026 (конец июля)
       },
       {
         userId: captain.id,
-        achievementId: achievementIdByCode.activity_winner,
-        awardedAt: daysFromNow(-25),
+        achievementId: achievementIdByCode.activity_first_win,
+        awardedAt: daysFromNow(-25), // осень 2026/27
       },
-      // Дмитрий
+      // Дмитрий (болельщик)
       {
         userId: fan.id,
-        achievementId: achievementIdByCode.level_registration,
+        achievementId: achievementIdByCode.club_open,
         awardedAt: daysFromNow(-200),
       },
     ],
   });
   console.log(
-    "  ✓ достижения: 12 выданных (уровни/активность/учёба) + автосинхронизация при первом входе",
+    "  ✓ полка трофеев: каталог 12 предметов, выдано 10 (пожизненные + сезонные с семестром) + автосинхронизация при первом входе",
   );
 
   console.log("✅ Готово. Dev-login аккаунты:");

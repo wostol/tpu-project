@@ -1,45 +1,41 @@
 import React, { useId } from "react";
 import lionMaskUrl from "../image/lion/lion-mask.png";
 import lionDetailUrl from "../image/lion/lion-detail.png";
-import lionEngraveUrl from "../image/lion/lion-engraving.png";
-import lionOriginalUrl from "../image/lion/lion-original.png";
 import {
   LION_DISC,
   GHOST_STEEL,
   finishStops,
-  ENGRAVE_STEEL,
+  finishSign,
 } from "./lionFinishes";
 
 /*
- * LionSeal — медальон «один рычащий лев, шесть отделок» (ревизия v6).
+ * LionSeal v10 — медальон «один рычащий лев, шесть отделок»
+ * (параметрическая система света).
  *
- * Геометрия льва — ИСХОДНАЯ гербовая графика клуба (рычащая голова в
- * профиль с рваной гривой), приведённая к ассетам:
- *   lion-mask.png      — монохромная маска-силуэт (БЕЛЫЙ непрозрачный
- *                        лев на прозрачном фоне: в SVG-маске виден белый,
- *                        тёмный силуэт гасил металл — львы темнели);
- *   lion-detail.png    — гравюрная светотень (грива-масса темнее,
- *                        морда/пряди светлее) — кладётся OVERLAY поверх
- *                        металла: рельеф чеканки БЕЗ общего затемнения
- *                        (multiply затемнял весь силуэт);
- *   lion-engraving.png — линейный контур (отделка «Регистрация»);
- *   lion-original.png  — ОРИГИНАЛЬНАЯ эмблема клуба целиком (синий
- *                        градиент, кольцо с надписью «ТОМСКИЙ ПОЛИТЕХ ·
- *                        СИБИРСКИЕ ЛЬВЫ») — отделка «Сибирский».
+ * АССЕТЫ (v10, пересобраны из user-2 — БЕЗ гравюры):
+ *   lion-mask.png   — СПЛОШНОЙ белый силуэт: глаз/пасть НЕ вырезаны
+ *                     (в v9 вырезы просвечивали диском — «синие глаза»);
+ *   lion-detail.png — чистая светотень (грива темнее, морда светлее,
+ *                     черты — мягкие тёмные пятна) БЕЗ единой линии
+ *                     гравировки поверх рисунка.
  *
- * Медальон = диск-КОНСТАНТА (фирменный синий градиент, как родной фон
- * оригинальной эмблемы: яркая сталь → глубокий navy) + лев в отделке
- * ступени. Цвет отделки вычисляется из Level.color (B-023) на лету —
- * правка оттенка в админ-CRUD перекрашивает все медальоны сразу.
+ * ЧТО УШЛО ИЗ v6-v9:
+ *   - контурная гравировка первой ступени: «Регистрация» теперь
+ *     ПОЛНОЦЕННЫЙ СТАЛЬНОЙ металл (тот же путь отрисовки, что у всех);
+ *   - ОРИГИНАЛЬНАЯ эмблема у «Сибирского»: вершина — ПИК ЯРКОСТИ
+ *     (лучистая слоновая кость) с КОРОНОЙ и золотой каймой, а не
+ *     «платина + корона» — отдельный класс света (свечение за львом);
+ *   - три полосы блика: у каждой отделки ОДИН specular (52%).
  *
- * СИБИРСКИЙ — «в роли оригинального SVG»: эмблема клуба как есть, не
- * обрезаем, с надписью; статус финала — только ЗОЛОТАЯ КАЙМА вокруг
- * («королевский»), без короны и без стальной переотделки. Ghost —
- * приглушённый оригинал (~65 %) + замок-бейдж поверх.
+ * ЗНАКИ ФОРМЫ (читаются с 32px, «определи ступень взглядом»):
+ *   платина  — ВНУТРЕННЕЕ КОЛЬЦО-оправа (двойной рант диска);
+ *   сибирский — КОРОНА над львом + ЗОЛОТАЯ кайма + свечение.
  *
- * ghost — «будущее = приглушённое настоящее»: тот же лев, muted-сталь,
- * ~55 % opacity. Никаких пунктирных рамок: выключенный предмет, а не
- * схема-загружаемость. Замок-бейдж кладёт вызывающий компонент поверх.
+ * GHOST — единственный способ «цель/будущее»: тот же лев в muted-стали
+ * на ~55 % (тропа, полка — один и тот же ghost, см. TrophyForms).
+ *
+ * Медальон = диск-КОНСТАНТА (фирменный синий градиент) + лев в отделке
+ * ступени; цвет отделки вычисляется из Level.color (B-023) на лету.
  *
  * Не иконка, а графика: aria-hidden по умолчанию — смысл всегда
  * продублирован текстом рядом (доступность, дальтоники).
@@ -63,20 +59,18 @@ const LionSeal = ({
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const discId = `disc-${uid}`;
   const metalId = `metal-${uid}`;
+  const glowId = `glow-${uid}`;
   const maskId = `mask-${uid}`;
-  const backId = `back-${uid}`;
-  const engId = `eng-${uid}`;
-  const blurId = `blur-${uid}`;
+
+  const sign = finishSign(finish);
+  const isSiberian = sign === "crown";
 
   const stops = ghost ? GHOST_STEEL.stops : finishStops(finish, color);
   const discStops = ghost ? LION_DISC.ghostStops : LION_DISC.stops;
-  const isEngrave = finish === "engrave" && !ghost;
-  const isSiberian = finish === "siberian";
 
-  /* лев занимает центр медальона с монетным полем ~16 % */
-  const ART = { x: 19, y: 19, w: 82 };
-  /* увеличенный силуэт — мягкая стальная аура гравировки */
-  const BACK = { x: 16.6, y: 16.6, w: 87 };
+  /* лев занимает центр медальона с монетным полем ~16 %;
+     у Сибирского лев чуть ниже — над ним КОРОНА */
+  const ART = isSiberian ? { x: 21, y: 26, w: 78 } : { x: 19, y: 19, w: 82 };
 
   const discStopEls = discStops.map(([off, c]) => (
     <stop key={off} offset={off} stopColor={c} />
@@ -98,19 +92,23 @@ const LionSeal = ({
           {discStopEls}
         </radialGradient>
 
-        {/* металл отделки: стопы из Level.color, свет сверху-слева */}
+        {/* металл отделки: ЕДИНАЯ формула из Level.color,
+            ОДИН specular (44% → 52% → 58%) */}
         <linearGradient id={metalId} x1="0" y1="0" x2="1" y2="1">
           {stops.map(([off, c]) => (
             <stop key={off} offset={off} stopColor={c} />
           ))}
         </linearGradient>
 
-        {/* мягкий блюр ауры гравировки */}
-        <filter id={blurId} x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="1.5" />
-        </filter>
+        {/* свечение Сибирского: отдельный КЛАСС СВЕТА — не отражающий
+            металл, а лучистый источник за львом (пик яркости) */}
+        <radialGradient id={glowId} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="rgba(255, 243, 210, 0.55)" />
+          <stop offset="55%" stopColor="rgba(255, 236, 190, 0.22)" />
+          <stop offset="100%" stopColor="rgba(255, 236, 190, 0)" />
+        </radialGradient>
 
-        {/* маска-силуэт тела */}
+        {/* сплошная маска-силуэт тела (без вырезов) */}
         <mask
           id={maskId}
           maskUnits="userSpaceOnUse"
@@ -128,51 +126,12 @@ const LionSeal = ({
             preserveAspectRatio="xMidYMid meet"
           />
         </mask>
-
-        {/* увеличенный силуэт — аура за кромкой */}
-        <mask
-          id={backId}
-          maskUnits="userSpaceOnUse"
-          x="0"
-          y="0"
-          width="120"
-          height="120"
-        >
-          <image
-            href={lionMaskUrl}
-            x={BACK.x}
-            y={BACK.y}
-            width={BACK.w}
-            height={BACK.w}
-            preserveAspectRatio="xMidYMid meet"
-          />
-        </mask>
-
-        {/* линейный контур — отделка «Регистрация» */}
-        <mask
-          id={engId}
-          maskUnits="userSpaceOnUse"
-          x="0"
-          y="0"
-          width="120"
-          height="120"
-        >
-          <image
-            href={lionEngraveUrl}
-            x={ART.x}
-            y={ART.y}
-            width={ART.w}
-            height={ART.w}
-            preserveAspectRatio="xMidYMid meet"
-          />
-        </mask>
       </defs>
 
-      {/* ДИСК — константа бренда на всех шести ступенях. У Сибирского
-          кромка ЗОЛОТАЯ (гербовый финал отличим от платины на любом
-          размере, включая ghost) */}
+      {/* ДИСК — константа бренда на всех шести ступенях */}
       <circle cx="60" cy="60" r="57" fill={`url(#${discId})`} />
       {isSiberian ? (
+        /* Сибирский: ЗОЛОТАЯ кайма финала (гербовый статус) */
         <circle
           cx="60"
           cy="60"
@@ -182,6 +141,29 @@ const LionSeal = ({
           strokeWidth="2.2"
           opacity={ghost ? 0.6 : 0.95}
         />
+      ) : sign === "bezel" ? (
+        /* Платина: ЗНАК ФОРМЫ — двойная оправа: обычная кромка +
+           ВНУТРЕННЕЕ КОЛЬЦО. Читается с 32px («у платины лишний рант») */
+        <>
+          <circle
+            cx="60"
+            cy="60"
+            r="55.5"
+            fill="none"
+            stroke={LION_DISC.rim}
+            strokeWidth="1.4"
+          />
+          <circle
+            cx="60"
+            cy="60"
+            r="47.5"
+            fill="none"
+            stroke={
+              ghost ? "rgba(200, 216, 231, 0.5)" : "rgba(234, 242, 250, 0.85)"
+            }
+            strokeWidth="2.6"
+          />
+        </>
       ) : (
         <circle
           cx="60"
@@ -193,62 +175,58 @@ const LionSeal = ({
         />
       )}
 
-      {isSiberian ? (
-        /* СИБИРСКИЙ: оригинальная эмблема клуба КАК ЕСТЬ — кольцо с
-           надписью «ТОМСКИЙ ПОЛИТЕХ · СИБИРСКИЕ ЛЬВЫ», родной синий
-           градиент. Не обрезаем, не переокрашиваем: корону убрали,
-           «королевскость» несёт золотая кайма. Ghost — приглушённый
-           оригинал: надпись обещания читается даже выключенной. */
+      {/* Сибирский: СВЕЧЕНИЕ за львом (лучистый класс света, пик) */}
+      {isSiberian && !ghost && (
+        <circle cx="60" cy="64" r="33" fill={`url(#${glowId})`} />
+      )}
+
+      {/* ЛЕВ: сплошная маска + металл ступени + чистая светотень.
+          Сталь — тот же путь (полноценный металл, не контур!).
+          OVERLAY (не multiply): рельеф гривы читается, металл не
+          темнеет. У Сибирского светотень слабее — пик не гасится. */}
+      <g opacity={ghost ? GHOST_STEEL.opacity : 1}>
+        <g mask={`url(#${maskId})`}>
+          <rect
+            x="0"
+            y="0"
+            width="120"
+            height="120"
+            fill={`url(#${metalId})`}
+          />
+        </g>
         <image
-          href={lionOriginalUrl}
-          x="3"
-          y="3"
-          width="114"
-          height="114"
+          href={lionDetailUrl}
+          x={ART.x}
+          y={ART.y}
+          width={ART.w}
+          height={ART.w}
           preserveAspectRatio="xMidYMid meet"
-          opacity={ghost ? GHOST_STEEL.siberianOpacity : 1}
+          opacity={isSiberian ? 0.6 : 0.85}
+          style={{ mixBlendMode: "overlay" }}
         />
-      ) : isEngrave ? (
-        /* РЕГИСТРАЦИЯ: гравировка — тонкий контур, без заливки.
-           Силуэт держит мягкая стальная аура за кромкой + лёгкий
-           намёк заливки. */
-        <>
-          <g mask={`url(#${backId})`} filter={`url(#${blurId})`} opacity="0.2">
-            <rect x="0" y="0" width="120" height="120" fill={ENGRAVE_STEEL} />
-          </g>
-          <g
-            mask={`url(#${maskId})`}
-            opacity={ghost ? GHOST_STEEL.opacity : 0.05}
-          >
-            <rect x="0" y="0" width="120" height="120" fill={ENGRAVE_STEEL} />
-          </g>
-          <g mask={`url(#${engId})`} opacity={ghost ? GHOST_STEEL.opacity : 1}>
-            <rect x="0" y="0" width="120" height="120" fill={ENGRAVE_STEEL} />
-          </g>
-        </>
-      ) : (
-        /* МЕТАЛЛ ступени по маске-силуэту + светотень чеканки.
-           OVERLAY (не multiply!): рельеф гривы читается, но металл не
-           темнеет — лев остаётся светлым на синем диске. */
-        <g opacity={ghost ? GHOST_STEEL.opacity : 1}>
-          <g mask={`url(#${maskId})`}>
-            <rect
-              x="0"
-              y="0"
-              width="120"
-              height="120"
-              fill={`url(#${metalId})`}
-            />
-          </g>
-          <image
-            href={lionDetailUrl}
-            x={ART.x}
-            y={ART.y}
-            width={ART.w}
-            height={ART.w}
-            preserveAspectRatio="xMidYMid meet"
-            opacity="0.85"
-            style={{ mixBlendMode: "overlay" }}
+      </g>
+
+      {/* Сибирский: КОРОНА над львом — «коронованный знак статуса».
+          Три зубца + ободок, золото с плотной обводкой: крупный знак
+          читается и в 32px. Ghost — приглушённая, но узнаваемая. */}
+      {isSiberian && (
+        <g opacity={ghost ? 0.6 : 1}>
+          <path
+            d="M41.5 24 L41.5 13.5 L48 18.2 L51.5 9.2 L55.5 15.8 L60 7.8 L64.5 15.8 L68.5 9.2 L72 18.2 L78.5 13.5 L78.5 24 Z"
+            fill={LION_DISC.goldRim}
+            stroke="#8A6201"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          <rect
+            x="41.5"
+            y="22.6"
+            width="37"
+            height="3.4"
+            rx="1.4"
+            fill={LION_DISC.goldRim}
+            stroke="#8A6201"
+            strokeWidth="0.9"
           />
         </g>
       )}

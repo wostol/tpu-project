@@ -10,9 +10,17 @@
  *   REACHED_LEVEL         — lifetimePoints ≥ ruleParam (порог уровня);
  *   ATTENDED_EVENTS       — посещено мероприятий ≥ ruleParam
  *                           (EventRegistration.status = 'attended');
- *   STUDY_EVENTS_ATTENDED — посещено учебно-научных мероприятий ≥ ruleParam
- *                           (тип события code = 'study');
+ *   STUDY_EVENTS_ATTENDED — НЕ СИДИРУЕТСЯ (учёба вне зала славы полки
+ *                           трофеев); правило остаётся в домене — нулевая
+ *                           стоимость, ни одна строка каталога его не
+ *                           использует (иначе фейк, с которым воюет B-007);
  *   WINNER_COUNT          — побед (result = 'winner') ≥ ruleParam;
+ *   PODIUM_COUNT          — призовых мест (result = 'prize' | 'winner') ≥ ruleParam;
+ *   TOP_WINNER_COUNT      — побед в топ-турнирах (Event.tier = 'top') ≥ ruleParam
+ *                           («Кубок турнира» — крупный якорь ряда);
+ *   SEASON_ATTENDED       — стартов за ТЕКУЩИЙ семестр ≥ ruleParam
+ *                           (сезонная цель: сгорает с концом семестра,
+ *                           выдача — с UserAchievement.semester);
  *   MANUAL                — вручную (авто-выдача не применяется).
  */
 
@@ -26,6 +34,12 @@ export interface AchievementStats {
   studyEventsAttended: number;
   /** Побед в мероприятиях (result = 'winner'). */
   winnerResults: number;
+  /** Призовых мест (result = 'prize' или 'winner'). */
+  podiumResults: number;
+  /** Побед в топ-турнирах (result = 'winner' и Event.tier = 'top'). */
+  topWinnerResults: number;
+  /** Посещено мероприятий в ТЕКУЩЕМ семестре (seasonal, shared/semester.ts). */
+  attendedThisSemester: number;
 }
 
 /** Минимальная форма ачивки, нужная для оценки правила. */
@@ -45,7 +59,10 @@ export interface AchievementProgress {
 const isCountingRule = (rule: string) =>
   rule === "ATTENDED_EVENTS" ||
   rule === "STUDY_EVENTS_ATTENDED" ||
-  rule === "WINNER_COUNT";
+  rule === "WINNER_COUNT" ||
+  rule === "PODIUM_COUNT" ||
+  rule === "TOP_WINNER_COUNT" ||
+  rule === "SEASON_ATTENDED";
 
 /** Текущее значение счётчика для правила (без порога). */
 export const ruleCurrentValue = (
@@ -61,6 +78,12 @@ export const ruleCurrentValue = (
       return stats.studyEventsAttended;
     case "WINNER_COUNT":
       return stats.winnerResults;
+    case "PODIUM_COUNT":
+      return stats.podiumResults;
+    case "TOP_WINNER_COUNT":
+      return stats.topWinnerResults;
+    case "SEASON_ATTENDED":
+      return stats.attendedThisSemester;
     default:
       return 0;
   }
@@ -77,7 +100,7 @@ export const isRuleSatisfied = (
   const target = Math.max(0, achievement.ruleParam);
   if (target === 0) {
     // Порог 0 у автоматических правил считаем выполненным сразу
-    // (например, «Регистрация в клубе», REACHED_LEVEL 0).
+    // (например, «Клуб открыт», REACHED_LEVEL 0).
     return true;
   }
   return ruleCurrentValue(achievement, stats) >= target;

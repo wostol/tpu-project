@@ -1,9 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma.service";
+import { currentSemester } from "../../../../shared/semester";
 import type {
   AchievementRow,
   AchievementStats,
+  AchievementForm,
   AchievementsRepositoryPort,
   AwardedAchievementRow,
 } from "../../../../application/ports/repositories/achievements.repository.port";
@@ -11,9 +13,10 @@ import type {
 /**
  * PrismaAchievementsRepository — реализация порта витрины достижений (B-031).
  *
- * 3НФ: категория приходит include'ом справочника (код+имя), учебная
- * активность считается через event.eventType.code = 'study' — без
- * дублирования домена кодов в строках.
+ * 3НФ: категория приходит include'ом справочника (код+имя). Сезонные
+ * счётчики (SEASON_ATTENDED / attendedThisSemester) считаются по границам
+ * currentSemester() из shared/semester.ts — «куда падает лето» зафиксировано
+ * в одном месте, полка трофеев и экспорт B-022 считают одинаково.
  */
 @Injectable()
 export class PrismaAchievementsRepository implements AchievementsRepositoryPort {
@@ -40,6 +43,9 @@ export class PrismaAchievementsRepository implements AchievementsRepositoryPort 
       sortOrder: r.sortOrder,
       rule: r.rule,
       ruleParam: r.ruleParam,
+      form: r.form as AchievementForm,
+      tagline: r.tagline,
+      seasonal: r.seasonal,
     }));
   }
 
@@ -53,17 +59,22 @@ export class PrismaAchievementsRepository implements AchievementsRepositoryPort 
       achievementId: r.achievementId,
       code: r.achievement.code,
       awardedAt: r.awardedAt,
+      semester: r.semester,
     }));
   }
 
-  async award(userId: string, achievementId: number): Promise<boolean> {
+  async award(
+    userId: string,
+    achievementId: number,
+    semester: string | null = null,
+  ): Promise<boolean> {
     try {
       await this.prisma.userAchievement.create({
-        data: { userId, achievementId },
+        data: { userId, achievementId, semester },
       });
       return true;
     } catch (err) {
-      // Идемпотентность: пара уже выдана — это не ошибка.
+      // Идемпотентность: пара уже выдана (в этом семестре) — не ошибка.
       if (
         err instanceof Prisma.PrismaClientKnownRequestError &&
         err.code === "P2002"
@@ -75,31 +86,62 @@ export class PrismaAchievementsRepository implements AchievementsRepositoryPort 
   }
 
   async getStats(userId: string): Promise<AchievementStats> {
-    const [user, attendedEvents, studyEventsAttended, winnerResults] =
-      await Promise.all([
-        this.prisma.user.findUnique({
-          where: { id: userId },
-          select: { lifetimePoints: true },
-        }),
-        this.prisma.eventRegistration.count({
-          where: { userId, status: "attended" },
-        }),
-        this.prisma.eventRegistration.count({
-          where: {
-            userId,
-            status: "attended",
-            event: { eventType: { code: "study" } },
-          },
-        }),
-        this.prisma.eventRegistration.count({
-          where: { userId, result: "winner" },
-        }),
-      ]);
+    // Сезонные цели считаются по ТЕКУЩЕМУ семестру (shared/semester.ts).
+    const semester = currentSemester();
+    const [
+      user,
+      attendedEvents,
+      studyEventsAttended,
+      winnerResults,
+      podiumResults,
+      topWinnerResults,
+      attendedThisSemester,
+    ] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { lifetimePoints: true },
+      }),
+      this.prisma.eventRegistration.count({
+        where: { userId, status: "attended" },
+      }),
+      this.prisma.eventRegistration.count({
+        where: {
+          userId,
+          status: "attended",
+          event: { eventType: { code: "study" } },
+        },
+      }),
+      this.prisma.eventRegistration.count({
+        where: { userId, result: "winner" },
+      }),
+      this.prisma.eventRegistration.count({
+        where: { userId, result: { in: ["prize", "winner"] } },
+      }),
+      this.prisma.eventRegistration.count({
+        where: {
+          userId,
+          result: "winner",
+          event: { tier: "top" },
+        },
+      }),
+      this.prisma.eventRegistration.count({
+        where: {
+          userId,
+          status: "attended",
+          // Семестр стартовой серии — по ДАТЕ МЕРОПРИЯТИЯ, а не по дате
+          // заявки: регистрация могла быть в прошлом семестре.
+          event: { startDate: { gte: semester.from, lt: semester.to } },
+        },
+      }),
+    ]);
     return {
       lifetimePoints: user?.lifetimePoints ?? 0,
       attendedEvents,
       studyEventsAttended,
       winnerResults,
+      podiumResults,
+      topWinnerResults,
+      attendedThisSemester,
     };
   }
 }

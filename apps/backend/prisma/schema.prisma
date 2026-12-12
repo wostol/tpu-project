@@ -409,18 +409,33 @@ model AchievementCategory {
 }
 
 // B-031: справочник «Достижения» — витрина в профиле (ТЗ FA.05).
-// Каждая ачивка — атомарная строка; условие автоматической выдачи —
-// правило (rule) + атомарный порог (ruleParam).
+// Спортивная полка трофеев (спека полки): ачивка = предмет на полке —
+// силуэт формы (form), табличка (title + tagline + дата), цвет ступени/категории.
+// Условие автоматической выдачи — правило (rule) + атомарный порог (ruleParam):
 //   REACHED_LEVEL         — ruleParam = порог lifetimePoints уровня;
 //   ATTENDED_EVENTS       — ruleParam = сколько мероприятий посетить;
-//   STUDY_EVENTS_ATTENDED — ruleParam = сколько учебно-научных мероприятий;
+//   STUDY_EVENTS_ATTENDED — НЕ СИДИРУЕТСЯ (учёба вне зала славы); enum
+//                           остаётся в БД — нулевая стоимость, ни одна строка
+//                           его не использует (иначе фейк B-007);
 //   WINNER_COUNT          — ruleParam = сколько побед (result = winner);
+//   PODIUM_COUNT          — ruleParam = сколько призовых мест (prize|winner);
+//   TOP_WINNER_COUNT      — ruleParam = победы в топ-турнирах (Event.tier = top);
+//   SEASON_ATTENDED       — ruleParam = стартов за ТЕКУЩИЙ семестр (сезонная);
 //   MANUAL                — только вручную (ruleParam игнорируется).
-// «Для каждого получения уровня — ачивка»: строки level_* seeded из
-// LEVELS (коды уровней), выдача синхронизируется автоматически.
+// Кубки званий — НЕ ачивки: полка показывает их проекцией LevelHistory/
+// AwardedPrize (иначе звание стояло бы на полке дважды); рубежные level_*
+// из сида удалены. «Клуб открыт» — founding-грамота (plaque, ruleParam 0:
+// выдаётся автоматически при первой синхронизации новичка).
+enum AchievementForm {
+  cup     // кубок: звания, топ-турниры, чемпион сезона
+  medal   // медаль на ленте: победы/призы
+  badge   // значок/нашивка: серии стартов
+  plaque  // грамота/плашка: ручные («Клуб открыт»)
+}
+
 model Achievement {
   id          Int                  @id @default(autoincrement())
-  code        String               @unique // level_bronze | study_first | ...
+  code        String               @unique // club_open | activity_first_finish | ...
   title       String
   description String
   categoryId  Int
@@ -431,23 +446,39 @@ model Achievement {
   sortOrder   Int                  @default(0)
   rule        String               @default("MANUAL")
   ruleParam   Int                  @default(0)
+  // Полка трофеев: силуэт предмета — «высота = вес заслуги» (кубки выше
+  // медалей, медали выше значков) и источник SVG на фронте.
+  form        AchievementForm      @default(badge)
+  // Короткая человеческая строка таблички («Первая победа в карьере»);
+  // полное условие остаётся в description и уходит в drawer.
+  tagline     String?
+  // Сезонная цель: сгорает с концом семестра, выдаётся с UserAchievement.semester.
+  // Пожизненные (milestone) — seasonal = false, контур живёт только пока не получена.
+  seasonal    Boolean              @default(false)
   userAchievements UserAchievement[]
 
   @@index([categoryId])
 }
 
-// B-031: выданные достижения — M2M «пользователь ↔ ачивка». Уникальность
-// (userId, achievementId) = ачивка выдаётся один раз (идемпотентный sync).
+// B-031: выданные достижения — M2M «пользователь ↔ ачивка».
+// Полка трофеев: у сезонных выдача привязана к семестру (semester = код
+// вида 'autumn_2025' | 'spring_2026' | 'summer_2026' из shared/semester.ts) —
+// «чемпион сезона» выдаётся каждому семестру свой. У пожизненных semester = NULL.
+// Уникальность — ДВА частичных индекса (созданы миграцией
+// ..._trophy_shelf_seasons, Prisma DSL не умеет partial unique):
+//   user_achievement_lifetime_uniq ON (userId, achievementId) WHERE semester IS NULL;
+//   user_achievement_season_uniq   ON (userId, achievementId, semester) WHERE semester IS NOT NULL.
 model UserAchievement {
   id            Int      @id @default(autoincrement())
   userId        String
   achievementId Int
   awardedAt     DateTime @default(now())
+  // Код семестра выдачи (NULL = пожизненная ачивка).
+  semester      String?
 
   user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, achievementId])
   @@index([userId])
   @@index([achievementId])
 }

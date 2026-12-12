@@ -234,7 +234,8 @@ function ProfilePage() {
   // История переходов по уровням (B-019: GET /profile/me → levelHistory) —
   // даты «получено …» на узлах метро-тропы вкладки «Достижения».
   const levelHistory = useMemo(
-    () => (Array.isArray(mergedUser?.levelHistory) ? mergedUser.levelHistory : []),
+    () =>
+      Array.isArray(mergedUser?.levelHistory) ? mergedUser.levelHistory : [],
     [mergedUser],
   );
 

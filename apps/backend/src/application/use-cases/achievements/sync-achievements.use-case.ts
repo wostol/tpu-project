@@ -10,6 +10,10 @@ import {
   isRuleSatisfied,
   ruleProgress,
 } from "../../../domain/achievements/achievement-rules";
+import {
+  currentSemester,
+  normalizeSemesterCode,
+} from "../../../shared/semester";
 import { AchievementAwarded } from "../../../domain/user/events/achievement-awarded.event";
 
 /**
@@ -21,6 +25,12 @@ import { AchievementAwarded } from "../../../domain/user/events/achievement-awar
  * датами получения и прогрессом к неполученным (контракт
  * GET /profile/achievements; в /profile/me отдаётся только компактный
  * список фактов получения).
+ *
+ * Полка трофеев: пожизненные (milestone) — выдаются один раз навсегда;
+ * сезонные — выдаются в рамках ТЕКУЩЕГО семестра (UserAchievement.semester
+ * = код из shared/semester.ts), витрина отвечает про текущий сезон:
+ * achieved = «выдан в этом семестре», выдача в прошлых сезонах — факт
+ * летописи, который фронт читает из /profile/me.
  *
  * Кто вызывает:
  *   • AchievementsHandler (шина) — после начисления баллов / отметки
@@ -46,28 +56,65 @@ export class SyncAchievementsUseCase {
     options?: { notify?: boolean },
   ): Promise<AchievementView[]> {
     const notify = options?.notify ?? true;
+    const semester = currentSemester();
 
     const [catalog, stats, awarded] = await Promise.all([
       this.achievements.findAll(),
       this.achievements.getStats(userId),
       this.achievements.findAwarded(userId),
     ]);
-    const awardedAtById = new Map(
-      awarded.map((a) => [a.achievementId, a.awardedAt]),
-    );
+
+    // Все выдачи, сгруппированные по ачивке: у сезонных строк несколько
+    // (по семестру), у пожизненных — одна.
+    const rowsByAchievement = new Map<number, typeof awarded>();
+    for (const row of awarded) {
+      const list = rowsByAchievement.get(row.achievementId) ?? [];
+      list.push(row);
+      rowsByAchievement.set(row.achievementId, list);
+    }
 
     const view: AchievementView[] = [];
     const newlyAwarded: AchievementRow[] = [];
 
     for (const ach of catalog) {
-      const alreadyAt = awardedAtById.get(ach.id) ?? null;
-      let awardedAt = alreadyAt;
+      const rows = rowsByAchievement.get(ach.id) ?? [];
+      let awardedAt: string | null = null;
+      let awardedSemester: string | null = null;
 
-      if (!alreadyAt && isRuleSatisfied(ach, stats)) {
-        const created = await this.achievements.award(userId, ach.id);
-        if (created) {
-          awardedAt = new Date();
-          newlyAwarded.push(ach);
+      if (ach.seasonal) {
+        // Сезонная цель: «выдана» = выдана в ТЕКУЩЕМ семестре; контур
+        // текущего сезона. Выдачи прошлых сезонов — летопись /profile/me.
+        // Легаси-код summer_YYYY — это та же весна (normalizeSemesterCode):
+        // выдачи до свёртки лета в весну не перевыдаются повторно.
+        const currentRow = rows.find(
+          (r) => normalizeSemesterCode(r.semester) === semester.code,
+        );
+        if (!currentRow && isRuleSatisfied(ach, stats)) {
+          const created = await this.achievements.award(
+            userId,
+            ach.id,
+            semester.code,
+          );
+          if (created) {
+            awardedAt = new Date().toISOString();
+            awardedSemester = semester.code;
+            newlyAwarded.push(ach);
+          }
+        } else if (currentRow) {
+          awardedAt = currentRow.awardedAt.toISOString();
+          awardedSemester = currentRow.semester;
+        }
+      } else {
+        // Пожизненная: одна выдача на пару (userId, achievementId).
+        const already = rows[0];
+        if (!already && isRuleSatisfied(ach, stats)) {
+          const created = await this.achievements.award(userId, ach.id, null);
+          if (created) {
+            awardedAt = new Date().toISOString();
+            newlyAwarded.push(ach);
+          }
+        } else if (already) {
+          awardedAt = already.awardedAt.toISOString();
         }
       }
 
@@ -80,8 +127,13 @@ export class SyncAchievementsUseCase {
         categoryName: ach.categoryName,
         icon: ach.icon,
         color: ach.color,
+        rule: ach.rule,
+        form: ach.form,
+        tagline: ach.tagline,
+        seasonal: ach.seasonal,
         achieved: awardedAt != null,
-        awardedAt: awardedAt ? awardedAt.toISOString() : null,
+        awardedAt,
+        semester: awardedSemester,
         progress: awardedAt ? null : ruleProgress(ach, stats),
       });
     }

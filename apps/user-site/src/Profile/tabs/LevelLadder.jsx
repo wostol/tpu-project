@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useId } from "react";
+import React, { useEffect, useMemo, useRef, useState, useId } from "react";
 import { Link } from "react-router-dom";
 import styles from "./LevelLadder.module.css";
 import { useProfileData } from "../ProfileDataContext";
@@ -114,6 +114,25 @@ const useLayoutMode = () => {
     };
   }, []);
   return mode;
+};
+
+/* Реальная px-ширина гео-бокса (тропа/серпантин): подписи считаются в
+ * ПИКСЕЛЯХ контейнера, а не в юнитах viewBox. При узких окнах (900px)
+ * сдвиги и ширины подписей больше не «съезжают» относительно мест —
+ * масштаб k = фактическая ширина / viewBox. */
+const useBoxWidth = (ref, mode) => {
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver((entries) => {
+      const cr = entries[0].contentRect;
+      if (cr.width > 0) setW(Math.round(cr.width));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, mode]);
+  return w;
 };
 
 /* ── элементы узла ────────────────────────────────────────────────────── */
@@ -321,34 +340,59 @@ const LevelLadder = () => {
   /* Кластеры близких узлов (пропорциональные дистанции сжимают старт
      в плотную группу) чередуем СВЕРХ/СНИЗ от тропы и сужаем колонку
      подписи до «своего» сегмента со сдвигом — подписи не слипаются,
-     как на метро-схемах. Печать всегда остаётся НА тропе. */
+     как на метро-схемах. Печать всегда остаётся НА тропе.
+
+     ПИКСЕЛИ, НЕ ЮНИТЫ: сдвиги считаются в px реального контейнера
+     (k = measuredW / geoWidth), соседи — ПРОСТРАНСТВЕННЫЕ по x,
+     в серпантине — в пределах СВОЕГО ряда (путь разворачивается:
+     верхний ряд идёт справа налево, «сосед по последовательности»
+     здесь — не сосед по горизонтали). Это чинит наезд подписей
+     «Золотой/Сибирский» при 900px и уже при 768px. */
   const activePts = mode === "serp" ? serpPts : trailPts;
   const geoWidth = mode === "serp" ? SERP_GEO.width : TRAIL_GEO.width;
+  const geoRef = useRef(null);
+  const measuredW = useBoxWidth(geoRef, mode);
   const labelGeom = useMemo(() => {
     const FULL_W = 152;
     const TIGHT_W = 126;
-    const res = [];
+    const k = measuredW > 0 ? measuredW / geoWidth : 1;
+    const W = measuredW > 0 ? measuredW : geoWidth;
+    const res = new Array(n).fill(null);
+    /* ряды: серпантин — нижний (0..2) и верхний (3..5); тропа — один */
+    const rows = [];
+    if (mode === "serp") {
+      rows.push([...Array(Math.min(3, n)).keys()]);
+      if (n > 3) rows.push([...Array(n - 3).keys()].map((j) => j + 3));
+    } else {
+      rows.push([...Array(n).keys()]);
+    }
     let last = "below";
-    for (let i = 0; i < n; i++) {
-      const x = activePts[i].x;
-      const gL = i > 0 ? x - activePts[i - 1].x : Infinity;
-      const gR = i < n - 1 ? activePts[i + 1].x - x : Infinity;
-      const tight = Math.min(gL, gR) < 175;
-      /* чередование направление ↔ в кластере */
-      const dir = tight ? (last === "below" ? "above" : "below") : "below";
-      if (tight) last = dir;
-      else last = "below";
-      const w = tight ? TIGHT_W : FULL_W;
-      const centered = x - w / 2;
-      let left = centered;
-      if (i > 0) left = Math.max(left, (activePts[i - 1].x + x) / 2 + 6);
-      if (i < n - 1)
-        left = Math.min(left, (x + activePts[i + 1].x) / 2 - w - 6);
-      left = Math.min(Math.max(left, 8), geoWidth - w - 8);
-      res.push({ dir, w, shift: Math.round(left - centered) });
+    for (const row of rows) {
+      const sortedRow = [...row].sort(
+        (a, b) => activePts[a].x - activePts[b].x,
+      );
+      sortedRow.forEach((i, j) => {
+        const x = activePts[i].x * k;
+        const prevX = j > 0 ? activePts[sortedRow[j - 1]].x * k : null;
+        const nextX =
+          j < sortedRow.length - 1 ? activePts[sortedRow[j + 1]].x * k : null;
+        const gL = prevX == null ? Infinity : x - prevX;
+        const gR = nextX == null ? Infinity : nextX - x;
+        const tight = Math.min(gL, gR) < 175;
+        const dir = tight ? (last === "below" ? "above" : "below") : "below";
+        if (tight) last = dir;
+        else last = "below";
+        const w = tight ? TIGHT_W : FULL_W;
+        let left = x - w / 2;
+        if (prevX != null) left = Math.max(left, (prevX + x) / 2 + 6);
+        if (nextX != null) left = Math.min(left, (x + nextX) / 2 - w - 6);
+        left = Math.min(Math.max(left, 8), W - w - 8);
+        res[i] = { dir, w, shift: Math.round(left - (x - w / 2)) };
+      });
+      last = "below";
     }
     return res;
-  }, [activePts, n, geoWidth]);
+  }, [activePts, n, geoWidth, measuredW, mode]);
 
   /* Узел тропы/серпантина: общий рендер; печать на тропе, подписи —
      своей колонкой (ширина/сдвиг посчитаны выше). Метки «Старт»/
@@ -445,7 +489,7 @@ const LevelLadder = () => {
         </div>
 
         {mode === "curve" ? (
-          <div className={styles.trailBox}>
+          <div className={styles.trailBox} ref={geoRef}>
             {/* фон — сгенерированная картина сибирского хребта
                 (CSS, .trailBox::before + оверлеи ::after); тропа — svg */}
             <svg
@@ -501,7 +545,7 @@ const LevelLadder = () => {
         ) : mode === "serp" ? (
           /* серпантин ≤1100 px: направление задают метки «Старт»/«Вершина»
              у крайних узлов — стрелки поворота больше не нужны */
-          <div className={styles.serpBox}>
+          <div className={styles.serpBox} ref={geoRef}>
             <svg
               className={styles.serpSvg}
               viewBox={`0 0 ${SERP_GEO.width} ${SERP_GEO.height}`}
