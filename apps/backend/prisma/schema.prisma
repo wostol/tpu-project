@@ -14,6 +14,39 @@
 // Осознанные денормализации (обоснование в docs/DATABASE-3NF.md):
 //   User.totalPoints/lifetimePoints/physEdBonus/physEdBonusPercent,
 //   User.currentLevelId, Order.totalPoints, OrderItem.* (снапшот покупки).
+//
+// ─── Этапы 1–3 плана DATABASE-FINAL-PLAN (ред. 3) ──────────────────────────
+// Этап 1 «Безопасное основание»: ПДн-факт у User, refund-связи PointsHistory,
+//   Level.code NOT NULL, композитные индексы §6, справочники Sport/Size/
+//   Season/PickupPoint (DiscountRule снят — К6 аудита 2).
+// Этап 2 «Спорт, медиа, конфигурация событий»: Event.sportId + наследование
+//   состава от вида спорта, coverKey, allowTeams/teamMin/MaxSize/maxTeams;
+//   category и teamName удалены (D4/D21).
+// Этап 3 «Варианты и размеры»: ShopItemVariant — носитель остатка, у товара
+//   stock снят, у строки заказа variantId + снапшот sizeLabel (D16).
+//
+// ─── Этапы 4–7 плана DATABASE-FINAL-PLAN (ред. 3) — этот пакет ───────────
+// Этап 4 «Политика повторного входа»: глобальные уникальности (userId,eventId)
+//   и (teamId,userId) сняты, вместо них частичные SQL-индексы К1/К2
+//   (повторный вход D6, одна команда на событие D5); К3 ИСПРАВЛЕН
+//   (миграция 20261213120000): капитанов на событии — СТОЛЬКО, СКОЛЬКО
+//   КОМАНД; единственный капитан команды держит Team.captainId;
+//   TeamMember.eventId + decidedAt/By + статус left; cancelledAt/cancelReason
+//   у регистрации; Team.captainId → RESTRICT (история команд не сносится).
+// Этап 5 «ЖЦ заказа» (решение К4: 8 кодов статусов — канон, §3.6 плана
+//   переписана): OrderStatusHistory — таймлайн и источник дат; точка выдачи
+//   + снапшот адреса (D17); pickupReminderSentAt/Count (D19 — напоминание
+//   руками админа, без cron); cancelReason (D8/D20); number TPU-<год>-<№>.
+// Этап 6 «Достижения и сезоны»: UserAchievement.seasonId (FK на Season)
+//   заменил строковый код семестра, awardedTarget — снапшот порога (D14);
+//   чистка К5 — научных и рубежных ачивок в сиде нет (кубки званий —
+//   проекция LevelHistory/AwardedPrize, не ачивки).
+// Этап 7 «Контент и почта»: NewsPost (D1 — блок новостей в «Мероприятиях»),
+//   linkType/linkId/readAt/dedupeKey у уведомлений, User.avatarKey (D11).
+//   SMTP ТПУ/шаблоны/плашка ПДн — код и env, БД не меняют.
+// CHECK-ограничения и частичные уникальные индексы живут ТОЛЬКО в
+// SQL-миграциях 20261212100000/100500/101000 и 20261212110000/110500/
+// 111000/111500 — docs/DATABASE-3NF.md.
 
 generator client {
   provider = "prisma-client-js"
@@ -64,6 +97,15 @@ model User {
   physEdBonusPercent Int @default(0)
   // B-012: ID из SSO ТПУ (UUID/числовой — храним строкой, ТПУ не фиксирует тип).
   tpuId        String?  @unique
+  // Этап 1 (§3.1 плана): ФАКТ согласия на обработку ПДн — фиксируется плашкой
+  // при первом входе через ТПУ (неблокирующей), повторно — при смене версии
+  // текста. NULL = согласие ещё не спрашивали. Все три поля пишутся разом.
+  pdConsentAt       DateTime?
+  pdConsentVersion  String? // версия текста на момент принятия
+  pdConsentSource   String? // откуда факт: sso_first_login_banner
+  // Этап 7 (D11): аватар — ключ в хранилище; загрузка не в MVP.
+  avatarKey         String?
+
   // B-019 (ТЗ FA.04.01): текущий уровень — фиксируется LevelUpHandler'ом
   // после каждого начисления баллов (вместо динамического расчёта на фронте).
   // ДЕНОРМАЛИЗАЦИЯ (выводима из lifetimePoints × Level.minPoints) — оставлена
@@ -87,6 +129,12 @@ model User {
   // строка без FK). SET NULL: удаление аккаунта организатора не удаляет
   // мероприятия.
   organizedEvents Event[]     @relation("EventOrganizer")
+  // Этап 4: кем решены заявки в команды (TeamMember.decidedById).
+  teamDecisions  TeamMember[]         @relation("TeamMemberDecider")
+  // Этап 5: кто менял статусы заказов (OrderStatusHistory.changedById).
+  statusChanges  OrderStatusHistory[] @relation("OrderStatusChanger")
+  // Этап 7: авторство новостей (NewsPost.authorId).
+  newsPosts      NewsPost[]           @relation("NewsPostAuthor")
 }
 
 model Event {
@@ -99,7 +147,15 @@ model Event {
   // целостности). В API отдаётся КОД (EventRow.eventType).
   eventTypeId Int
   eventType   EventType @relation(fields: [eventTypeId], references: [id])
-  category             String?
+  // Этап 2 (D21, §3.2): ВИД СПОРТА — вторая ось классификации (не путать с
+  // типом мероприятия). Отсюда наследуются состав команды (teamMin/MaxSize)
+  // и фолбэк обложки афиши (Sport.icon + Sport.color). NULL допустим
+  // (учебные/культурные события), но для спортивных рекомендуется.
+  // SET NULL: «удаление» вида спорта — деактивация (active = false).
+  sportId Int?
+  sport   Sport? @relation(fields: [sportId], references: [id], onDelete: SetNull)
+  // Этап 2: ключ обложки в хранилище; фолбэк при NULL — иконка+цвет вида спорта.
+  coverKey String?
   // 3НФ: статус мероприятия — FK на справочник EventStatus (ТЗ C.02),
   // по аналогии с Order → OrderStatus (B-020). В API отдаётся КОД.
   statusId Int
@@ -124,7 +180,14 @@ model Event {
   requirements         String?
   contactEmail         String?
   contactPhone         String?
-  teamName             String?
+  // Этап 2 (§3.2): конфигурация команд на событии. ЭФФЕКТИВНЫЙ состав =
+  // переопределение здесь, иначе дефолт вида спорта (Sport.teamMin/MaxSize).
+  // NULL = наследовать; true/false для allowTeams — переопределение.
+  allowTeams  Boolean?
+  teamMinSize Int?
+  teamMaxSize Int?
+  // Лимит команд (сетка турнира) — существует ТОЛЬКО на событии.
+  maxTeams Int?
   // 3НФ: организатор — настоящий FK на User (раньше строка без связи).
   // SET NULL: удаление пользователя-организатора не трогает мероприятие.
   organizerId          String?
@@ -142,6 +205,35 @@ model Event {
 
   registrations EventRegistration[]
   teams        Team[]
+  // Этап 4: члены команд события (TeamMember.eventId — денормализация
+  // ради частичной уникальности «одна команда на событие», К2).
+  teamMembers  TeamMember[]
+
+  // §6 плана: лента афиши — (статус, дата); фильтр по виду спорта.
+  @@index([statusId, startDate])
+  @@index([sportId])
+}
+
+// ─── Этап 1: Справочник видов спорта (D21, §3.2/§3.11) ──────────────────────
+// ДЕФОЛТНЫЙ состав команды живёт здесь, событие только переопределяет
+// (Event.allowTeams/teamMin/MaxSize). Сид: волейбол 6+1, футбол 11,
+// 3×3, 5×5, индивидуальные (лыжи/бег/плавание/ОФП) — состав правится
+// через CRUD. icon/color — фолбэк обложки афиши без coverKey.
+// CHECK (min ≤ max, оба ≥ 1; isTeam ⇒ размеры заданы) — в SQL-миграции Э1.
+model Sport {
+  id          Int      @id @default(autoincrement())
+  code        String   @unique
+  name        String
+  isTeam      Boolean  @default(false)
+  teamMinSize Int? // дефолт минимума состава (NULL для индивидуальных)
+  teamMaxSize Int? // дефолт максимума состава
+  icon        String   @default("Trophy") // ключ карты иконок фронта
+  color       String   @default("#003465") // фолбэк-цвет обложки афиши
+  active      Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  events Event[]
 }
 
 model EventRegistration {
@@ -150,11 +242,12 @@ model EventRegistration {
   eventId          Int
   registrationType String   @default("participant")
   status           String   @default("registered") // registered | attended | cancelled
-  // B-015 (ТЗ): КАПИТАН МЕРОПРИЯТИЯ — самостоятельный факт предметной
-  // области («капитан — привилегия участника, ОДИН капитан на событие»,
-  // бонус +30 баллов). НЕ дублирует капитанство команды: событие может
-  // иметь капитана и без команды (индивидуальная регистрация через API),
-  // флаг фиксируется/правится при отметке присутствия.
+  // B-015 (ТЗ, К3 ИСПРАВЛЕН — миграция 20261213120000): КАПИТАНОВ НА
+  // СОБЫТИИ СТОЛЬКО, СКОЛЬКО КОМАНД (по одному на команду). Единственный
+  // капитан КОМАНДЫ — гарантия структуры Team.captainId (скалярный FK);
+  // этот флаг — ОТРАЖЕНИЕ капитанства в регистрации (бонус +30, ТЗ
+  // табл. 19) и «капитан-привилегия участника без команды» (индивидуальная
+  // запись капитаном). Флаг фиксируется/правится при отметке присутствия.
   // Дублирование isCaptain УДАЛЕНО из TeamMember (выводим из Team.captainId).
   isCaptain        Boolean  @default(false)
   // B-018: результат участника, фиксируется при отметке присутствия
@@ -167,11 +260,21 @@ model EventRegistration {
   hasNomination       Boolean @default(false)
   isInUniversityTeam  Boolean @default(false)
   registeredAt     DateTime @default(now())
+  // Этап 4 (§3.3): момент/причина отмены — факт истории; повторный вход
+  // после отмены создаёт НОВУЮ строку, эта остаётся историей (D6, К1).
+  cancelledAt      DateTime?
+  cancelReason    String?
 
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, eventId])
+  // Этап 1: записи журнала баллов, порождённые этой регистрацией (refund).
+  pointsHistoryLinks PointsHistory[]
+
+  // Этап 4 (К1/К3): глобальная уникальность (userId, eventId) СНЯТА — в SQL
+  // живут частичные: активная пара (registered|attended) и один капитан
+  // события WHERE isCaptain. Схема не противоречит, migrate dev не «чинит»
+  // (docs/DATABASE-3NF.md, SQL-миграция 20261212110000).
   @@index([eventId])
   @@index([eventId, registrationType, isCaptain])
 }
@@ -191,24 +294,67 @@ model ShopItem {
   price       Int
   image       String?
   points      Int      @default(0)
-  // B-021 (ТЗ): количество на складе. Декрементируется в транзакции
-  // оформления заказа, возвращается при отмене.
-  stock       Int      @default(0)
+  // Этап 3 (D16, §3.5): остаток перенесён на варианты — наличие товара
+  // выводится как SUM(variant.stock). У товара без размеров — один вариант
+  // «без размера». Правки склада — в AuditLog с дельтой и причиной (D18).
   categoryId  Int?
   category    ShopCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   orderItems  OrderItem[]
+  variants    ShopItemVariant[]
+}
+
+// ─── Этап 1: Справочник размеров (D16, §3.5) ────────────────────────────────
+// Подпись размера ТОЛЬКО отсюда — свободный ввод запрещён («M» латиницей и
+// «М» кириллицей разъедутся). Сид: S, M, L, XL, XXL (порядок 1–5) + «без
+// размера». XS/XXL+ добавляются CRUD'ом, без миграции.
+// CHECK (kind IN apparel|none) — в SQL-миграции Э1.
+model Size {
+  id        Int     @id @default(autoincrement())
+  code      String  @unique
+  name      String
+  kind      String  @default("apparel") // apparel | none — домен в SQL-CHECK
+  sortOrder Int     @default(0)
+
+  variants ShopItemVariant[]
+}
+
+// ─── Этап 3: Вариант товара — носитель остатка (D16, §3.5) ──────────────────
+// Цена и баллы — на товаре, СКЛАД — на варианте. Уникальность (товар, размер):
+// один размер на товар не дублируется. CHECK (stock ≥ 0) — в SQL-миграции Э3.
+model ShopItemVariant {
+  id        Int      @id @default(autoincrement())
+  itemId    Int
+  item      ShopItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  sizeId    Int
+  size      Size     @relation(fields: [sizeId], references: [id], onDelete: Restrict)
+  sku       String? // артикул (опционально)
+  stock     Int      @default(0) // ЕДИНСТВЕННЫЙ носитель остатка
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  orderItems OrderItem[]
+
+  @@unique([itemId, sizeId])
+  @@index([itemId])
 }
 
 // B-020 (ТЗ): справочник статусов заказа — жизненный цикл
 // pending → processing → preparing → ready → picked_up → completed,
 // терминальные: cancelled, refunded. Переходы валидирует OrderAggregate.
+// Этап 5, решение К4 (аудит §8): 8 кодов — канон (план §3.6 переписан):
+// cancelled = отмена пользователем из pending (D8);
+// refunded  = админ-отмена с возвратом баллов из processing/preparing/ready (D20).
 model OrderStatus {
   id        Int     @id @default(autoincrement())
   code      String  @unique // pending | processing | preparing | ready | picked_up | completed | cancelled | refunded
   name      String
   sortOrder Int     @default(0)
   orders    Order[]
+  // Этап 5: таймлайн заказов ссылается на статусы (OrderStatusHistory).
+  ordersFrom OrderStatusHistory[] @relation("OrderStatusFrom")
+  ordersTo   OrderStatusHistory[] @relation("OrderStatusTo")
 }
 
 // 3НФ (ТЗ C.02): справочник статусов мероприятия — как OrderStatus для
@@ -237,10 +383,29 @@ model Order {
   statusId    Int
   status      OrderStatus @relation(fields: [statusId], references: [id])
   items       OrderItem[]
+  // Этап 5 (§3.6/§3.7): точка выдачи + снапшот адреса на момент заказа
+  // (точка может переехать — снапшот держит историю); pickupReminder* — D19:
+  // напоминание шлёт админ кнопкой, НИКАКИХ cron-автоотмен; cancelReason —
+  // обязательна при отмене (инвариант кода); number — TPU-<год>-<порядковый>.
+  pickupPointId         Int?
+  pickupPoint           PickupPoint? @relation(fields: [pickupPointId], references: [id], onDelete: Restrict)
+  pickupAddress         String?
+  pickupReminderSentAt  DateTime?
+  pickupReminderCount   Int         @default(0)
+  cancelReason          String?
+  number                String?     @unique
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
+  // Этап 1 (§6): история заказов пользователя — пара (пользователь, время).
+  pointsHistoryRefunds PointsHistory[]
+  // Этап 5: таймлайн статусов — единственный источник дат фактов (§3.6).
+  statusHistory        OrderStatusHistory[]
+
   @@index([statusId])
+  @@index([userId, createdAt])
+  // Этап 5 (§6): очередь выдачи — точка + статус.
+  @@index([pickupPointId, statusId])
 }
 
 model OrderItem {
@@ -249,6 +414,13 @@ model OrderItem {
   order     Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   productId Int?
   product   ShopItem? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  // Этап 3 (D16): строка корзины = пара (товар, вариант); списание и возврат
+  // остатка — по варианту. sizeLabel — СНАПШОТ на момент оформления: размер
+  // переживает удаление варианта (как productId переживает удаление товара).
+  variantId Int?
+  variant   ShopItemVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  sizeLabel String
 
   // СНАПШОТ НА МОМЕНТ ОФОРМЛЕНИЯ (не денормализация): имя/картинка/цена
   // зафиксированы при покупке — изменение товара в каталоге НЕ меняет
@@ -263,6 +435,31 @@ model OrderItem {
   createdAt  DateTime  @default(now())
 }
 
+// ─── Этап 5: Таймлайн статусов заказа (§3.6) ──────────────────────────────
+// Единственный источник дат фактов ЖЦ заказа: скорость выдачи, зависшие
+// готовые, доля отмен — аналитика §8 плана. fromStatusId IS NULL = заказ
+// создан (первая запись). Переходы валидирует OrderAggregate (К4: 8 кодов).
+model OrderStatusHistory {
+  id           Int      @id @default(autoincrement())
+  orderId      Int
+  fromStatusId Int?
+  toStatusId   Int
+  // NULL = система (создание заказа, автоматика); иначе — кто из людей.
+  changedById  String?
+  // Причина: у отмен обязательна (D20), у прочих переходов — опциональна.
+  reason       String?
+  createdAt    DateTime @default(now())
+
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromStatus  OrderStatus? @relation("OrderStatusFrom", fields: [fromStatusId], references: [id], onDelete: Restrict)
+  toStatus    OrderStatus  @relation("OrderStatusTo", fields: [toStatusId], references: [id], onDelete: Restrict)
+  changedBy   User?        @relation("OrderStatusChanger", fields: [changedById], references: [id], onDelete: SetNull)
+
+  // §6: таймлайн заказа; «готовые старше N дней» — по конечному статусу.
+  @@index([orderId, createdAt])
+  @@index([toStatusId, createdAt])
+}
+
 model Level {
   id           Int      @id @default(autoincrement())
   name         String
@@ -274,7 +471,8 @@ model Level {
   // Машинный код уровня (registration/bronze/silver/gold/platinum/siberian).
   // Используется для проверки скидки 10% «Платинового льва» (B-021, FA.02.01)
   // и выдаётся админ-CRUD'ом справочника (B-023).
-  code         String?  @unique
+  // Этап 1 (К7 аудита): обязателен, сиды задают всегда.
+  code         String   @unique
   users              User[]
   awardedPrizes      AwardedPrize[]
   levelHistoryFrom   LevelHistory[]  @relation("LevelHistoryFrom")
@@ -338,11 +536,47 @@ model Notification {
   message   String
   isRead    Boolean  @default(false)
   type      String   @default("info")
+  // Этап 7 (§3.10): диплинк на сущность — навигация, не целостность (FK не
+  // строим осознанно: order | event | team | achievement — домен в коде).
+  linkType  String?
+  linkId    Int?
+  // Этап 7: факт времени прочтения (isRead остаётся быстрым флагом бейджа;
+  // у легаси-прочитанных NULL — время неизвестно, не фальсифицируем).
+  readAt    DateTime?
+  // Этап 7: дедупликация повторных уведомлений об одном факте (P2).
+  dedupeKey String?  @unique
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
+  // Этап 1 (§6): бейдж непрочитанных — пара (пользователь, прочитанность).
+  @@index([userId, isRead])
+}
+
+// ─── Этап 7: Новости (D1, §3.10) ───────────────────────────────────────────
+// Рендерятся блоком на странице «Мероприятий», шапка не трогается; у новости
+// нет регистрации и баллов. Статус — домен двух значений, справочник
+// избыточен (как tier у ScoringRule): CHECK в SQL-миграции Э7.
+// Опубликованная обязана иметь publishedAt (SQL-CHECK).
+model NewsPost {
+  id          Int      @id @default(autoincrement())
+  title       String
+  slug        String   @unique
+  // Анонс для блока-карточки в ленте; полное тело — только на странице.
+  excerpt     String
+  body        String
+  coverKey    String?
+  status      String   @default("draft") // draft | published — домен в SQL-CHECK
+  publishedAt DateTime?
+  // SET NULL: автор удалён — новость остаётся (авторство — история).
+  authorId    String?
+  author      User?    @relation("NewsPostAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  pinned      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // §6: лента новостей — (статус, дата публикации).
+  @@index([status, publishedAt])
 }
 
 model PointsHistory {
@@ -350,17 +584,62 @@ model PointsHistory {
   userId    String
   points    Int
   reason    String
-  // B-022: тип записи — points | purchase | phys_ed_bonus.
-  // По phys_ed_bonus считается экспорт бонусов физ-ры за семестр.
-  // Единственный источник истины по операциям с баллами: агрегаты
-  // User.totalPoints/physEdBonus — материализованные суммы по нему.
+  // B-022: тип записи — points | purchase | phys_ed_bonus | refund (Э1:
+  // refund — возврат при отмене заказа, D20). По phys_ed_bonus считается
+  // экспорт бонусов физ-ры за семестр. Единственный источник истины по
+  // операциям с баллами: агрегаты User.totalPoints/physEdBonus —
+  // материализованные суммы по нему.
   entryType String   @default("points")
+  // Этап 1 (§3.8): связь с операцией-источником (refund при отмене заказа,
+  // корректировка регистрации). SET NULL: журнал — факт истории, переживает
+  // удаление заказа/регистрации.
+  relatedOrderId         Int?
+  relatedOrder           Order? @relation(fields: [relatedOrderId], references: [id], onDelete: SetNull)
+  relatedRegistrationId  Int?
+  relatedRegistration     EventRegistration? @relation(fields: [relatedRegistrationId], references: [id], onDelete: SetNull)
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
+  // Этап 1 (§6): история баллов — пара (пользователь, время).
+  @@index([userId, createdAt])
   @@index([entryType, createdAt])
+}
+
+// ─── Этап 1: Справочник сезонов (D23, §3.9) ─────────────────────────────────
+// Сезонов ДВА в год: осенний и весенний (включает лето) — без разрывов;
+// интервал полуоткрытый [startsAt, endsAt). Границы сезона = границы семестра
+// физ-ры (инвариант §5 — тест «Season ↔ shared/semester.ts»). Конкретные
+// ПЕРИОДЫ, не абстрактные «осень/весна». Сезонная выдача UserAchievement
+// привязывается FK seasonId (этап 6; исторические сезоны достраиваются
+// миграцией из легаси-кодов выдач, summer_* сворачивается в весну).
+model Season {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique // autumn_2026 | spring_2027
+  name      String // «Осенний сезон 2026/27»
+  startsAt  DateTime
+  endsAt    DateTime
+  sortOrder Int      @default(0)
+
+  // Этап 6: сезонные выдачи ачивок (UserAchievement.seasonId).
+  awards    UserAchievement[]
+}
+
+// ─── Этап 1: Точки выдачи (D17, §3.6) ───────────────────────────────────────
+// Две записи. Order.pickupPointId + снапшот адреса появятся на этапе 5;
+// здесь справочник готов заранее (сид, выбор в checkout).
+model PickupPoint {
+  id          Int     @id @default(autoincrement())
+  name        String
+  address     String
+  hours       String
+  contact     String? // email/телефон ответственной точки
+  responsible String? // ФИО ответственного
+  active      Boolean @default(true)
+  sortOrder   Int     @default(0)
+
+  // Этап 5: заказы, выдающиеся в точке (выбор при оформлении обязателен).
+  orders      Order[]
 }
 
 // B-030 (ТЗ A.02.01): журнал аудита действий админа.
@@ -420,7 +699,9 @@ model AchievementCategory {
 //   WINNER_COUNT          — ruleParam = сколько побед (result = winner);
 //   PODIUM_COUNT          — ruleParam = сколько призовых мест (prize|winner);
 //   TOP_WINNER_COUNT      — ruleParam = победы в топ-турнирах (Event.tier = top);
-//   SEASON_ATTENDED       — ruleParam = стартов за ТЕКУЩИЙ семестр (сезонная);
+//   SEASON_ATTENDED       — ruleParam = стартов за ТЕКУЩИЙ сезон (сезонная);
+//   SEASON_WINNER_COUNT   — ruleParam = победы за ТЕКУЩИЙ сезон (сезонная;
+//                           Э6: «чемпион сезона» — минимум одна победа);
 //   MANUAL                — только вручную (ruleParam игнорируется).
 // Кубки званий — НЕ ачивки: полка показывает их проекцией LevelHistory/
 // AwardedPrize (иначе звание стояло бы на полке дважды); рубежные level_*
@@ -452,8 +733,9 @@ model Achievement {
   // Короткая человеческая строка таблички («Первая победа в карьере»);
   // полное условие остаётся в description и уходит в drawer.
   tagline     String?
-  // Сезонная цель: сгорает с концом семестра, выдаётся с UserAchievement.semester.
-  // Пожизненные (milestone) — seasonal = false, контур живёт только пока не получена.
+  // Сезонная цель: сгорает с концом сезона, выдаётся с UserAchievement.seasonId
+  // и снапшотом порога awardedTarget (Э6, D14). Пожизненные (milestone) —
+  // seasonal = false, контур живёт, пока не получена.
   seasonal    Boolean              @default(false)
   userAchievements UserAchievement[]
 
@@ -461,25 +743,31 @@ model Achievement {
 }
 
 // B-031: выданные достижения — M2M «пользователь ↔ ачивка».
-// Полка трофеев: у сезонных выдача привязана к семестру (semester = код
-// вида 'autumn_2025' | 'spring_2026' | 'summer_2026' из shared/semester.ts) —
-// «чемпион сезона» выдаётся каждому семестру свой. У пожизненных semester = NULL.
-// Уникальность — ДВА частичных индекса (созданы миграцией
-// ..._trophy_shelf_seasons, Prisma DSL не умеет partial unique):
-//   user_achievement_lifetime_uniq ON (userId, achievementId) WHERE semester IS NULL;
-//   user_achievement_season_uniq   ON (userId, achievementId, semester) WHERE semester IS NOT NULL.
+// Этап 6: выдача привязана к СЕЗОНУ через FK (раньше — строковый код
+// семестра; домен сезонов нормализован в справочник Season, легаси-коды
+// summer_* свёрнуты в весну миграцией 20261212111000). У пожизненных
+// seasonId = NULL. awardedTarget — снапшот порога на момент выдачи (D14).
+// Уникальность — ДВА частичных индекса (SQL-миграции, Prisma DSL не умеет
+// partial unique), переезд с semester на seasonId — миграцией Э6:
+//   user_achievement_lifetime_uniq ON (userId, achievementId) WHERE seasonId IS NULL;
+//   user_achievement_season_uniq   ON (userId, achievementId, seasonId) WHERE seasonId IS NOT NULL.
 model UserAchievement {
   id            Int      @id @default(autoincrement())
   userId        String
   achievementId Int
   awardedAt     DateTime @default(now())
-  // Код семестра выдачи (NULL = пожизненная ачивка).
-  semester      String?
+  // Сезон выдачи (NULL = пожизненная). RESTRICT: сезон с выданными ачивками —
+  // факт истории, не удаляется.
+  seasonId      Int?
+  season        Season?  @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  // Снапшот порога сезонной ачивки на момент выдачи (NULL у пожизненных/ручных).
+  awardedTarget Int?
 
   user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
+  // §6: полка трофеев по сезонам; (userId) заменён композитом (левый префикс).
+  @@index([userId, seasonId])
   @@index([achievementId])
 }
 
@@ -501,23 +789,41 @@ model Team {
   createdAt  DateTime @default(now())
 
   event    Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  captain  User         @relation("TeamCaptain", fields: [captainId], references: [id], onDelete: Cascade)
+  // Этап 4: RESTRICT (был Cascade) — удаление капитана не сносит команду
+  // с историей; переназначение капитана — явное действие админа.
+  captain  User         @relation("TeamCaptain", fields: [captainId], references: [id], onDelete: Restrict)
   members  TeamMember[]
 
   @@unique([eventId, name])
   @@index([eventId])
+  // §6: «команды, где я капитан».
+  @@index([captainId])
 }
 
+// Этап 4 (§3.4, К2): eventId — денормализация ради уникальности «один
+// пользователь — одна команда на событие» (D5), неизменяемое, копия из
+// Team. Статус left: участник вышел — слот освободился, строка = история;
+// повторная заявка после rejected/left — НОВАЯ строка (D6). decidedAt/By —
+// когда и кто решил (капитан/админ; NULL = не решена или легаси).
+// Глобальная (teamId, userId) снята — уникальность держат частичные индексы
+// (SQL-миграция Э4): (eventId,userId) и (teamId,userId) WHERE pending|approved.
 model TeamMember {
-  id        Int      @id @default(autoincrement())
-  teamId    Int
-  userId    String
-  status    String   @default("pending") // pending | approved | rejected
-  joinedAt  DateTime @default(now())
+  id           Int      @id @default(autoincrement())
+  teamId       Int
+  eventId      Int
+  userId       String
+  status       String   @default("pending") // pending | approved | rejected | left
+  joinedAt     DateTime @default(now())
+  decidedAt    DateTime?
+  decidedById  String?
+  decidedBy    User?    @relation("TeamMemberDecider", fields: [decidedById], references: [id], onDelete: SetNull)
 
-  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team  Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([teamId, userId])
+  // §6: состав/заявки события; «мои команды».
   @@index([teamId])
+  @@index([eventId, status])
+  @@index([userId])
 }

@@ -15,6 +15,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsNotEmpty,
   Min,
   Max,
   MaxLength,
@@ -63,10 +64,15 @@ export class UpsertLevelDto {
   @IsString()
   color?: string;
 
-  /** Машинный код (platinum — скидка ФОЦ, B-021). */
-  @IsOptional()
+  /**
+   * Машинный код (registration/bronze/silver/gold/platinum/siberian) —
+   * Э1 (К7): ОБЯЗАТЕЛЕН: на нём держится скидка «Платинового льва»
+   * (B-021) и связи сеансов/экспорта.
+   */
   @IsString()
-  code?: string | null;
+  @IsNotEmpty()
+  @MaxLength(40)
+  code!: string;
 }
 
 /**

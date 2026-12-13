@@ -74,6 +74,18 @@ export class ShopAdminController {
     return { success: true };
   }
 
+  // ─── Размеры (Э3, D16: справочник Size для вариантов) ───────────────────
+
+  @Get("sizes")
+  @Roles("ADMIN")
+  @ApiOperation({ summary: "Справочник размеров (S–XXL + «без размера»)" })
+  listSizes() {
+    return this.prisma.size.findMany({
+      orderBy: { sortOrder: "asc" },
+      select: { id: true, code: true, name: true, kind: true },
+    });
+  }
+
   // ─── Категории (B-023, ТЗ C.02.05) ──────────────────────────────────────
 
   @Get("categories")

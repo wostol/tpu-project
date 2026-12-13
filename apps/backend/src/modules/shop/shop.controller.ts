@@ -16,6 +16,7 @@ import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Public } from "../../common/decorators/public.decorator";
 import { OrderMapper } from "./order-mapper";
+import { PickupPointsService } from "./pickup-points.service";
 import { Inject } from "@nestjs/common";
 import {
   SHOP_ITEMS_REPOSITORY,
@@ -25,9 +26,13 @@ import {
 /**
  * ShopController — HTTP-слой магазина (B-027: тонкий контроллер).
  *
- *   GET  /api/shop           — каталог (B-021: + stock, категория)
- *   GET  /api/shop/:id       — товар
- *   POST /api/shop/checkout  — заказ (B-020: pending, B-021: stock/скидка)
+ *   GET  /api/shop            — каталог (Э3: + варианты с размерами
+ *                               и остатками; stock = SUM(variants))
+ *   GET  /api/shop/:id        — товар
+ *   GET  /api/shop/pickup-points — точки выдачи (Э5, D17 — выбор обязателен)
+ *   POST /api/shop/checkout   — заказ (Э3: корзина ВАРИАНТОВ + точка
+ *                               выдачи; Э5: номер, таймлайн, списание
+ *                               баллов; B-021: скидка «Платинового льва»)
  */
 @ApiTags("shop")
 @ApiBearerAuth()
@@ -36,15 +41,23 @@ export class ShopController {
   constructor(
     private readonly createOrder: CreateOrderUseCase,
     private readonly orderMapper: OrderMapper,
+    private readonly pickupPoints: PickupPointsService,
     @Inject(SHOP_ITEMS_REPOSITORY)
     private readonly shopItems: ShopItemsRepositoryPort,
   ) {}
 
   @Get()
   @Public()
-  @ApiOperation({ summary: "Список товаров (stock + категория)" })
+  @ApiOperation({ summary: "Список товаров (варианты + остатки + категория)" })
   getAll() {
     return this.shopItems.findAll();
+  }
+
+  @Get("pickup-points")
+  @Public()
+  @ApiOperation({ summary: "Активные точки выдачи (Э5: выбор при оформлении)" })
+  getPickupPoints() {
+    return this.pickupPoints.listActive();
   }
 
   @Get(":id")
@@ -54,18 +67,22 @@ export class ShopController {
   }
 
   /**
-   * B-020 + B-021: заказ создаётся в pending, остатки декрементируются,
-   * «Платиновому льву» — скидка 10% на услуги ФОЦ. Списание баллов —
-   * через UserAggregate (инвариант «не в минус»).
+   * Э3 + Э5: корзина = пары (variantId, quantity); точка выдачи
+   * обязательна (D17). Списание баллов — через UserAggregate,
+   * остатки вариантов — атомарно; заказ получает номер и таймлайн.
    */
   @Post("checkout")
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: "Оформление заказа со списанием баллов" })
+  @ApiOperation({ summary: "Оформление заказа (варианты + точка выдачи)" })
   async checkout(
     @CurrentUser("id") userId: string,
     @Body() dto: CreateOrderDto,
   ) {
-    const order = await this.createOrder.execute(userId, dto.items);
+    const order = await this.createOrder.execute(
+      userId,
+      dto.items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
+      dto.pickupPointId,
+    );
     return this.orderMapper.toDetail(order);
   }
 }

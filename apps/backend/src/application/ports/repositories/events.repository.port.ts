@@ -1,5 +1,15 @@
 /**
  * EventsRepositoryPort — порт репозитория мероприятий и регистраций (B-025).
+ *
+ * ПОСЛЕ ЭТАПА 4 (миграции 20261212110000 + 20261213120000):
+ *   • глобальной уникальности (userId, eventId) больше НЕТ — уникальна
+ *     только АКТИВНАЯ пара (registered|attended) в SQL-индексе;
+ *   • findRegistration возвращает АКТИВНУЮ регистрацию (повторный вход
+ *     после отмены — D6: отменённая строка историей не мешает);
+ *   • отмена — cancelRegistration (status='cancelled' + cancelledAt +
+ *     cancelReason), НЕ удаление: строка остаётся историей;
+ *   • К3 ИСПРАВЛЕН: капитанов на событии — сколько команд (Team.captainId
+ *     держит «один капитан на команду»), event-уровневой проверки НЕТ.
  */
 
 export interface EventRow {
@@ -8,6 +18,7 @@ export interface EventRow {
   description: string;
   fullDescription: string | null;
   eventType: string;
+  /** Э2 (D21): выводится из вида спорта (Sport.name); учебным — null. */
   category: string | null;
   status: string;
   startDate: Date;
@@ -27,13 +38,20 @@ export interface EventRow {
   requirements: string | null;
   contactEmail: string | null;
   contactPhone: string | null;
+  /** Выводимое поле: имя команды ПОЛЬЗОВАТЕЛЯ на этом событии
+   * (появляется только в «моих мероприятиях»; в общем каталоге null). */
   teamName: string | null;
   organizerId: string | null;
   /** B-017: масштаб для матрицы начисления. */
   tier: string;
+  /** Э2 (§3.2): конфигурация команд на событии (эффективные значения). */
+  allowTeams: boolean | null;
+  teamMinSize: number | null;
+  teamMaxSize: number | null;
 }
 
 export interface RegistrationRow {
+  id: number;
   userId: string;
   eventId: number;
   registrationType: string;
@@ -44,6 +62,8 @@ export interface RegistrationRow {
   hasNomination: boolean;
   isInUniversityTeam: boolean;
   registeredAt: Date;
+  cancelledAt: Date | null;
+  cancelReason: string | null;
 }
 
 export interface MarkAttendanceData {
@@ -69,17 +89,44 @@ export interface EventsRepositoryPort {
     id: number,
   ): Promise<{ event: EventRow; registrations: RegistrationRow[] } | null>;
   findRegisteredByUserId(userId: string): Promise<EventRow[]>;
+  /**
+   * Э4 (К1): АКТИВНАЯ регистрация (registered|attended). Отменённая
+   * строка НЕ находится — «отписался → передумал» регистрируется новой.
+   */
   findRegistration(
     userId: string,
     eventId: number,
   ): Promise<RegistrationRow | null>;
   findRegisteredEventIds(userId: string): Promise<Set<number>>;
+  /**
+   * Карта eventId → имя активной команды пользователя (pending|approved
+   * членство). Для teamName в «моих мероприятиях» (выводимое поле).
+   */
+  findActiveTeamNamesByUser(userId: string): Promise<Map<number, string>>;
+  /**
+   * Э4 (К1): создание регистрации. Гонки держит частичный SQL-индекс
+   * EventRegistration_active_pair_uniq — дубликат активной пары
+   * бросает ConflictDomainError.
+   */
   registerUser(data: RegisterData): Promise<RegistrationRow>;
-  unregisterUser(userId: string, eventId: number): Promise<void>;
+  /**
+   * Э4 (К1): отмена своей регистрации — UPDATE статуса с моментом и
+   * причиной (строка остаётся историей, повторный вход разрешён).
+   */
+  cancelRegistration(
+    userId: string,
+    eventId: number,
+    reason: string,
+  ): Promise<void>;
   countParticipants(eventId: number): Promise<number>;
   countFans(eventId: number): Promise<number>;
-  hasCaptain(eventId: number): Promise<boolean>;
-  /** B-018: отметка присутствия (статус attended + результат + флаги). */
+  /**
+   * К3 ИСПРАВЛЕН: просто число активных капитанских регистраций события
+   * (их legitimately несколько — по одному на команду). Инвариант
+   * «один капитан на команду» держит Team.captainId.
+   */
+  countCaptains(eventId: number): Promise<number>;
+  /** B-018: отметка присутствия (по АКТИВНОЙ строке). */
   markAttended(data: MarkAttendanceData): Promise<void>;
   /** B-018: фиксация начисленных баллов (идемпотентность повторной отметки). */
   setPointsAwarded(

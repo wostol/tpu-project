@@ -35,14 +35,18 @@ export type {
   OrdersRepositoryPort,
   OrderRow,
   OrderItemRow,
+  OrderTimelineRow,
   CreateOrderInput,
+  StatusChangeMeta,
 } from "./repositories/orders.repository.port";
 export type {
   ShopItemsRepositoryPort,
   ShopItemRow,
+  ShopItemVariantRow,
   CreateShopItemData,
   UpdateShopItemData,
-  StockReservation,
+  VariantReservation,
+  VariantWithContext,
 } from "./repositories/shop-items.repository.port";
 export type {
   LevelsRepositoryPort,

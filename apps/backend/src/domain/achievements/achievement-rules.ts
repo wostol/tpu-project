@@ -18,9 +18,12 @@
  *   PODIUM_COUNT          — призовых мест (result = 'prize' | 'winner') ≥ ruleParam;
  *   TOP_WINNER_COUNT      — побед в топ-турнирах (Event.tier = 'top') ≥ ruleParam
  *                           («Кубок турнира» — крупный якорь ряда);
- *   SEASON_ATTENDED       — стартов за ТЕКУЩИЙ семестр ≥ ruleParam
- *                           (сезонная цель: сгорает с концом семестра,
- *                           выдача — с UserAchievement.semester);
+ *   SEASON_ATTENDED       — стартов за ТЕКУЩИЙ сезон ≥ ruleParam
+ *                           (сезонная цель: сгорает с концом сезона,
+ *                           выдача — с UserAchievement.seasonId);
+ *   SEASON_WINNER_COUNT   — ПОБЕД в текущем сезоне ≥ ruleParam
+ *                           (Э6, план §3.9: «чемпион сезона», порог 1 —
+ *                           кубок достаётся за победу в сезоне);
  *   MANUAL                — вручную (авто-выдача не применяется).
  */
 
@@ -38,8 +41,10 @@ export interface AchievementStats {
   podiumResults: number;
   /** Побед в топ-турнирах (result = 'winner' и Event.tier = 'top'). */
   topWinnerResults: number;
-  /** Посещено мероприятий в ТЕКУЩЕМ семестре (seasonal, shared/semester.ts). */
+  /** Посещено мероприятий в ТЕКУЩЕМ сезоне (Season, Э6). */
   attendedThisSemester: number;
+  /** Побед в ТЕКУЩЕМ сезоне (result='winner', дата события в сезоне). */
+  winnerResultsThisSemester: number;
 }
 
 /** Минимальная форма ачивки, нужная для оценки правила. */
@@ -62,7 +67,8 @@ const isCountingRule = (rule: string) =>
   rule === "WINNER_COUNT" ||
   rule === "PODIUM_COUNT" ||
   rule === "TOP_WINNER_COUNT" ||
-  rule === "SEASON_ATTENDED";
+  rule === "SEASON_ATTENDED" ||
+  rule === "SEASON_WINNER_COUNT";
 
 /** Текущее значение счётчика для правила (без порога). */
 export const ruleCurrentValue = (
@@ -84,6 +90,8 @@ export const ruleCurrentValue = (
       return stats.topWinnerResults;
     case "SEASON_ATTENDED":
       return stats.attendedThisSemester;
+    case "SEASON_WINNER_COUNT":
+      return stats.winnerResultsThisSemester;
     default:
       return 0;
   }

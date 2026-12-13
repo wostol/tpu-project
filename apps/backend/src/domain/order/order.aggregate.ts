@@ -3,10 +3,11 @@ import { InvalidTransitionDomainError } from "../shared/domain-error";
 /**
  * OrderAggregate — агрегат «Заказ» (B-020, B-026).
  *
- * Жизненный цикл заказа (ТЗ + дорожная карта, диаграмма 3):
+ * Жизненный цикл заказа — Э5 (решение К4, 8 канонических кодов):
  *   pending → processing → preparing → ready → picked_up → completed
- *   pending → cancelled (возврат баллов)
- *   completed → refunded (возврат баллов админом)
+ *   pending → cancelled (отмена ПОЛЬЗОВАТЕЛЕМ, возврат баллов — D8)
+ *   processing/preparing/ready → refunded (админ-отмена с возвратом — D20)
+ *   completed — терминальный (история выдачи не переписывается)
  *
  * Переходы вне матрицы ЗАПРЕЩЕНЫ: transitionTo('completed') из 'pending'
  * бросает InvalidTransitionDomainError → HTTP 409. Это закрывает баг,
@@ -16,11 +17,11 @@ import { InvalidTransitionDomainError } from "../shared/domain-error";
 export const ALLOWED_TRANSITIONS: Readonly<Record<string, readonly string[]>> =
   {
     pending: ["processing", "cancelled"],
-    processing: ["preparing"],
-    preparing: ["ready"],
-    ready: ["picked_up"],
+    processing: ["preparing", "refunded"],
+    preparing: ["ready", "refunded"],
+    ready: ["picked_up", "refunded"],
     picked_up: ["completed"],
-    completed: ["refunded"],
+    completed: [],
     cancelled: [],
     refunded: [],
   };
@@ -81,18 +82,22 @@ export class OrderAggregate {
   }
 
   /**
-   * B-020: отмена возвращает баллы — только из статуса pending.
+   * B-020 + D8: отмена пользователем — только из pending, баллы
+   * возвращаются, остатки вариантов восстанавливаются.
    */
   isRefundableOnCancel(): boolean {
     return this.state.status === "pending";
   }
 
   /**
-   * B-020: refund возможен после выдачи/завершения.
+   * B-020 + D20: админ-возврат — из обработки/подготовки/готовности
+   * (completed терминален: выданный заказ — факт истории).
    */
   isRefundableOnRefund(): boolean {
     return (
-      this.state.status === "completed" || this.state.status === "picked_up"
+      this.state.status === "processing" ||
+      this.state.status === "preparing" ||
+      this.state.status === "ready"
     );
   }
 }

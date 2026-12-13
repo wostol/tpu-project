@@ -6,7 +6,15 @@ export interface PointsHistoryEntry {
   userId: string;
   points: number;
   reason: string;
-  entryType: "points" | "purchase" | "phys_ed_bonus";
+  /**
+   * B-022 + Э1: тип записи — points | purchase | phys_ed_bonus | refund.
+   * refund — возврат баллов при отмене/возврате заказа (D20).
+   */
+  entryType: "points" | "purchase" | "phys_ed_bonus" | "refund";
+  /** Э1 (§3.8): связь с операцией-источником (refund при отмене заказа). */
+  relatedOrderId?: number | null;
+  /** Э1 (§3.8): связь с регистрацией (корректировка отметки). */
+  relatedRegistrationId?: number | null;
 }
 
 export interface PointsHistoryRow extends PointsHistoryEntry {

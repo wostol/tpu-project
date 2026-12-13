@@ -8,9 +8,12 @@ import {
  *
  * Инварианты (проверяются ЗДЕСЬ, а не в сервисе):
  *   - B-013: лимит maxParticipants для участников;
- *   - B-015: капитан — привилегия участника, ОДИН капитан на событие;
+ *   - B-015 (К3 ИСПРАВЛЕН): капитан — привилегия УЧАСТНИКА; капитанов
+ *     на событии СТОЛЬКО, СКОЛЬКО КОМАНД (по одному на команду — их
+ *     держит Team.captainId; агрегату список команд не нужен);
  *   - B-014: отмена записи — не позднее 2 часов до начала (ТЗ V.01.01);
- *   - повторная регистрация одного пользователя запрещена;
+ *   - Э4 (К1): «уже зарегистрированы» = есть АКТИВНАЯ строка; отменённая
+ *     строка — история, повторный вход разрешён (D6);
  *   - запись только на предстоящие мероприятия: после начала или
  *     после истечения registrationDeadline запись закрывается (LR7 п.2.2.2);
  *   - результат участника допустим только из матрицы ТЗ табл. 19.
@@ -44,6 +47,7 @@ export interface RegistrationState {
 export class EventAggregate {
   constructor(
     private readonly event: EventState,
+    /** Э4: репозиторий подаёт только АКТИВНЫЕ строки (registered|attended). */
     private readonly registrations: RegistrationState[],
   ) {}
 
@@ -69,12 +73,18 @@ export class EventAggregate {
     ).length;
   }
 
+  /**
+   * К3 (ИСПРАВЛЕН): просто факт «на событии есть капитанские регистрации».
+   * Инварианта «ОДИН капитан на событие» БОЛЬШЕ НЕТ: капитанов столько,
+   * сколько команд; единственный капитан КОМАНДЫ держит Team.captainId.
+   */
   hasCaptain(): boolean {
     return this.registrations.some(
       (r) => r.isCaptain && r.registrationType === "participant",
     );
   }
 
+  /** Э4: активная регистрация пользователя (отменённые не подаются). */
   findRegistration(userId: string): RegistrationState | undefined {
     return this.registrations.find((r) => r.userId === userId);
   }
@@ -92,6 +102,8 @@ export class EventAggregate {
     if (this.event.status !== "published") {
       throw new ConflictDomainError("Мероприятие недоступно для записи");
     }
+    // Э4 (К1): активная строка уже есть → повторно нельзя; отменённая
+    // строка в this.registrations НЕ попадает → повторный вход разрешён.
     if (this.findRegistration(userId)) {
       throw new ConflictDomainError("Уже зарегистрированы");
     }
@@ -114,10 +126,10 @@ export class EventAggregate {
         "Капитан — привилегия участника, недоступна болельщикам",
       );
     }
-    // B-015: уникальность капитана на событие.
-    if (isCaptain && this.hasCaptain()) {
-      throw new ConflictDomainError("Капитан уже назначен");
-    }
+    // К3 ИСПРАВЛЕН: проверки «Капитан уже назначен» НЕТ — капитанов
+    // на событие столько, сколько команд; «один капитан на команду»
+    // гарантирует Team.captainId (TeamsService.createTeam проверяет
+    // «вы уже капитан команды на этом мероприятии»).
     // B-013: лимит участников.
     if (
       registrationType === "participant" &&
@@ -177,10 +189,10 @@ export class EventAggregate {
         "Результат можно указать только присутствовавшему участнику",
       );
     }
-    // B-015: капитан уже назначен другим — входные флаги несовместимы с БД.
-    if (isCaptain && this.hasCaptain() && !reg.isCaptain) {
-      throw new ConflictDomainError("Капитан уже назначен");
-    }
+    // К3 ИСПРАВЛЕН: назначение капитана при отметке НЕ конфликтует с
+    // другими капитанами события (их сколько команд). Конфликт возможен
+    // только внутри команды — его держит Team.captainId.
+    void isCaptain;
     void hasNomination;
     void isInUniversityTeam;
   }

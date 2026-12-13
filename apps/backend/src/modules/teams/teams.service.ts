@@ -3,7 +3,9 @@ import {
   BadRequestException,
   NotFoundException,
   ForbiddenException,
+  ConflictException,
 } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../infrastructure/persistence/prisma/prisma.service";
 import {
   TeamResponseDto,
@@ -15,16 +17,26 @@ import type { AuthUser } from "../../common/interfaces/auth-user.interface";
  * TeamsService — бизнес-логика команд.
  * Функция: регистрация команды с капитаном + одобрение заявок.
  *
+ * ПОСЛЕ ЭТАПА 4 (миграция 20261212110000 + К3-коррекция 20261213120000):
+ *   • TeamMember.eventId — ОБЯЗАТЕЛЬНО (К2: «одна команда на событие»
+ *     держится частичным уникальным индексом (eventId, userId) по
+ *     активным заявкам/членствам);
+ *   • составного ключа (teamId, userId) больше НЕТ — активная строка в
+ *     команде ищется findFirst по статусу (rejected/left = история,
+ *     повторная заявка — НОВАЯ строка, D6);
+ *   • решение капитана фиксируется: decidedAt + decidedById (§3.4);
+ *   • выход участника — статус left (строка = история), НЕ удаление;
+ *   • регистрация на событие: upsert по (userId,eventId) больше не
+ *     существует — ищем АКТИВНУЮ строку (registered|attended), нет —
+ *     создаём новую (К1: отменённая строка не мешает);
+ *   • отмена регистраций при роспуске команды/выходе — UPDATE
+ *     status='cancelled' + cancelledAt + cancelReason (история, D6),
+ *     а НЕ удаление;
+ *   • К3 ИСПРАВЛЕН: капитанов на событии — СТОЛЬКО, СКОЛЬКО КОМАНД;
+ *     «один капитан на команду» держит Team.captainId (скалярный FK).
+ *
  * B-012: идентификаторы пользователей — UUID (строки).
- *
  * 3НФ: капитанство команды хранится ОДИН раз — в Team.captainId.
- * TeamMember.isCaptain удалён (был выводим); API по-прежнему отдаёт
- * вычисляемое поле isCaptain — контракт фронтенда не изменился.
- *
- * Примечание (B-025): модуль команд использует Prisma напрямую — он не
- * входит в список агрегатов дорожной карты (User/Order/ShopItem/Level/
- * PointsHistory/Notification/Event) и был добавлен позже фазы 1/2;
- * миграция на репозитории — следующий шаг (не блокирует задачи 1–2).
  */
 function userName(u: {
   firstName?: string;
@@ -34,6 +46,9 @@ function userName(u: {
   const parts = [u?.lastName, u?.firstName].filter(Boolean);
   return parts.length ? parts.join(" ") : u?.username || "Пользователь";
 }
+
+const ACTIVE_MEMBER = ["pending", "approved"] as const;
+const ACTIVE_REG = ["registered", "attended"] as const;
 
 @Injectable()
 export class TeamsService {
@@ -73,6 +88,7 @@ export class TeamsService {
         status: m.status as TeamMemberResponseDto["status"],
         isCaptain: m.userId === team.captainId,
         joinedAt: m.joinedAt.toISOString(),
+        decidedAt: m.decidedAt ? m.decidedAt.toISOString() : null,
         joinedAtRaw: m.joinedAt.getTime(),
       }))
       .sort((a: any, b: any) =>
@@ -116,15 +132,21 @@ export class TeamsService {
   async listMy(
     currentUser: AuthUser,
   ): Promise<(TeamResponseDto & { eventTitle: string })[]> {
+    // К2: активные членства — по (eventId, userId); left/rejected не мешают
+    // вступлению в другую команду того же события.
+    const memberships = await this.prisma.teamMember.findMany({
+      where: {
+        userId: currentUser.id,
+        status: { in: [...ACTIVE_MEMBER] },
+      },
+      select: { teamId: true },
+    });
+    const teamIds = memberships.map((m) => m.teamId);
     const teams = await this.prisma.team.findMany({
       where: {
         OR: [
           { captainId: currentUser.id },
-          {
-            members: {
-              some: { userId: currentUser.id, status: { not: "rejected" } },
-            },
-          },
+          ...(teamIds.length > 0 ? [{ id: { in: teamIds } }] : []),
         ],
       },
       orderBy: { createdAt: "desc" },
@@ -151,7 +173,8 @@ export class TeamsService {
     if (!event) throw new NotFoundException("Мероприятие не найдено");
 
     // 3НФ: «уже капитан команды на этом мероприятии» — проверяем напрямую
-    // по Team.captainId (раньше — через дублированный флаг TeamMember.isCaptain).
+    // по Team.captainId. К3 ИСПРАВЛЕН: у СОБЫТИЯ может быть сколько угодно
+    // капитанов (по числу команд) — проверяем только СВОЁ капитанство.
     const existingCaptain = await this.prisma.team.findFirst({
       where: { eventId, captainId: captain.id },
     });
@@ -160,37 +183,88 @@ export class TeamsService {
         "Вы уже капитан команды на этом мероприятии",
       );
 
-    const team = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.team.create({
-        data: {
-          eventId,
-          name,
-          captainId: captain.id,
-          // 3НФ: капитанство хранит Team.captainId — флага в членстве нет.
-          members: {
-            create: { userId: captain.id, status: "approved" },
-          },
-        },
-      });
-      await tx.eventRegistration.upsert({
-        where: { userId_eventId: { userId: captain.id, eventId } },
-        update: { registrationType: "participant", status: "registered" },
-        create: {
-          userId: captain.id,
-          eventId,
-          registrationType: "participant",
-          status: "registered",
-          isCaptain: true,
-        },
-      });
-      return created;
+    // К2: капитан не должен быть активным членом другой команды события.
+    const activeElsewhere = await this.prisma.teamMember.findFirst({
+      where: {
+        eventId,
+        userId: captain.id,
+        status: { in: [...ACTIVE_MEMBER] },
+      },
     });
+    if (activeElsewhere)
+      throw new BadRequestException(
+        "Вы уже состоите в другой команде на этом мероприятии",
+      );
 
-    const fresh = await this.prisma.team.findUnique({
-      where: { id: team.id },
-      include: this.include(),
-    });
-    return this.toResponse(fresh, captain.id);
+    try {
+      const team = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.team.create({
+          data: {
+            eventId,
+            name,
+            captainId: captain.id,
+            // Э4: eventId обязателен в TeamMember; капитан сразу approved,
+            // решение зафиксировано (decidedAt/decidedById — сам капитан).
+            members: {
+              create: {
+                eventId,
+                userId: captain.id,
+                status: "approved",
+                decidedAt: new Date(),
+                decidedById: captain.id,
+              },
+            },
+          },
+        });
+        // Э4 (К1): upsert композитного ключа больше невозможен —
+        // активная строка есть? обновляем : создаём новую.
+        const activeReg = await tx.eventRegistration.findFirst({
+          where: {
+            userId: captain.id,
+            eventId,
+            status: { in: [...ACTIVE_REG] },
+          },
+        });
+        if (activeReg) {
+          await tx.eventRegistration.update({
+            where: { id: activeReg.id },
+            data: {
+              registrationType: "participant",
+              status: "registered",
+              isCaptain: true,
+            },
+          });
+        } else {
+          await tx.eventRegistration.create({
+            data: {
+              userId: captain.id,
+              eventId,
+              registrationType: "participant",
+              status: "registered",
+              isCaptain: true, // К3 (испр.): капитанов сколько команд — ок
+            },
+          });
+        }
+        return created;
+      });
+
+      const fresh = await this.prisma.team.findUnique({
+        where: { id: team.id },
+        include: this.include(),
+      });
+      return this.toResponse(fresh, captain.id);
+    } catch (err) {
+      // К2/К1-гонки держат частичные индексы — переводим в 409.
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2002"
+      ) {
+        throw new ConflictException(
+          "Конфликт уникальности: вы уже записаны/состоите на этом событии",
+        );
+      }
+      throw err;
+    }
   }
 
   async joinTeam(teamId: number, user: AuthUser): Promise<TeamResponseDto> {
@@ -200,33 +274,42 @@ export class TeamsService {
     });
     if (!team) throw new NotFoundException("Команда не найдена");
 
-    const existing = (team as any).members.find(
-      (m: any) => m.userId === user.id,
-    );
-    if (existing) {
-      if (existing.status === "rejected") {
-        await this.prisma.teamMember.update({
-          where: { id: existing.id },
-          data: { status: "pending" },
-        });
-      } else {
-        throw new BadRequestException("Вы уже в этой команде");
-      }
-    } else {
-      const reg = await this.prisma.eventRegistration.findUnique({
-        where: {
-          userId_eventId: { userId: user.id, eventId: team.eventId },
-        },
-      });
-      if (reg)
-        throw new BadRequestException(
-          "Вы уже зарегистрированы на это мероприятие индивидуально",
-        );
+    // К2: активная заявка/членство в ЛЮБОЙ команде события — блок.
+    const activeMembership = await this.prisma.teamMember.findFirst({
+      where: {
+        eventId: team.eventId,
+        userId: user.id,
+        status: { in: [...ACTIVE_MEMBER] },
+      },
+    });
+    if (activeMembership)
+      throw new BadRequestException(
+        "Вы уже подали заявку или состоите в команде на этом мероприятии",
+      );
 
-      await this.prisma.teamMember.create({
-        data: { teamId, userId: user.id, status: "pending" },
-      });
-    }
+    // Активная индивидуальная регистрация — конфликт сценария.
+    const reg = await this.prisma.eventRegistration.findFirst({
+      where: {
+        userId: user.id,
+        eventId: team.eventId,
+        status: { in: [...ACTIVE_REG] },
+      },
+    });
+    if (reg)
+      throw new BadRequestException(
+        "Вы уже зарегистрированы на это мероприятие индивидуально",
+      );
+
+    // Э4 (D6): rejected/left строки — история; заявка — НОВАЯ строка
+    // (частичная уникальность (eventId,userId) активных её пропустит).
+    await this.prisma.teamMember.create({
+      data: {
+        teamId,
+        eventId: team.eventId, // К2: eventId обязателен
+        userId: user.id,
+        status: "pending",
+      },
+    });
 
     const fresh = await this.prisma.team.findUnique({
       where: { id: teamId },
@@ -249,31 +332,57 @@ export class TeamsService {
     if (team.captainId !== captain.id)
       throw new ForbiddenException("Управлять заявками может только капитан");
 
-    const member = await this.prisma.teamMember.findUnique({
-      where: { teamId_userId: { teamId, userId: targetUserId } },
+    // Э4: активная строка заявки (композитного ключа teamId_userId нет).
+    const member = await this.prisma.teamMember.findFirst({
+      where: {
+        teamId,
+        userId: targetUserId,
+        status: { in: [...ACTIVE_MEMBER] },
+      },
+      orderBy: { id: "desc" },
     });
     if (!member) throw new NotFoundException("Заявка не найдена");
     if (status === "approved" && member.status === "approved")
       throw new BadRequestException("Участник уже одобрен");
 
     await this.prisma.$transaction(async (tx) => {
+      // Э4 (§3.4): фиксируем решение — кем и когда.
       await tx.teamMember.update({
         where: { id: member.id },
-        data: { status },
+        data: {
+          status,
+          decidedAt: new Date(),
+          decidedById: captain.id,
+        },
       });
       if (status === "approved") {
-        await tx.eventRegistration.upsert({
+        // Авто-регистрация одобренного на событие (К1: только АКТИВНАЯ
+        // строка считается; отменённая — история, создаём новую).
+        const activeReg = await tx.eventRegistration.findFirst({
           where: {
-            userId_eventId: { userId: targetUserId, eventId: team.eventId },
-          },
-          update: { registrationType: "participant", status: "registered" },
-          create: {
             userId: targetUserId,
             eventId: team.eventId,
-            registrationType: "participant",
-            status: "registered",
+            status: { in: [...ACTIVE_REG] },
           },
         });
+        if (activeReg) {
+          await tx.eventRegistration.update({
+            where: { id: activeReg.id },
+            data: {
+              registrationType: "participant",
+              status: "registered",
+            },
+          });
+        } else {
+          await tx.eventRegistration.create({
+            data: {
+              userId: targetUserId,
+              eventId: team.eventId,
+              registrationType: "participant",
+              status: "registered",
+            },
+          });
+        }
       }
     });
 
@@ -295,31 +404,61 @@ export class TeamsService {
     if (!team) throw new NotFoundException("Команда не найдена");
 
     if (team.captainId === user.id) {
+      // Роспуск команды капитаном: состав сносится каскадом FK,
+      // регистрации участников ОТМЕНЯЮТСЯ (история, D6) — не удаляются.
       const memberUserIds = await this.prisma.teamMember.findMany({
-        where: { teamId },
+        where: { teamId, status: { in: [...ACTIVE_MEMBER] } },
         select: { userId: true },
       });
       await this.prisma.$transaction(async (tx) => {
         await tx.team.delete({ where: { id: teamId } });
         for (const m of memberUserIds) {
-          await tx.eventRegistration.deleteMany({
-            where: { userId: m.userId, eventId: team.eventId },
+          await tx.eventRegistration.updateMany({
+            where: {
+              userId: m.userId,
+              eventId: team.eventId,
+              status: { in: [...ACTIVE_REG] },
+            },
+            data: {
+              status: "cancelled",
+              cancelledAt: new Date(),
+              cancelReason: "Команда расформирована капитаном",
+            },
           });
         }
       });
       return { ok: true, deleted: true };
     }
 
-    const member = await this.prisma.teamMember.findUnique({
-      where: { teamId_userId: { teamId, userId: user.id } },
+    // Э4 (§3.4): выход участника — статус left (строка = история).
+    const member = await this.prisma.teamMember.findFirst({
+      where: {
+        teamId,
+        userId: user.id,
+        status: { in: [...ACTIVE_MEMBER] },
+      },
+      orderBy: { id: "desc" },
     });
     if (!member) throw new NotFoundException("Вы не в этой команде");
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.teamMember.delete({ where: { id: member.id } });
+      await tx.teamMember.update({
+        where: { id: member.id },
+        data: { status: "left", decidedAt: new Date(), decidedById: user.id },
+      });
       if (member.status === "approved") {
-        await tx.eventRegistration.deleteMany({
-          where: { userId: user.id, eventId: team.eventId },
+        // Регистрация, созданная одобрением, отменяется (D6: история).
+        await tx.eventRegistration.updateMany({
+          where: {
+            userId: user.id,
+            eventId: team.eventId,
+            status: { in: [...ACTIVE_REG] },
+          },
+          data: {
+            status: "cancelled",
+            cancelledAt: new Date(),
+            cancelReason: "Вышел из команды",
+          },
         });
       }
     });

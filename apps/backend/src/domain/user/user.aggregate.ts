@@ -27,7 +27,7 @@ export interface UserSnapshot {
 export interface PointsHistoryRecord {
   points: number;
   reason: string;
-  entryType: "points" | "purchase" | "phys_ed_bonus";
+  entryType: "points" | "purchase" | "phys_ed_bonus" | "refund";
 }
 
 export class UserAggregate {
@@ -90,12 +90,13 @@ export class UserAggregate {
   }
 
   /**
-   * Вернуть баллы (отмена заказа pending → возврат, B-020).
+   * Вернуть баллы (отмена/возврат заказа, B-020 + Э1: entryType='refund'
+   * — по нему считаются возвраты в отчётах баллов).
    */
   refundPoints(points: number, reason: string): PointsHistoryRecord {
     this.assertPositive(points, "points");
     this.state.totalPoints += points;
-    return { points, reason, entryType: "points" };
+    return { points, reason, entryType: "refund" };
   }
 
   /**

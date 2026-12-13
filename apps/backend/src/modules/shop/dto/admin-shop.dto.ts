@@ -1,6 +1,30 @@
-import { IsString, IsInt, IsOptional, Min, IsBoolean } from "class-validator";
+import {
+  IsString,
+  IsInt,
+  IsOptional,
+  Min,
+  IsBoolean,
+  IsArray,
+  ValidateNested,
+} from "class-validator";
+import { Type } from "class-transformer";
 
-/** B-023: создание товара (админ). */
+/** Э3 (D16): вариант товара = размер + остаток. */
+export class VariantInputDto {
+  @IsInt()
+  sizeId!: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  stock?: number;
+
+  @IsOptional()
+  @IsString()
+  sku?: string | null;
+}
+
+/** B-023: создание товара (админ) — Э3: остатки на вариантах. */
 export class CreateShopItemDto {
   @IsString()
   name!: string;
@@ -21,19 +45,23 @@ export class CreateShopItemDto {
   @Min(0)
   points!: number;
 
-  /** B-021: остаток на складе. */
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  stock?: number;
-
   /** B-021: категория (id). */
   @IsOptional()
   @IsInt()
   categoryId?: number;
+
+  /**
+   * Э3 (D16): варианты с остатками по размерам. Пусто — будет создан
+   * вариант «без размера» со stock 0 (сид задаёт размеры S–XXL + none).
+   */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => VariantInputDto)
+  variants?: VariantInputDto[];
 }
 
-/** B-023: обновление товара (админ). */
+/** B-023: обновление товара (админ) — Э3: варианты заменяются целиком. */
 export class UpdateShopItemDto {
   @IsOptional()
   @IsString()
@@ -59,12 +87,14 @@ export class UpdateShopItemDto {
 
   @IsOptional()
   @IsInt()
-  @Min(0)
-  stock?: number;
-
-  @IsOptional()
-  @IsInt()
   categoryId?: number | null;
+
+  /** Э3 (D18): полная замена набора вариантов (операция админа, в аудит). */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => VariantInputDto)
+  variants?: VariantInputDto[];
 }
 
 /** B-023: категория товара. */

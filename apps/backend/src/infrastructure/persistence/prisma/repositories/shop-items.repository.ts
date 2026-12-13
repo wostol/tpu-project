@@ -4,20 +4,40 @@ import { ConflictDomainError } from "../../../../domain/shared/domain-error";
 import type {
   ShopItemsRepositoryPort,
   ShopItemRow,
+  ShopItemVariantRow,
   CreateShopItemData,
   UpdateShopItemData,
-  StockReservation,
+  VariantReservation,
+  VariantWithContext,
 } from "../../../../application/ports/repositories/shop-items.repository.port";
-import type { ShopItem, ShopCategory } from "@prisma/client";
+import type {
+  ShopItem,
+  ShopCategory,
+  ShopItemVariant,
+  Size,
+} from "@prisma/client";
 
-type ShopItemWithCategory = ShopItem & { category: ShopCategory | null };
+type ShopItemWithRelations = ShopItem & {
+  category: ShopCategory | null;
+  variants: Array<ShopItemVariant & { size: Size }>;
+};
+
+/** Include каталога после Э3: варианты + размеры + категория. */
+const includeVariants = {
+  category: true,
+  variants: { include: { size: true } },
+} as const;
 
 /**
  * PrismaShopItemsRepository — реализация ShopItemsRepositoryPort (B-025).
- * B-021: остатки декрементируются только здесь, атомарно
- * (UPDATE ... WHERE stock >= qty через необработанный запрос недоступен
- * для SQLite-совместимости, поэтому проверка + декремент в транзакции
- * UnitOfWork; уникальность обеспечения — уровень изоляции транзакции).
+ *
+ * ПОСЛЕ ЭТАПА 3 (D16): остаток живёт НА ВАРИАНТАХ (ShopItemVariant.stock).
+ *   • ShopItemRow.stock — выводимое SUM(активных вариантов): контракт
+ *     фронта (список товаров с остатком) не изменился;
+ *   • списание/возврат — по variantId с guard «stock ≥ qty» (atomic
+ *     updateMany в транзакции UoW: нехватка → 0 строк → откат tx);
+ *   • create/update принимают набор вариантов (sizeId + stock); товар без
+ *     размеров получает вариант «без размера» со stock = заданному.
  */
 @Injectable()
 export class PrismaShopItemsRepository implements ShopItemsRepositoryPort {
@@ -25,16 +45,16 @@ export class PrismaShopItemsRepository implements ShopItemsRepositoryPort {
 
   async findAll(): Promise<ShopItemRow[]> {
     const items = await this.db.shopItem.findMany({
-      include: { category: true },
+      include: includeVariants,
       orderBy: { id: "asc" },
     });
-    return items.map(this.toRow);
+    return items.map((i) => this.toRow(i));
   }
 
   async findById(id: number): Promise<ShopItemRow | null> {
     const item = await this.db.shopItem.findUnique({
       where: { id },
-      include: { category: true },
+      include: includeVariants,
     });
     return item ? this.toRow(item) : null;
   }
@@ -43,33 +63,46 @@ export class PrismaShopItemsRepository implements ShopItemsRepositoryPort {
     if (ids.length === 0) return [];
     const items = await this.db.shopItem.findMany({
       where: { id: { in: ids } },
-      include: { category: true },
+      include: includeVariants,
     });
     return items.map(this.toRow);
   }
 
-  async decrementStock(items: StockReservation[]): Promise<void> {
-    for (const { productId, quantity } of items) {
+  async findVariantById(variantId: number): Promise<VariantWithContext | null> {
+    const variant = await this.db.shopItemVariant.findUnique({
+      where: { id: variantId },
+      include: { item: { include: includeVariants }, size: true },
+    });
+    if (!variant || !variant.isActive) return null;
+    const row = this.toRow(variant.item);
+    const variantRow = row.variants.find((v) => v.id === variant.id);
+    if (!variantRow) return null;
+    return { item: row, variant: variantRow };
+  }
+
+  async decrementVariantStock(items: VariantReservation[]): Promise<void> {
+    for (const { variantId, quantity } of items) {
       // Декремент с guard-условием: затрагивается 0 строк при нехватке.
-      const result = await this.db.shopItem.updateMany({
-        where: { id: productId, stock: { gte: quantity } },
+      const result = await this.db.shopItemVariant.updateMany({
+        where: { id: variantId, stock: { gte: quantity } },
         data: { stock: { decrement: quantity } },
       });
       if (result.count === 0) {
-        const item = await this.db.shopItem.findUnique({
-          where: { id: productId },
+        const variant = await this.db.shopItemVariant.findUnique({
+          where: { id: variantId },
+          include: { item: { select: { name: true } }, size: true },
         });
         throw new ConflictDomainError(
-          `Недостаточно товара «${item?.name ?? productId}» на складе (в наличии: ${item?.stock ?? 0}, нужно: ${quantity})`,
+          `Недостаточно товара «${variant?.item.name ?? "?"}» (${variant?.size.name ?? "?"}): в наличии ${variant?.stock ?? 0}, нужно: ${quantity}`,
         );
       }
     }
   }
 
-  async restoreStock(items: StockReservation[]): Promise<void> {
-    for (const { productId, quantity } of items) {
-      await this.db.shopItem.update({
-        where: { id: productId },
+  async restoreVariantStock(items: VariantReservation[]): Promise<void> {
+    for (const { variantId, quantity } of items) {
+      await this.db.shopItemVariant.update({
+        where: { id: variantId },
         data: { stock: { increment: quantity } },
       });
     }
@@ -83,10 +116,17 @@ export class PrismaShopItemsRepository implements ShopItemsRepositoryPort {
         price: data.price,
         image: data.image ?? null,
         points: data.points,
-        stock: data.stock ?? 0,
         categoryId: data.categoryId ?? null,
+        variants: {
+          create: (data.variants ?? []).map((v, idx) => ({
+            sizeId: v.sizeId,
+            stock: v.stock ?? 0,
+            sku: v.sku ?? null,
+            sortOrder: v.sortOrder ?? idx,
+          })),
+        },
       },
-      include: { category: true },
+      include: includeVariants,
     });
     return this.toRow(item);
   }
@@ -105,10 +145,22 @@ export class PrismaShopItemsRepository implements ShopItemsRepositoryPort {
         ...(data.price != null && { price: data.price }),
         ...(data.image !== undefined && { image: data.image }),
         ...(data.points != null && { points: data.points }),
-        ...(data.stock != null && { stock: data.stock }),
         ...(data.categoryId !== undefined && { categoryId: data.categoryId }),
+        // Э3 (D18): замена набора вариантов — операция админа; AuditLog
+        // пишет контроллер (@Audit), остатки меняются только здесь.
+        ...(data.variants !== undefined && {
+          variants: {
+            deleteMany: {},
+            create: data.variants.map((v, idx) => ({
+              sizeId: v.sizeId,
+              stock: v.stock ?? 0,
+              sku: v.sku ?? null,
+              sortOrder: v.sortOrder ?? idx,
+            })),
+          },
+        }),
       },
-      include: { category: true },
+      include: includeVariants,
     });
     return this.toRow(item);
   }
@@ -117,7 +169,20 @@ export class PrismaShopItemsRepository implements ShopItemsRepositoryPort {
     await this.db.shopItem.delete({ where: { id } });
   }
 
-  private toRow(item: ShopItemWithCategory): ShopItemRow {
+  private toRow(item: ShopItemWithRelations): ShopItemRow {
+    const variants: ShopItemVariantRow[] = item.variants
+      .filter((v) => v.isActive)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((v) => ({
+        id: v.id,
+        sizeId: v.sizeId,
+        sizeCode: v.size.code,
+        sizeName: v.size.name,
+        sku: v.sku,
+        stock: v.stock,
+        isActive: v.isActive,
+        sortOrder: v.sortOrder,
+      }));
     return {
       id: item.id,
       name: item.name,
@@ -125,9 +190,11 @@ export class PrismaShopItemsRepository implements ShopItemsRepositoryPort {
       price: item.price,
       image: item.image,
       points: item.points,
-      stock: item.stock,
+      // Э3: выводимый остаток — сумма активных вариантов.
+      stock: variants.reduce((sum, v) => sum + v.stock, 0),
       categoryId: item.categoryId,
       categoryName: item.category?.name ?? null,
+      variants,
     };
   }
 }

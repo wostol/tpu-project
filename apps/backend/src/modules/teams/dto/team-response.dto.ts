@@ -8,10 +8,16 @@ export class TeamMemberResponseDto {
   @ApiProperty({ type: String, description: "UUID пользователя" })
   userId!: string;
   @ApiProperty() userName!: string;
-  @ApiProperty({ enum: ["pending", "approved", "rejected"] })
-  status!: "pending" | "approved" | "rejected";
+  @ApiProperty({ enum: ["pending", "approved", "rejected", "left"] })
+  status!: "pending" | "approved" | "rejected" | "left";
   @ApiProperty() isCaptain!: boolean;
   @ApiProperty({ description: "ISO-дата вступления" }) joinedAt!: string;
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    description: "ISO-дата решения капитана (Э4) — кто одобрил/отклонил",
+  })
+  decidedAt?: string | null;
 }
 
 export class TeamResponseDto {

@@ -38,8 +38,21 @@ export class EventsQueryService {
   }
 
   async getMyEvents(userId: string): Promise<EventResponseDto[]> {
-    const events = await this.events.findRegisteredByUserId(userId);
-    return Promise.all(events.map((e) => this.toResponse(e, userId, false)));
+    // Э2: Event.teamName удалён — имя команды пользователя на событии
+    // выводится из его активного членства (TeamMember → Team.name).
+    const [events, teamNames] = await Promise.all([
+      this.events.findRegisteredByUserId(userId),
+      this.events.findActiveTeamNamesByUser(userId),
+    ]);
+    return Promise.all(
+      events.map((e) =>
+        this.toResponse(
+          { ...e, teamName: teamNames.get(e.id) ?? null },
+          userId,
+          false,
+        ),
+      ),
+    );
   }
 
   private async toResponse(
@@ -57,7 +70,7 @@ export class EventsQueryService {
         isRegistered = true;
         registrationType = reg.registrationType;
         userRegistration = {
-          id: 0, // композитный ключ userId+eventId, отдельного id нет
+          id: reg.id, // Э4: строка имеет собственный id (композитный ключ снят)
           role: reg.registrationType,
           status: reg.status,
           isCaptain: reg.isCaptain,

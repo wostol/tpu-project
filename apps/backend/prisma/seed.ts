@@ -8,9 +8,29 @@ const prisma = new PrismaClient();
  *
  * Покрывает ВСЕ модели Prisma-схемы:
  *   EventType, Role, OrderStatus, ScoringRule, Level,
- *   ShopCategory, ShopItem, User, Event, EventRegistration,
- *   Team, TeamMember, Order, OrderItem, PointsHistory,
- *   Notification, LevelHistory, AwardedPrize, AuditLog.
+ *   ShopCategory, ShopItem, ShopItemVariant, Size, User, Event,
+ *   EventRegistration, Team, TeamMember, Order, OrderItem, PointsHistory,
+ *   Notification, LevelHistory, AwardedPrize, AuditLog, Sport, Season,
+ *   PickupPoint.
+ *
+ * Этапы 1–3 плана (DATABASE-FINAL-PLAN, ред. 3):
+ *   + сиды справочников Sport (дефолтные составы команд), Size (S–XXL +
+ *     «без размера»), Season (два сезона, лето в весеннем), PickupPoint
+ *     (две записи — адреса-заглушки, открытый вопрос 1);
+ *   + события создаются сразу с sportId (category больше нет);
+ *   + товары с вариантами: склад на варианте, у худи/футболки — размеры
+ *     S–XXL, у остальных — вариант «без размера»;
+ *   + строки заказов несут variantId и снапшот sizeLabel.
+ *
+ * Этапы 4–7 плана (этот пакет):
+ *   + повторный вход (D6): у Ольги отмена и ПОВТОРНАЯ регистрация на кубок,
+ *     у Анны — заявка после отклонения, у Алексея — выход из команды (left);
+ *   + заказы: точка выдачи + снапшот адреса, сквозной номер TPU-2026-…,
+ *     напоминание (pickupReminder*, D19) и полный таймлайн OrderStatusHistory;
+ *   + достижения: сезонные выдачи — FK на Season (исторические сезоны
+ *     сидируются) и снапшот порога awardedTarget (D14);
+ *   + уведомления: диплинки (linkType/linkId), readAt у прочитанных;
+ *   + новости: три поста (закреплённый, обычный и черновик).
  *
  * Даты мероприятий — ОТНОСИТЕЛЬНО текущего момента (未来/прошедшие),
  * чтобы «Будущие»/«Прошедшие» вкладки афиши всегда были живыми.
@@ -39,7 +59,10 @@ const daysFromNow = (days: number, hour = 18, minute = 0): Date => {
 /* ─── Справочники ─────────────────────────────────────────────────────────── */
 
 const ORDER_STATUSES = [
-  { code: "pending", name: "Ожидает оплаты", sortOrder: 1 },
+  // К4: pending — заказ УЖЕ оплачен баллами (D7: оплата в один шаг),
+  // он ждёт подтверждения админом. Название «Ожидает оплаты» вводило
+  // в заблуждение — исправлено в этом пакете (см. README, решение К4).
+  { code: "pending", name: "Ожидает подтверждения", sortOrder: 1 },
   { code: "processing", name: "В обработке", sortOrder: 2 },
   { code: "preparing", name: "Готовится", sortOrder: 3 },
   { code: "ready", name: "Готов к выдаче", sortOrder: 4 },
@@ -332,50 +355,52 @@ const ACHIEVEMENTS_SEED: Array<{
     tagline: "Победа в топ-турнире",
     seasonal: false,
   },
-  // ── Сезонные: сгорают с концом семестра, выдача — с кодом семестра. ──
+  // ── Сезонные (§3.9 плана, D14): три штуки, объявляет админ до старта
+  // сезона; выдача — с FK на Season и снапшотом порога awardedTarget.
+  // Определения НЕ клонируются по сезонам: один ряд на полке за сезон. ──
   {
     code: "season_champion",
     title: "Чемпион сезона",
     description:
-      "Лучший по очкам зачёта семестра. Кубок вручается по итогам сезона.",
+      "Победи хотя бы в одном старте текущего сезона — кубок чемпиона в твой ряд полки.",
     category: "activity",
     icon: "Trophy",
     color: "#003466",
     sortOrder: 10,
-    rule: "MANUAL",
-    ruleParam: 0,
+    rule: "SEASON_WINNER_COUNT",
+    ruleParam: 1, // план §3.9: победы в сезоне, порог 1
     form: "cup",
-    tagline: "Лучший зачёт сезона",
+    tagline: "Победа в сезоне",
     seasonal: true,
   },
   {
-    code: "season_series_6",
-    title: "Серия: 6 стартов в сезоне",
+    code: "season_series",
+    title: "Серия сезона",
     description:
-      "Сделай шесть стартов за один семестр — значок сгорит с концом сезона.",
+      "Сделай шесть стартов за осенний сезон — значок сгорит с концом сезона. Весной порог 8: сезон длиннее на два месяца, порог правится ТОЛЬКО между сезонами.",
     category: "activity",
     icon: "Calendar",
     color: "#c07a00",
     sortOrder: 11,
     rule: "SEASON_ATTENDED",
-    ruleParam: 6,
+    ruleParam: 6, // осень 6 / весна 8 — правка между сезонами (D14)
     form: "badge",
-    tagline: "Шесть стартов за семестр",
+    tagline: "Шесть стартов за осень",
     seasonal: true,
   },
   {
-    code: "season_grit",
-    title: "Волевой приз",
+    code: "season_contribution",
+    title: "Вклад в клуб",
     description:
-      "Займи призовое место в старте, следующем за проигранным, — награда за характер.",
+      "Вручается за вклад в жизнь клуба: волонтёрство, организация стартов, капитанство. Решение — за админом.",
     category: "activity",
     icon: "Medal",
-    color: "#c07a00",
+    color: "#003466",
     sortOrder: 12,
     rule: "MANUAL",
     ruleParam: 0,
-    form: "medal",
-    tagline: "Возврат на подиум",
+    form: "plaque",
+    tagline: "За волонтёрство и капитанство",
     seasonal: true,
   },
 ];
@@ -388,7 +413,11 @@ async function main(): Promise<void> {
   await prisma.awardedPrize.deleteMany();
   await prisma.levelHistory.deleteMany();
   await prisma.notification.deleteMany();
+  // Этап 7: новости (автор — SET NULL, чистим до пользователей).
+  await prisma.newsPost.deleteMany();
   await prisma.pointsHistory.deleteMany();
+  // Этап 5: таймлайн умирает вместе с заказом (CASCADE), чистим раньше FK.
+  await prisma.orderStatusHistory.deleteMany();
   await prisma.orderItem.deleteMany();
   await prisma.order.deleteMany();
   await prisma.eventRegistration.deleteMany();
@@ -396,16 +425,24 @@ async function main(): Promise<void> {
   await prisma.team.deleteMany();
   await prisma.event.deleteMany();
   await prisma.eventStatus.deleteMany();
+  // Этап 3: сначала варианты (FK на товар и размер), затем товары.
+  await prisma.shopItemVariant.deleteMany();
   await prisma.shopItem.deleteMany();
   await prisma.shopCategory.deleteMany();
+  // Этап 1: справочники этапов 1–3.
+  await prisma.size.deleteMany();
+  await prisma.sport.deleteMany();
+  // Этап 6: выдачи ачивок раньше сезонов — seasonId FK (RESTRICT).
+  // B-031: витрина достижений (выдачи → ачивки → категории).
+  await prisma.userAchievement.deleteMany();
+  await prisma.achievement.deleteMany();
+  await prisma.achievementCategory.deleteMany();
+  await prisma.season.deleteMany();
+  await prisma.pickupPoint.deleteMany();
   await prisma.user.deleteMany();
   await prisma.level.deleteMany();
   await prisma.scoringRule.deleteMany();
   await prisma.orderStatus.deleteMany();
-  // B-031: витрина достижений (в порядке FK: выдачи → ачивки → категории).
-  await prisma.userAchievement.deleteMany();
-  await prisma.achievement.deleteMany();
-  await prisma.achievementCategory.deleteMany();
   await prisma.eventType.deleteMany();
   await prisma.role.deleteMany();
 
@@ -418,8 +455,14 @@ async function main(): Promise<void> {
     processing: await prisma.orderStatus.findUniqueOrThrow({
       where: { code: "processing" },
     }),
+    preparing: await prisma.orderStatus.findUniqueOrThrow({
+      where: { code: "preparing" },
+    }),
     ready: await prisma.orderStatus.findUniqueOrThrow({
       where: { code: "ready" },
+    }),
+    picked_up: await prisma.orderStatus.findUniqueOrThrow({
+      where: { code: "picked_up" },
     }),
     completed: await prisma.orderStatus.findUniqueOrThrow({
       where: { code: "completed" },
@@ -469,6 +512,236 @@ async function main(): Promise<void> {
       { code: "cancelled", name: "Отменено", sortOrder: 4 },
     ],
   });
+
+  // ─── Этап 1: справочники Sport / Size / Season / PickupPoint ───────────
+  // D21: дефолтный состав команды живёт здесь (событие только переопределяет).
+  // Волейбол — 6 на площадке + запасной (7); если по факту 7 на площадке —
+  // правится одной строкой через CRUD (открытый вопрос 5 плана).
+  // table_tennis добавлен сверх §3.11: в сиде есть турнир по настольному
+  // теннису — без строки справочника он остался бы без вида спорта.
+  const SPORTS_SEED = [
+    {
+      code: "volleyball",
+      name: "Волейбол",
+      isTeam: true,
+      teamMinSize: 6,
+      teamMaxSize: 7,
+      icon: "Volleyball",
+      color: "#4a6cf0",
+      sortOrder: 1,
+    },
+    {
+      code: "football",
+      name: "Футбол",
+      isTeam: true,
+      teamMinSize: 11,
+      teamMaxSize: 11,
+      icon: "Goal",
+      color: "#2fa860",
+      sortOrder: 2,
+    },
+    {
+      code: "football_3x3",
+      name: "Футбол 3×3",
+      isTeam: true,
+      teamMinSize: 3,
+      teamMaxSize: 4,
+      icon: "Goal",
+      color: "#37b56b",
+      sortOrder: 3,
+    },
+    {
+      code: "basketball_5x5",
+      name: "Баскетбол 5×5",
+      isTeam: true,
+      teamMinSize: 5,
+      teamMaxSize: 7,
+      icon: "CircleDot",
+      color: "#e07a3f",
+      sortOrder: 4,
+    },
+    {
+      code: "basketball_3x3",
+      name: "Баскетбол 3×3",
+      isTeam: true,
+      teamMinSize: 3,
+      teamMaxSize: 4,
+      icon: "CircleDot",
+      color: "#f2994a",
+      sortOrder: 5,
+    },
+    {
+      code: "table_tennis",
+      name: "Настольный теннис",
+      isTeam: false,
+      teamMinSize: null,
+      teamMaxSize: null,
+      icon: "Target",
+      color: "#b458a7",
+      sortOrder: 6,
+    },
+    {
+      code: "ski",
+      name: "Лыжи",
+      isTeam: false,
+      teamMinSize: null,
+      teamMaxSize: null,
+      icon: "Snowflake",
+      color: "#5eb1e6",
+      sortOrder: 7,
+    },
+    {
+      code: "run",
+      name: "Бег",
+      isTeam: false,
+      teamMinSize: null,
+      teamMaxSize: null,
+      icon: "Footprints",
+      color: "#e63946",
+      sortOrder: 8,
+    },
+    {
+      code: "swimming",
+      name: "Плавание",
+      isTeam: false,
+      teamMinSize: null,
+      teamMaxSize: null,
+      icon: "Waves",
+      color: "#2a9d8f",
+      sortOrder: 9,
+    },
+    {
+      code: "ofp",
+      name: "ОФП",
+      isTeam: false,
+      teamMinSize: null,
+      teamMaxSize: null,
+      icon: "Dumbbell",
+      color: "#6b7280",
+      sortOrder: 10,
+    },
+  ];
+  await prisma.sport.createMany({ data: SPORTS_SEED });
+  const sportIds = {
+    volleyball: (
+      await prisma.sport.findUniqueOrThrow({ where: { code: "volleyball" } })
+    ).id,
+    football: (
+      await prisma.sport.findUniqueOrThrow({ where: { code: "football" } })
+    ).id,
+    basketball_3x3: (
+      await prisma.sport.findUniqueOrThrow({
+        where: { code: "basketball_3x3" },
+      })
+    ).id,
+    table_tennis: (
+      await prisma.sport.findUniqueOrThrow({ where: { code: "table_tennis" } })
+    ).id,
+    swimming: (
+      await prisma.sport.findUniqueOrThrow({ where: { code: "swimming" } })
+    ).id,
+    ski: (await prisma.sport.findUniqueOrThrow({ where: { code: "ski" } })).id,
+  };
+  console.log(
+    `  ✓ виды спорта: ${SPORTS_SEED.length} (командные с дефолтным составом + индивидуальные)`,
+  );
+
+  // D16: размерная сетка — буквенные коды, подпись только из справочника.
+  const SIZES_SEED = [
+    { code: "S", name: "S", kind: "apparel", sortOrder: 1 },
+    { code: "M", name: "M", kind: "apparel", sortOrder: 2 },
+    { code: "L", name: "L", kind: "apparel", sortOrder: 3 },
+    { code: "XL", name: "XL", kind: "apparel", sortOrder: 4 },
+    { code: "XXL", name: "XXL", kind: "apparel", sortOrder: 5 },
+    { code: "none", name: "Без размера", kind: "none", sortOrder: 6 },
+  ];
+  await prisma.size.createMany({ data: SIZES_SEED });
+  const sizeIdByCode: Record<string, number> = {};
+  for (const s of SIZES_SEED) {
+    sizeIdByCode[s.code] = (
+      await prisma.size.findUniqueOrThrow({ where: { code: s.code } })
+    ).id;
+  }
+  console.log(`  ✓ размеры: ${SIZES_SEED.length} (S–XXL + «без размера»)`);
+
+  // D23: сезона два в год, лето входит в весенний; границы = границы
+  // семестра (инвариант проверяется тестом «Season ↔ shared/semester.ts»).
+  // Этап 6: сидируются и ИСТОРИЧЕСКИЕ сезоны — сезонные выдачи ачивок
+  // ссылаются FK на Season, полка показывает ряды прошлых сезонов.
+  const SEASONS_SEED = [
+    {
+      code: "autumn_2025",
+      name: "Осенний сезон 2025/26",
+      startsAt: new Date("2025-09-01T00:00:00.000Z"),
+      endsAt: new Date("2026-02-01T00:00:00.000Z"),
+      sortOrder: 1,
+    },
+    {
+      code: "spring_2026",
+      name: "Весенний сезон 2026 (включая лето)",
+      startsAt: new Date("2026-02-01T00:00:00.000Z"),
+      endsAt: new Date("2026-09-01T00:00:00.000Z"),
+      sortOrder: 2,
+    },
+    {
+      code: "autumn_2026",
+      name: "Осенний сезон 2026/27",
+      startsAt: new Date("2026-09-01T00:00:00.000Z"),
+      endsAt: new Date("2027-02-01T00:00:00.000Z"),
+      sortOrder: 3,
+    },
+    {
+      code: "spring_2027",
+      name: "Весенний сезон 2027 (включая лето)",
+      startsAt: new Date("2027-02-01T00:00:00.000Z"),
+      endsAt: new Date("2027-09-01T00:00:00.000Z"),
+      sortOrder: 4,
+    },
+  ];
+  await prisma.season.createMany({ data: SEASONS_SEED });
+  const seasonIds = {
+    autumn2025: (
+      await prisma.season.findUniqueOrThrow({ where: { code: "autumn_2025" } })
+    ).id,
+    spring2026: (
+      await prisma.season.findUniqueOrThrow({ where: { code: "spring_2026" } })
+    ).id,
+    autumn2026: (
+      await prisma.season.findUniqueOrThrow({ where: { code: "autumn_2026" } })
+    ).id,
+  };
+  console.log(
+    `  ✓ сезоны: ${SEASONS_SEED.length} (история для полки + текущие; лето — в весеннем)`,
+  );
+
+  // D17: две точки выдачи. Адреса/часы/ответственные — открытый вопрос 1
+  // плана; до закрытия сид пишет явные заглушки.
+  const PICKUP_POINTS_SEED = [
+    {
+      name: "Точка выдачи №1 — спортклуб (заглушка)",
+      address: "адрес уточняется — открытый вопрос 1 плана",
+      hours: "пн–пт, часы уточняются",
+      contact: "sport@tpu.ru",
+      responsible: "администрация клуба",
+      sortOrder: 1,
+    },
+    {
+      name: "Точка выдачи №2 (заглушка)",
+      address: "адрес уточняется — открытый вопрос 1 плана",
+      hours: "пн–пт, часы уточняются",
+      contact: "sport@tpu.ru",
+      responsible: "администрация клуба",
+      sortOrder: 2,
+    },
+  ];
+  await prisma.pickupPoint.createMany({ data: PICKUP_POINTS_SEED });
+  // Этап 5: заказы сеются с точкой выдачи и снапшотом адреса (D17).
+  const pickupPoint1 = await prisma.pickupPoint.findFirstOrThrow({
+    orderBy: { sortOrder: "asc" },
+  });
+  console.warn(
+    "  ⚠ точки выдачи: адреса/часы/ответственные — заглушки (открытый вопрос 1)",
+  );
 
   await prisma.level.createMany({ data: LEVELS_SEED });
 
@@ -537,6 +810,9 @@ async function main(): Promise<void> {
     ).id,
   };
   await prisma.achievement.createMany({
+    // form/tagline/seasonal — витринные поля полки трофеев (Э6/К5),
+    // в схеме Achievement ЕСТЬ (колонки создаёт корректирующая
+    // миграция 20261213120000 — в цепочке tpu-project их не было).
     data: ACHIEVEMENTS_SEED.map(({ category, ...rest }) => ({
       ...rest,
       categoryId: achievementCategoryIds[category],
@@ -563,7 +839,6 @@ async function main(): Promise<void> {
         image: "/uploads/shop/hoodie.webp",
         price: 2500,
         points: 100,
-        stock: 50,
         categoryId: merch.id,
       },
     }),
@@ -574,7 +849,6 @@ async function main(): Promise<void> {
         image: "/uploads/shop/shirt.webp",
         price: 1200,
         points: 50,
-        stock: 100,
         categoryId: merch.id,
       },
     }),
@@ -585,7 +859,6 @@ async function main(): Promise<void> {
         image: "/uploads/shop/cap.webp",
         price: 800,
         points: 30,
-        stock: 40,
         categoryId: accessories.id,
       },
     }),
@@ -596,7 +869,6 @@ async function main(): Promise<void> {
         image: "/uploads/shop/mug.webp",
         price: 600,
         points: 20,
-        stock: 60,
         categoryId: accessories.id,
       },
     }),
@@ -607,7 +879,6 @@ async function main(): Promise<void> {
         image: "/uploads/shop/bottle.webp",
         price: 500,
         points: 15,
-        stock: 30,
         categoryId: accessories.id,
       },
     }),
@@ -619,7 +890,6 @@ async function main(): Promise<void> {
         image: "/uploads/shop/pool.webp",
         price: 1500,
         points: 150,
-        stock: 999,
         categoryId: foc.id,
       },
     }),
@@ -630,13 +900,60 @@ async function main(): Promise<void> {
         image: "/uploads/shop/gym.webp",
         price: 2000,
         points: 200,
-        stock: 999,
         categoryId: foc.id,
       },
     }),
   ]);
   console.log(
     `  ✓ магазин: ${shopItems.length} товаров в 3 категориях (merch/foc_services/accessories)`,
+  );
+
+  /* ─── 2a. Этап 3: варианты товаров — склад на варианте (D16) ──────────── */
+  // Худи и футболка — размерная линейка S–XXL; прочие товары — единственный
+  // вариант «без размера». Наличие товара = SUM(variant.stock).
+  const apparelStock: Record<string, number> = {
+    S: 8,
+    M: 12,
+    L: 12,
+    XL: 10,
+    XXL: 8,
+  }; // худи, сумма 50
+  const shirtStock: Record<string, number> = {
+    S: 20,
+    M: 25,
+    L: 25,
+    XL: 15,
+    XXL: 15,
+  }; // футболка, сумма 100
+  const variantFor = (
+    itemId: number,
+    sizeCode: string,
+    stock: number,
+    sortOrder: number,
+  ) =>
+    prisma.shopItemVariant.create({
+      data: { itemId, sizeId: sizeIdByCode[sizeCode], stock, sortOrder },
+    });
+
+  const hoodieVariants = await Promise.all(
+    (["S", "M", "L", "XL", "XXL"] as const).map((c, i) =>
+      variantFor(shopItems[0].id, c, apparelStock[c], i + 1),
+    ),
+  );
+  const shirtVariants = await Promise.all(
+    (["S", "M", "L", "XL", "XXL"] as const).map((c, i) =>
+      variantFor(shopItems[1].id, c, shirtStock[c], i + 1),
+    ),
+  );
+  const noSizeVariant = async (itemIndex: number, stock: number) =>
+    variantFor(shopItems[itemIndex].id, "none", stock, 1);
+  const capVariant = await noSizeVariant(2, 40); // кепка
+  const mugVariant = await noSizeVariant(3, 60); // кружка
+  const bottleVariant = await noSizeVariant(4, 30); // бутылка
+  await noSizeVariant(5, 999); // бассейн
+  await noSizeVariant(6, 999); // тренажёрный зал
+  console.log(
+    `  ✓ варианты: ${hoodieVariants.length + shirtVariants.length + 5} на ${shopItems.length} товаров (S–XXL на худи и футболке, «без размера» на остальных)`,
   );
 
   /* ─── 3. Пользователи (B-012: UUID; пароли — для dev-login) ──────────── */
@@ -794,7 +1111,7 @@ async function main(): Promise<void> {
       fullDescription:
         "Межфакультетский кубок по футболу — традиционное соревнование среди студентов ТПУ. Турнир проводится по системе плей-офф с групповым этапом. Каждая команда состоит из 11 игроков основного состава и до 7 запасных. Заявки подаются через капитана команды.",
       eventTypeId: eventTypeIds.sport,
-      category: "Футбол",
+      sportId: sportIds.football, // Э2 (D21): вид спорта вместо category
       statusId: statusIds.published,
       startDate: daysFromNow(7, 15),
       endDate: daysFromNow(7, 18),
@@ -823,7 +1140,7 @@ async function main(): Promise<void> {
       fullDescription:
         "Стритбольный марафон — энергичный турнир в формате уличного баскетбола. Команды из 3 игроков, олимпийская система. Регистрация командой через капитана или индивидуально.",
       eventTypeId: eventTypeIds.sport,
-      category: "Баскетбол",
+      sportId: sportIds.basketball_3x3, // стритбол 3×3 (e2)
       statusId: statusIds.published,
       startDate: daysFromNow(14, 12),
       endDate: daysFromNow(14, 16),
@@ -852,7 +1169,7 @@ async function main(): Promise<void> {
       fullDescription:
         "Ночная лига волейбола — уникальное событие для любителей вечернего спорта. Команды 6×6, круговая система + плей-офф. Основная команда турнира — «Снежные барсы».",
       eventTypeId: eventTypeIds.sport,
-      category: "Волейбол",
+      sportId: sportIds.volleyball,
       statusId: statusIds.published,
       startDate: daysFromNow(3, 19),
       endDate: daysFromNow(3, 22),
@@ -881,7 +1198,7 @@ async function main(): Promise<void> {
       fullDescription:
         "Заплыв «Буревестник» — ежегодные соревнования по плаванию среди студентов. Дистанции 50/100/200 м вольным стилем. Требуется медицинская справка для бассейна.",
       eventTypeId: eventTypeIds.sport,
-      category: "Плавание",
+      sportId: sportIds.swimming,
       statusId: statusIds.published,
       startDate: daysFromNow(30, 10),
       endDate: daysFromNow(30, 14),
@@ -912,7 +1229,7 @@ async function main(): Promise<void> {
       fullDescription:
         "Турнир по настольному теннису среди студентов. Сетка до 2 побед, категории по уровню. Победители получили призовые баллы.",
       eventTypeId: eventTypeIds.sport,
-      category: "Настольный теннис",
+      sportId: sportIds.table_tennis,
       statusId: statusIds.published,
       startDate: daysFromNow(-10, 14),
       endDate: daysFromNow(-10, 18),
@@ -941,7 +1258,7 @@ async function main(): Promise<void> {
       fullDescription:
         "Традиционный лыжный кросс: дистанции 3 и 5 км свободным стилем. Масс-старт по возрастным группам, всем финишировавшим — баллы участника.",
       eventTypeId: eventTypeIds.sport,
-      category: "Лыжи",
+      sportId: sportIds.ski,
       statusId: statusIds.published,
       startDate: daysFromNow(-25, 11),
       endDate: daysFromNow(-25, 14),
@@ -972,7 +1289,7 @@ async function main(): Promise<void> {
       fullDescription:
         "Олимпиада по физике среди студентов первого-третьего курсов. Индивидуальный зачёт, 5 задач по 10 баллов, работа письменно в течение трёх часов. Призёрам — повышенные баллы активности в зачёт клуба.",
       eventTypeId: eventTypeIds.study,
-      category: "Олимпиада",
+      // вид спорта не задаём: учебное мероприятие (sportId = NULL)
       statusId: statusIds.completed,
       startDate: daysFromNow(-45, 10),
       endDate: daysFromNow(-45, 13),
@@ -1001,7 +1318,7 @@ async function main(): Promise<void> {
       fullDescription:
         "Ежегодная конференция клуба «Сибирские львы»: доклады студентов о применении науки в спорте, секции «Спортивная медицина», «Аналитика и статистика», «Организация студенческого спорта». Участие с докладом — баллы активности клуба.",
       eventTypeId: eventTypeIds.study,
-      category: "Конференция",
+      // вид спорта не задаём: учебное мероприятие (sportId = NULL)
       statusId: statusIds.completed,
       startDate: daysFromNow(-18, 12),
       endDate: daysFromNow(-18, 17),
@@ -1025,6 +1342,9 @@ async function main(): Promise<void> {
   });
   console.log(
     `  ✓ мероприятий: 8 (4 будущих + 4 прошедших: спорт ×2 + учёба ×2; tier: univ/inst/dorm/top)`,
+  );
+  console.log(
+    "  ✓ виды спорта проставлены: футбол, баскетбол 3×3, волейбол, плавание, настольный теннис, лыжи; учебные — без вида",
   );
 
   /* ─── 5. Регистрации (B-013, B-015, B-018) ──────────────────────────── */
@@ -1064,6 +1384,27 @@ async function main(): Promise<void> {
   });
   await prisma.eventRegistration.create({
     data: { userId: olga.id, eventId: e3.id, registrationType: "participant" },
+  });
+  // Этап 4 (D6/К1): повторный вход — Ольга отменилась на кубок по футболу
+  // и передумала: старая строка = история (cancelled), новая — активна.
+  await prisma.eventRegistration.create({
+    data: {
+      userId: olga.id,
+      eventId: e1.id,
+      registrationType: "participant",
+      status: "cancelled",
+      registeredAt: daysFromNow(-8),
+      cancelledAt: daysFromNow(-6),
+      cancelReason: "Не смогла прийти — пересдача",
+    },
+  });
+  await prisma.eventRegistration.create({
+    data: {
+      userId: olga.id,
+      eventId: e1.id,
+      registrationType: "participant",
+      registeredAt: daysFromNow(-2),
+    },
   });
 
   // Прошедшие — с отметкой присутствия и начислением (B-018)
@@ -1112,7 +1453,7 @@ async function main(): Promise<void> {
     },
   });
   console.log(
-    "  ✓ регистрации: 11 (участник/болельщик/капитан + 4 с отметкой присутствия, из них 2 учебных)",
+    "  ✓ регистрации: 13 (участник/болельщик/капитан + 4 с отметкой присутствия, из них 2 учебных; у Ольги — отмена и повторный вход)",
   );
 
   /* ─── 6. КОМАНДЫ (регистрация команды с капитаном) ──────────────────── */
@@ -1125,11 +1466,45 @@ async function main(): Promise<void> {
       captainId: captain.id,
       members: {
         create: [
-          { userId: captain.id, status: "approved" },
-          { userId: alexey.id, status: "approved" },
-          { userId: olga.id, status: "approved" },
-          { userId: igor.id, status: "pending" },
-          { userId: anna.id, status: "rejected" },
+          // Этап 4: eventId обязателен (копия из команды); у решённых —
+          // decidedAt/decidedBy (кем и когда решено).
+          {
+            userId: captain.id,
+            eventId: e3.id,
+            status: "approved",
+            decidedAt: daysFromNow(-5),
+            decidedById: captain.id,
+          },
+          {
+            userId: alexey.id,
+            eventId: e3.id,
+            status: "approved",
+            decidedAt: daysFromNow(-5),
+            decidedById: captain.id,
+          },
+          {
+            userId: olga.id,
+            eventId: e3.id,
+            status: "approved",
+            decidedAt: daysFromNow(-5),
+            decidedById: captain.id,
+          },
+          { userId: igor.id, eventId: e3.id, status: "pending" },
+          {
+            userId: anna.id,
+            eventId: e3.id,
+            status: "rejected",
+            decidedAt: daysFromNow(-3),
+            decidedById: captain.id,
+          },
+          // Этап 4 (D6): повторная заявка после отклонения — НОВАЯ строка,
+          // старая остаётся историей (частичная уникальность разрешает).
+          {
+            userId: anna.id,
+            eventId: e3.id,
+            status: "pending",
+            joinedAt: daysFromNow(-1),
+          },
         ],
       },
     },
@@ -1143,28 +1518,90 @@ async function main(): Promise<void> {
       captainId: user.id,
       members: {
         create: [
-          { userId: user.id, status: "approved" },
-          { userId: fan.id, status: "pending" },
+          {
+            userId: user.id,
+            eventId: e2.id,
+            status: "approved",
+            decidedAt: daysFromNow(-4),
+            decidedById: user.id,
+          },
+          {
+            userId: fan.id,
+            eventId: e2.id,
+            status: "pending",
+            joinedAt: daysFromNow(-2),
+          },
+          // Этап 4: left — Алексей вступил, ВЫШЕЛ (слот освободился),
+          // затем собрал состав в «Снежных барсах»; строка = история.
+          {
+            userId: alexey.id,
+            eventId: e2.id,
+            status: "left",
+            joinedAt: daysFromNow(-6),
+          },
         ],
       },
     },
   });
   console.log(
-    `  ✓ команды: «${barss.name}» (5 членов: 3 approved, 1 pending, 1 rejected), «${tomichi.name}» (капитан + заявка pending)`,
+    `  ✓ команды: «${barss.name}» (6 строк: 3 approved, 2 pending — Игорь и Анна-повторно, 1 rejected), «${tomichi.name}» (капитан + заявка + выход/left)`,
   );
 
   /* ─── 7. Заказы (B-020: через справочник статусов) ──────────────────── */
+  // Этап 5: у каждого заказа — точка выдачи + снапшот адреса (D17),
+  // сквозной номер TPU-2026-… и таймлайн OrderStatusHistory (даты фактов —
+  // только из истории, не из статуса). Кто менял статус — админ.
   // История Ивана: завершённый заказ
-  await prisma.order.create({
+  const order1 = await prisma.order.create({
     data: {
       userId: user.id,
       totalPoints: 90,
       statusId: st.completed.id,
       createdAt: daysFromNow(-40),
+      number: "TPU-2026-0001",
+      pickupPointId: pickupPoint1.id,
+      pickupAddress: pickupPoint1.address,
+      statusHistory: {
+        create: [
+          { toStatusId: st.pending.id, createdAt: daysFromNow(-40) },
+          {
+            fromStatusId: st.pending.id,
+            toStatusId: st.processing.id,
+            changedById: admin.id,
+            createdAt: daysFromNow(-38),
+          },
+          {
+            fromStatusId: st.processing.id,
+            toStatusId: st.preparing.id,
+            changedById: admin.id,
+            createdAt: daysFromNow(-36),
+          },
+          {
+            fromStatusId: st.preparing.id,
+            toStatusId: st.ready.id,
+            changedById: admin.id,
+            createdAt: daysFromNow(-35),
+          },
+          {
+            fromStatusId: st.ready.id,
+            toStatusId: st.picked_up.id,
+            changedById: admin.id,
+            createdAt: daysFromNow(-30),
+          },
+          {
+            fromStatusId: st.picked_up.id,
+            toStatusId: st.completed.id,
+            changedById: admin.id,
+            createdAt: daysFromNow(-29),
+          },
+        ],
+      },
       items: {
         create: [
           {
             productId: shopItems[1].id,
+            variantId: shirtVariants[1].id, // размер M — снапшот ниже
+            sizeLabel: "M",
             name: shopItems[1].name,
             image: shopItems[1].image ?? "",
             points: shopItems[1].points,
@@ -1173,6 +1610,8 @@ async function main(): Promise<void> {
           },
           {
             productId: shopItems[3].id,
+            variantId: mugVariant.id,
+            sizeLabel: "Без размера",
             name: shopItems[3].name,
             image: shopItems[3].image ?? "",
             points: shopItems[3].points,
@@ -1183,17 +1622,48 @@ async function main(): Promise<void> {
       },
     },
   });
-  // Готов к выдаче — «Заказ готов, ждём в спортклубе»
-  await prisma.order.create({
+  // Готов к выдаче — «Заказ готов, ждём в спортклубе». Э5/D19: админ уже
+  // отправил ОДНО напоминание кнопкой (pickupReminderSentAt/Count).
+  const order2 = await prisma.order.create({
     data: {
       userId: user.id,
       totalPoints: 30,
       statusId: st.ready.id,
       createdAt: daysFromNow(-3),
+      number: "TPU-2026-0002",
+      pickupPointId: pickupPoint1.id,
+      pickupAddress: pickupPoint1.address,
+      pickupReminderSentAt: daysFromNow(-1, 10),
+      pickupReminderCount: 1,
+      statusHistory: {
+        create: [
+          { toStatusId: st.pending.id, createdAt: daysFromNow(-3) },
+          {
+            fromStatusId: st.pending.id,
+            toStatusId: st.processing.id,
+            changedById: admin.id,
+            createdAt: daysFromNow(-2),
+          },
+          {
+            fromStatusId: st.processing.id,
+            toStatusId: st.preparing.id,
+            changedById: admin.id,
+            createdAt: daysFromNow(-2, 12),
+          },
+          {
+            fromStatusId: st.preparing.id,
+            toStatusId: st.ready.id,
+            changedById: admin.id,
+            createdAt: daysFromNow(-1),
+          },
+        ],
+      },
       items: {
         create: [
           {
             productId: shopItems[2].id,
+            variantId: capVariant.id,
+            sizeLabel: "Без размера",
             name: shopItems[2].name,
             image: shopItems[2].image ?? "",
             points: shopItems[2].points,
@@ -1204,17 +1674,25 @@ async function main(): Promise<void> {
       },
     },
   });
-  // Свежий pending — демо state machine (оплатить/отменить)
-  await prisma.order.create({
+  // Свежий pending — демо state machine (отменить/подтвердить)
+  const order3 = await prisma.order.create({
     data: {
       userId: user.id,
       totalPoints: 15,
       statusId: st.pending.id,
       createdAt: daysFromNow(-1),
+      number: "TPU-2026-0003",
+      pickupPointId: pickupPoint1.id,
+      pickupAddress: pickupPoint1.address,
+      statusHistory: {
+        create: [{ toStatusId: st.pending.id, createdAt: daysFromNow(-1) }],
+      },
       items: {
         create: [
           {
             productId: shopItems[4].id,
+            variantId: bottleVariant.id,
+            sizeLabel: "Без размера",
             name: shopItems[4].name,
             image: shopItems[4].image ?? "",
             points: shopItems[4].points,
@@ -1225,17 +1703,34 @@ async function main(): Promise<void> {
       },
     },
   });
-  // Мария: заказ в обработке
-  await prisma.order.create({
+  // Мария: заказ в обработке. ФИКСИМА сида Э1–Э3: у строки не было
+  // variantId/sizeLabel — после Э3 заказ Марии ломал NOT NULL sizeLabel.
+  const order4 = await prisma.order.create({
     data: {
       userId: captain.id,
       totalPoints: 100,
       statusId: st.processing.id,
       createdAt: daysFromNow(-2),
+      number: "TPU-2026-0004",
+      pickupPointId: pickupPoint1.id,
+      pickupAddress: pickupPoint1.address,
+      statusHistory: {
+        create: [
+          { toStatusId: st.pending.id, createdAt: daysFromNow(-2) },
+          {
+            fromStatusId: st.pending.id,
+            toStatusId: st.processing.id,
+            changedById: admin.id,
+            createdAt: daysFromNow(-1),
+          },
+        ],
+      },
       items: {
         create: [
           {
             productId: shopItems[0].id,
+            variantId: hoodieVariants[1].id, // худи, размер M
+            sizeLabel: "M",
             name: shopItems[0].name,
             image: shopItems[0].image ?? "",
             points: shopItems[0].points,
@@ -1247,7 +1742,7 @@ async function main(): Promise<void> {
     },
   });
   console.log(
-    "  ✓ заказы: 4 (completed/ready/pending у Ивана, processing у Марии)",
+    "  ✓ заказы: 4 (completed/ready/pending у Ивана, processing у Марии) — точка выдачи, номер TPU-2026-… и таймлайн у каждого",
   );
 
   /* ─── 8. История баллов (B-022: entryType) ──────────────────────────── */
@@ -1407,13 +1902,16 @@ async function main(): Promise<void> {
   /* ─── 9. Уведомления ────────────────────────────────────────────────── */
   await prisma.notification.createMany({
     data: [
-      // Иван
+      // Иван. Этап 7: диплинки linkType/linkId (order | event | team),
+      // у прочитанных — readAt; dedupeKey — защита от дублей события.
       {
         userId: user.id,
         title: "Регистрация подтверждена",
         message:
           "Вы записаны участником на «Межфакультетский кубок по футболу». Не забудьте форму!",
         type: "event_registration",
+        linkType: "event",
+        linkId: e1.id,
         createdAt: daysFromNow(-5),
       },
       {
@@ -1422,6 +1920,8 @@ async function main(): Promise<void> {
         message:
           "Команда «Томичи» на стритбольный марафон создана. Ждите заявок от участников.",
         type: "success",
+        linkType: "team",
+        linkId: tomichi.id,
         createdAt: daysFromNow(-4),
       },
       {
@@ -1430,14 +1930,20 @@ async function main(): Promise<void> {
         message:
           "Дмитрий Сидоров подал заявку на вступление в «Томичи». Рассмотрите её на странице мероприятия.",
         type: "team_request",
+        linkType: "team",
+        linkId: tomichi.id,
+        dedupeKey: `team_${tomichi.id}_request_${fan.id}`,
         createdAt: daysFromNow(-2),
       },
       {
         userId: user.id,
         title: "Заказ готов к выдаче",
         message:
-          "Ваш заказ (Кепка с логотипом) готов. Ждём вас в спортклубе, корпус 10.",
+          "Ваш заказ TPU-2026-0002 (Кепка с логотипом) готов. Ждём вас в точке выдачи №1.",
         type: "order_status",
+        linkType: "order",
+        linkId: order2.id,
+        dedupeKey: `order_${order2.id}_ready`,
         createdAt: daysFromNow(-1),
       },
       {
@@ -1446,6 +1952,8 @@ async function main(): Promise<void> {
         message:
           "Начислено 40 баллов за призовое место в «Турнир по настольному теннису».",
         type: "points_earned",
+        linkType: "event",
+        linkId: e5.id,
         createdAt: daysFromNow(-10),
       },
       {
@@ -1454,6 +1962,8 @@ async function main(): Promise<void> {
         message:
           "«Ночная лига волейбола» уже через 3 дня — команда «Снежные барсы» ждёт вас в составе!",
         type: "event_reminder",
+        linkType: "event",
+        linkId: e3.id,
         createdAt: daysFromNow(-1),
       },
       // Мария
@@ -1463,21 +1973,31 @@ async function main(): Promise<void> {
         message:
           "Игорь Волков подал заявку в «Снежные барсы». Рассмотрите её на странице мероприятия.",
         type: "team_request",
+        linkType: "team",
+        linkId: barss.id,
+        dedupeKey: `team_${barss.id}_request_${igor.id}`,
         createdAt: daysFromNow(-2),
       },
       {
         userId: captain.id,
         title: "Заказ в обработке",
-        message: "Ваш заказ (Худи «Сибирские львы») передан на комплектацию.",
+        message:
+          "Ваш заказ TPU-2026-0004 (Худи «Сибирские львы», размер M) передан на комплектацию.",
         type: "order_status",
+        linkType: "order",
+        linkId: order4.id,
+        dedupeKey: `order_${order4.id}_processing`,
         createdAt: daysFromNow(-2),
         isRead: true,
+        readAt: daysFromNow(-1, 9),
       },
       {
         userId: captain.id,
         title: "Баллы начислены",
         message: "Начислено 40 баллов за победу в «Лыжный кросс Политехник».",
         type: "points_earned",
+        linkType: "event",
+        linkId: e6.id,
         createdAt: daysFromNow(-25),
       },
       // Дмитрий
@@ -1487,6 +2007,8 @@ async function main(): Promise<void> {
         message:
           "Ваша заявка в команду «Томичи» отправлена капитану. Ожидайте решения.",
         type: "team_request",
+        linkType: "team",
+        linkId: tomichi.id,
         createdAt: daysFromNow(-2),
       },
       {
@@ -1495,12 +2017,14 @@ async function main(): Promise<void> {
         message:
           "Вы записаны болельщиком на «Межфакультетский кубок по футболу».",
         type: "event_registration",
+        linkType: "event",
+        linkId: e1.id,
         createdAt: daysFromNow(-5),
       },
     ],
   });
   console.log(
-    "  ✓ уведомлений: 11 (заявки в команды, заказы, баллы, напоминания)",
+    "  ✓ уведомлений: 11 (заявки/заказы/баллы — с диплинками; прочитанное — с readAt; у трёх — dedupeKey)",
   );
 
   /* ─── 10. История уровней и призы (B-019) ───────────────────────────── */
@@ -1610,10 +2134,9 @@ async function main(): Promise<void> {
   });
 
   /* ─── 12. Достижения (B-031): полка трофеев ─────────────────────────── */
-  // Выдачи демо-аккаунтов: пожизненные — просто дата; сезонные — с кодом
-  // семестра (semester = 'autumn_2025' | 'spring_2026', см. shared/
-  // semester.ts: июль и август входят в весенний семестр, летнего кода
-  // больше нет; легаси-строки summer_* читаются как весна).
+  // Выдачи демо-аккаунтов: пожизненные — просто дата (seasonId NULL);
+  // сезонные — FK на Season + снапшот порога awardedTarget (Э6, D14:
+  // порог правится только между сезонами, снапшот защищает историю).
   // Автосинхронизация (club_open, серии с прогрессом) доначислит при
   // первом GET /profile/achievements. Кубки званий НЕ выдаются ачивками —
   // они приходят из levelHistory (см. блок выше): полка показывает их
@@ -1645,8 +2168,8 @@ async function main(): Promise<void> {
         awardedAt: daysFromNow(-425), // осень 2025/26
       },
       // Мария (капитан, Золотой лев, lifetime 2900): весна 2026 — сезонные
-      // кубок+значок и волевой приз (июль — в счёте весеннего семестра),
-      // осень 2026/27 — первая победа.
+      // кубок+значок и вклад в клуб (июль — в счёте весеннего семестра),
+      // осень 2026/27 — первая победа и второй вклад (организует лиги).
       {
         userId: captain.id,
         achievementId: achievementIdByCode.club_open,
@@ -1659,26 +2182,34 @@ async function main(): Promise<void> {
       },
       {
         userId: captain.id,
-        achievementId: achievementIdByCode.season_series_6,
-        semester: "spring_2026",
+        achievementId: achievementIdByCode.season_series,
+        seasonId: seasonIds.spring2026,
+        awardedTarget: 6, // порог на момент выдачи (осень 6 / весна 8)
         awardedAt: daysFromNow(-200), // весна 2026
       },
       {
         userId: captain.id,
         achievementId: achievementIdByCode.season_champion,
-        semester: "spring_2026",
+        seasonId: seasonIds.spring2026,
+        awardedTarget: 1,
         awardedAt: daysFromNow(-190), // весна 2026
       },
       {
         userId: captain.id,
-        achievementId: achievementIdByCode.season_grit,
-        semester: "spring_2026", // июль = весенний семестр
+        achievementId: achievementIdByCode.season_contribution,
+        seasonId: seasonIds.spring2026, // июль = весенний семестр
         awardedAt: daysFromNow(-135), // весна 2026 (конец июля)
       },
       {
         userId: captain.id,
         achievementId: achievementIdByCode.activity_first_win,
         awardedAt: daysFromNow(-25), // осень 2026/27
+      },
+      {
+        userId: captain.id,
+        achievementId: achievementIdByCode.season_contribution,
+        seasonId: seasonIds.autumn2026, // вручную — порога нет (NULL)
+        awardedAt: daysFromNow(-20), // осень 2026/27: организует ночные лиги
       },
       // Дмитрий (болельщик)
       {
@@ -1689,8 +2220,48 @@ async function main(): Promise<void> {
     ],
   });
   console.log(
-    "  ✓ полка трофеев: каталог 12 предметов, выдано 10 (пожизненные + сезонные с семестром) + автосинхронизация при первом входе",
+    "  ✓ полка трофеев: каталог 12 предметов, выдано 11 (пожизненные + сезонные по FK Season с порогом-снапшотом; вклад в клуб — раз в сезон) + автосинхронизация при первом входе",
   );
+
+  /* ─── 13. Этап 7: новости (D1) — блок в «Мероприятиях» ─────────────── */
+  await prisma.newsPost.createMany({
+    data: [
+      {
+        title: "Открыт приём заявок на Межфакультетский кубок по футболу",
+        slug: "kubok-futbol-priem-zayavok",
+        excerpt:
+          "Сборные факультетов собираются на традиционный турнир 11×11 — регистрация команд до конца недели.",
+        body: "Капитаны факультетских сборных, время выйти на поле: приём заявок на Межфакультетский кубок по футболу открыт. Формат традиционный — 11×11, групповой этап и плей-офф. Регистрируйте команду через страницу мероприятия, состав — от 11 человек. Баллы участника начисляются всем заявленным, болельщики тоже в зачёте.",
+        status: "published",
+        publishedAt: daysFromNow(-6),
+        authorId: admin.id,
+        pinned: true,
+        createdAt: daysFromNow(-6),
+      },
+      {
+        title: "Итоги лыжного кросса «Политехник»",
+        slug: "itogi-lyzhnogo-krossa",
+        excerpt:
+          "Три сотни участников, две дистанции и общий финиш в лесопарке — подводим результаты кросса.",
+        body: "В минувшие выходные университетский лесопарк принял массовый лыжный кросс: дистанции 3 и 5 км свободным стилем, масс-старт по возрастным группам. Всем финишировавшим зачтены баллы участника; победители возрастных групп получили призовые баллы и места на полке трофеев. Спасибо волонтёрам и проложившим трассу!",
+        status: "published",
+        publishedAt: daysFromNow(-23),
+        authorId: admin.id,
+        createdAt: daysFromNow(-23),
+      },
+      {
+        title: "Новинки в клубном магазине: осенняя коллекция мерча",
+        slug: "novinki-magazin-osen",
+        excerpt:
+          "Черновик: готовим анонс новой линейки худи и футболок с вышивкой.",
+        body: "В ближайшие недели в магазин вернётся худи «Сибирские львы» всех размеров S–XXL и лимитированная партия футболок. Анонс выйдет, когда поставка придёт на склад спортклуба.",
+        status: "draft",
+        authorId: admin.id,
+        createdAt: daysFromNow(-1),
+      },
+    ],
+  });
+  console.log("  ✓ новости: 3 (2 опубликованы, 1 закреплена, 1 черновик)");
 
   console.log("✅ Готово. Dev-login аккаунты:");
   console.log(

@@ -27,10 +27,16 @@ import { AchievementAwarded } from "../../../domain/user/events/achievement-awar
  * список фактов получения).
  *
  * Полка трофеев: пожизненные (milestone) — выдаются один раз навсегда;
- * сезонные — выдаются в рамках ТЕКУЩЕГО семестра (UserAchievement.semester
- * = код из shared/semester.ts), витрина отвечает про текущий сезон:
- * achieved = «выдан в этом семестре», выдача в прошлых сезонах — факт
- * летописи, который фронт читает из /profile/me.
+ * сезонные — выдаются в рамках ТЕКУЩЕГО сезона (Э6: UserAchievement.seasonId
+ * = FK на Season; код сезона берётся из справочника через репозиторий),
+ * витрина отвечает про текущий сезон: achieved = «выдан в этом сезоне»,
+ * выдача в прошлых сезонах — факт летописи, который фронт читает
+ * из /profile/me.
+ *
+ * ЭТАП 6: границы и код текущего сезона — из СПРАВОЧНИКА Season
+ * (achievements.findCurrentSeason()); shared/semester.ts остаётся
+ * фолбэком на случай, если справочник не накрывает «сегодня».
+ * awardedTarget — снапшот порога на момент выдачи (D14).
  *
  * Кто вызывает:
  *   • AchievementsHandler (шина) — после начисления баллов / отметки
@@ -56,7 +62,13 @@ export class SyncAchievementsUseCase {
     options?: { notify?: boolean },
   ): Promise<AchievementView[]> {
     const notify = options?.notify ?? true;
-    const semester = currentSemester();
+
+    // Э6: сезон — из справочника Season (источник истины). Фолбэк
+    // currentSemester() — только если справочник не накрывает «сегодня».
+    const seasonRef = await this.achievements.findCurrentSeason();
+    const semester = seasonRef
+      ? { code: seasonRef.code, from: seasonRef.from, to: seasonRef.to }
+      : currentSemester();
 
     const [catalog, stats, awarded] = await Promise.all([
       this.achievements.findAll(),
@@ -65,7 +77,7 @@ export class SyncAchievementsUseCase {
     ]);
 
     // Все выдачи, сгруппированные по ачивке: у сезонных строк несколько
-    // (по семестру), у пожизненных — одна.
+    // (по сезону), у пожизненных — одна.
     const rowsByAchievement = new Map<number, typeof awarded>();
     for (const row of awarded) {
       const list = rowsByAchievement.get(row.achievementId) ?? [];
@@ -82,18 +94,20 @@ export class SyncAchievementsUseCase {
       let awardedSemester: string | null = null;
 
       if (ach.seasonal) {
-        // Сезонная цель: «выдана» = выдана в ТЕКУЩЕМ семестре; контур
+        // Сезонная цель: «выдана» = выдана в ТЕКУЩЕМ сезоне; контур
         // текущего сезона. Выдачи прошлых сезонов — летопись /profile/me.
-        // Легаси-код summer_YYYY — это та же весна (normalizeSemesterCode):
-        // выдачи до свёртки лета в весну не перевыдаются повторно.
+        // r.semester = Season.code (канонический после Э6; normalize —
+        // страховка на случай легаси-строк, оставшихся вне свёртки).
         const currentRow = rows.find(
           (r) => normalizeSemesterCode(r.semester) === semester.code,
         );
         if (!currentRow && isRuleSatisfied(ach, stats)) {
+          // Э6: снапшот порога (D14) — ruleParam на момент выдачи.
           const created = await this.achievements.award(
             userId,
             ach.id,
             semester.code,
+            ach.ruleParam,
           );
           if (created) {
             awardedAt = new Date().toISOString();

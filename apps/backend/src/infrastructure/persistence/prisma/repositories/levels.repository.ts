@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { ConflictDomainError } from "../../../../domain/shared/domain-error";
 import { PrismaService, type PrismaClientOrTx } from "../prisma.service";
 import type {
   LevelsRepositoryPort,
@@ -36,6 +37,12 @@ export class PrismaLevelsRepository implements LevelsRepositoryPort {
   }
 
   async create(data: CreateLevelData): Promise<Level> {
+    // Э1 (К7): код обязателен в БД; домен-контракт требует его явно.
+    if (!data.code?.trim()) {
+      throw new ConflictDomainError(
+        "Машинный код уровня обязателен (registration/bronze/silver/gold/platinum/siberian)",
+      );
+    }
     const level = await this.db.level.create({ data });
     return new Level(this.toState(level));
   }

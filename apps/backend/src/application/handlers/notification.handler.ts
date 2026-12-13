@@ -78,31 +78,45 @@ export class NotificationHandler implements IEventHandler<
       }
 
       if (event instanceof AchievementAwarded) {
+        // Э7: диплинк на витрину достижений; дедупликация — ачивка
+        // выдаётся один раз (UNIQUE userId+achievementId), ключ фиксирован.
         await this.notifications.create({
           userId: event.userId,
           title: "Новое достижение",
           message: `Вы получили достижение «${event.title}». ${event.description}`,
           type: "success",
+          linkType: "achievement",
+          dedupeKey: `achievement:${event.userId}:${event.code}`,
         });
         return;
       }
 
       if (event instanceof UserRegisteredForEvent) {
+        // Э7: диплинк на карточку события. Дедупликации НЕТ — повторный
+        // вход после отмены легитимно уведомляет заново (D6).
         await this.notifications.create({
           userId: event.userId,
           title: "Регистрация подтверждена",
           message: `Вы ${event.isCaptain ? "назначены капитаном на" : "зарегистрированы на"} «${event.eventTitle}»${event.registrationType === "fan" ? " (болельщик)" : ""}`,
           type: "success",
+          linkType: "event",
+          linkId: event.eventId,
         });
         return;
       }
 
       if (event instanceof OrderStatusChanged) {
+        // Э7: диплинк на карточку заказа; дедуп — один статус одного
+        // заказа уведомляет один раз (P2: повторные публикации молча
+        // пропускаются UNIQUE dedupeKey).
         await this.notifications.create({
           userId: event.userId,
           title: "Статус заказа изменён",
           message: `Заказ #${event.orderId}: ${this.statusLabel(event.fromStatus)} → ${this.statusLabel(event.toStatus)}`,
           type: "info",
+          linkType: "order",
+          linkId: event.orderId,
+          dedupeKey: `order:${event.orderId}:${event.toStatus}`,
         });
         return;
       }
@@ -112,11 +126,16 @@ export class NotificationHandler implements IEventHandler<
       if (event instanceof AttendanceMarked) {
         for (const entry of event.entries) {
           if (!entry.isPresent) continue;
+          // Э7: диплинк на событие; дедуп — отметка идемпотентна (B-018),
+          // повторной публикации не должно быть, но и дубли не копим.
           await this.notifications.create({
             userId: entry.userId,
             title: "Присутствие отмечено",
             message: `Ваше присутствие на «${event.eventTitle}» подтверждено. Баллы будут начислены автоматически.`,
             type: "info",
+            linkType: "event",
+            linkId: event.eventId,
+            dedupeKey: `attendance:${event.eventId}:${entry.userId}`,
           });
         }
       }

@@ -10,9 +10,10 @@ import {
   HttpCode,
   HttpStatus,
   ForbiddenException,
+  BadRequestException,
 } from "@nestjs/common";
 import { ApiTags, ApiBearerAuth, ApiOperation } from "@nestjs/swagger";
-import { IsIn } from "class-validator";
+import { IsIn, IsOptional, IsString, MaxLength } from "class-validator";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../../common/guards/roles.guard";
 import { Roles } from "../../common/decorators/roles.decorator";
@@ -41,15 +42,25 @@ export class TransitionOrderDto {
     "refunded",
   ])
   status!: string;
+
+  /**
+   * Э5 (D8/D20): причина — ОБЯЗАТЕЛЬНА для cancelled и refunded
+   * (инвариант кода; пишется в Order.cancelReason и строку таймлайна).
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
 }
 
 /**
  * OrdersController — управление жизненным циклом заказа (B-020, ТЗ).
  *
- * State machine (диаграмма 3):
+ * State machine (Э5, решение К4 — 8 канонических кодов):
  *   pending → processing → preparing → ready → picked_up → completed
- *   pending → cancelled (возврат баллов)
- *   completed → refunded (возврат баллов админом)
+ *   pending → cancelled (отмена пользователем — возврат баллов, D8)
+ *   processing/preparing/ready → refunded (админ-возврат — D20)
+ *   Каждый перевод пишет строку таймлайна OrderStatusHistory (§3.6).
  *
  * Роли: переводы готовит/выдаёт/завершает — ADMIN; отменить может
  * владелец (из pending) или админ.
@@ -88,6 +99,23 @@ export class OrdersController {
   }
 
   /**
+   * Э5 (§3.6): таймлайн заказа — строки OrderStatusHistory (from/to/кем/
+   * когда/причина). Единственный источник дат фактов для карточки в ЛК.
+   */
+  @Get(":id/timeline")
+  @ApiOperation({ summary: "Таймлайн статусов заказа (Э5)" })
+  async getTimeline(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: AuthUser,
+  ) {
+    const order = await this.orders.findById(id);
+    if (!order || order.userId !== user.id) {
+      throw new NotFoundDomainError("Заказ не найден");
+    }
+    return this.orders.findTimeline(id);
+  }
+
+  /**
    * Универсальный переход статуса. Валидацию выполняет
    * OrderAggregate.transitionTo — запрещённый переход → 409.
    */
@@ -109,7 +137,14 @@ export class OrdersController {
         "Управление статусом заказа доступно администратору",
       );
     }
-    return this.transitionOrder.execute(id, dto.status as any);
+    // Э5 (D8): причина отмены обязательна (владелец тоже обязан указать).
+    if (dto.status === "cancelled" && !dto.reason?.trim()) {
+      throw new BadRequestException("Укажите причину отмены заказа");
+    }
+    return this.transitionOrder.execute(id, dto.status as any, {
+      changedById: user.id,
+      reason: dto.reason,
+    });
   }
 
   // ─── Именованные эндпоинты из дорожной карты B-020 ───────────────────────

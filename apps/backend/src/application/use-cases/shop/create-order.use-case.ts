@@ -23,14 +23,27 @@ export const FOC_SERVICES_CATEGORY = "foc_services";
 export const PLATINUM_LEVEL_CODE = "platinum";
 export const FOC_DISCOUNT_PERCENT = 10;
 
+/** Позиция корзины ПОСЛЕ Э3: товар × вариант (размер). */
+export interface CheckoutItemInput {
+  variantId: number;
+  quantity: number;
+}
+
 /**
- * CreateOrderUseCase — «оформить заказ» (B-020, B-021, B-027).
+ * CreateOrderUseCase — «оформить заказ» (B-020, B-021, B-027) ПОСЛЕ Э3/Э5.
  *
- * Изменения против старого ShopService.createOrder:
- *   - заказ создаётся в статусе pending (B-020: раньше — сразу completed);
- *   - декремент stock в транзакции (B-021), при нехватке — ошибка;
+ * Изменения против прежней версии (новая БД):
+ *   - корзина = пары (variantId, quantity) — остатки живут на вариантах
+ *     (D16); снапшоты имени/картинки/цены берутся по товару варианта,
+ *     снапшот подписи размера — sizeLabel переживает удаление варианта;
+ *   - точка выдачи ОБЯЗАТЕЛЬНА (D17): заказ несёт pickupPointId +
+ *     снапшот pickupAddress (точка может переехать — снапшот держит
+ *     историю); номера/таймлайн пишет OrdersRepository (Э5, §3.6):
+ *     первая строка OrderStatusHistory (NULL → pending) создаётся
+ *     вместе с заказом — даты фактов у заказа только из истории;
+ *   - списание баллов — ТОЛЬКО через UserAggregate.spendPoints (B-026),
+ *     запись журнала — entryType='purchase' со связью relatedOrderId;
  *   - скидка 10% на foc_services для «Платинового льва» (B-021/FA.02.01);
- *   - списание баллов — ТОЛЬКО через UserAggregate.spendPoints (B-026);
  *   - сумма считается ТОЛЬКО на сервере (снапшоты по актуальным ценам).
  */
 @Injectable()
@@ -45,21 +58,22 @@ export class CreateOrderUseCase {
 
   async execute(
     userId: string,
-    items: Array<{ productId: number; quantity: number }>,
+    items: CheckoutItemInput[],
+    pickupPointId: number,
   ): Promise<OrderRow> {
-    // 1. Склеиваем дубликаты.
+    // 1. Пустая корзина / дубликаты вариантов схлопываем.
+    if (items.length === 0) {
+      throw new ValidationDomainError("Заказ пуст");
+    }
     const merged = new Map<number, number>();
     for (const item of items) {
       merged.set(
-        item.productId,
-        (merged.get(item.productId) ?? 0) + item.quantity,
+        item.variantId,
+        (merged.get(item.variantId) ?? 0) + item.quantity,
       );
     }
-    if (merged.size === 0) {
-      throw new ValidationDomainError("Заказ пуст");
-    }
 
-    // 2. Снапшоты по актуальным ценам каталога.
+    // 2. Снапшоты по вариантам (цены товара фиксируются на момент).
     const user = await this.users.findByIdWithLevel(userId);
     if (!user) {
       throw new NotFoundDomainError("Пользователь не найден");
@@ -68,19 +82,26 @@ export class CreateOrderUseCase {
 
     const snapshots: Array<{
       productId: number | null;
+      variantId: number;
       name: string;
       image: string;
       points: number;
       quantity: number;
       linePoints: number;
+      sizeLabel: string;
     }> = [];
     let totalPoints = 0;
 
-    for (const [productId, quantity] of merged) {
-      const product = await this.shopItems.findById(productId);
-      if (!product) {
-        throw new NotFoundDomainError(`Товар #${productId} не найден`);
+    for (const [variantId, quantity] of merged) {
+      if (quantity <= 0) {
+        throw new ValidationDomainError("Количество должно быть больше нуля");
       }
+      // Э3 (D16): вариант + товар для снапшотов (имя/цена/размер).
+      const ctx = await this.shopItems.findVariantById(variantId);
+      if (!ctx) {
+        throw new NotFoundDomainError(`Вариант #${variantId} не найден`);
+      }
+      const { item: product, variant } = ctx;
       // B-021: скидка 10% на услуги ФОЦ для Платинового льва (FA.02.01).
       let unitPoints = product.points;
       if (isPlatinum && product.categoryName === FOC_SERVICES_CATEGORY) {
@@ -93,15 +114,18 @@ export class CreateOrderUseCase {
       totalPoints += linePoints;
       snapshots.push({
         productId: product.id,
+        variantId,
         name: product.name,
         image: product.image ?? "",
         points: unitPoints,
         quantity,
         linePoints,
+        sizeLabel: variant.sizeName,
       });
     }
 
-    // 3. Транзакция: заказ (pending) + декремент stock + списание баллов.
+    // 3. Транзакция (UoW): декремент вариантов + заказ с точкой выдачи,
+    //    номером и таймлайном (Э5) + списание баллов через агрегат.
     const order = await this.uow.run(async (repos) => {
       const snapshot = await repos.users.findById(userId);
       if (!snapshot) {
@@ -114,19 +138,21 @@ export class CreateOrderUseCase {
         `Покупка: ${snapshots.map((s) => s.name).join(", ")}`,
       );
 
-      // B-021: декремент остатков (нехватка → доменная ошибка, откат tx).
-      await repos.shopItems.decrementStock(
+      // Э3 (D16): декремент остатков вариантов (нехватка → откат tx).
+      await repos.shopItems.decrementVariantStock(
         snapshots.map((s) => ({
-          productId: s.productId as number,
+          variantId: s.variantId,
           quantity: s.quantity,
         })),
       );
 
-      // B-020: заказ рождается в pending, НЕ в completed.
+      // Э5: заказ рождается в pending с точкой выдачи и номером; первая
+      // строка таймлайна (NULL → pending) пишется созданием.
       const created = await repos.orders.createOrder({
         userId,
         totalPoints,
         status: "pending",
+        pickupPointId,
         items: snapshots,
       });
 
@@ -134,7 +160,12 @@ export class CreateOrderUseCase {
         totalPoints: aggregate.totalPoints,
         lifetimePoints: aggregate.lifetimePoints,
       });
-      await repos.pointsHistory.create({ userId: userId, ...history });
+      // Э1 (§3.8): связь журнала с заказом-источником.
+      await repos.pointsHistory.create({
+        userId,
+        ...history,
+        relatedOrderId: created.id,
+      });
 
       return created;
     });

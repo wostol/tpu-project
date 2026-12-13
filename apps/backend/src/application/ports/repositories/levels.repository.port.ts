@@ -13,7 +13,12 @@ export interface CreateLevelData {
   bonusPercent?: number;
   prize?: string | null;
   color?: string;
-  code?: string | null;
+  /**
+   * Э1 (К7 аудита): машинный код уровня ОБЯЗАТЕЛЕН (registration/bronze/
+   * silver/gold/platinum/siberian) — на нём держится скидка «Платинового
+   * льва» (B-021) и админ-CRUD справочника (B-023).
+   */
+  code: string;
 }
 
 export interface UpdateLevelData {
@@ -23,7 +28,7 @@ export interface UpdateLevelData {
   bonusPercent?: number;
   prize?: string | null;
   color?: string;
-  code?: string | null;
+  code?: string;
 }
 
 export interface LevelHistoryRow {

@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { ShopController } from "./shop.controller";
 import { ShopAdminController } from "./shop-admin.controller";
 import { OrderMapper } from "./order-mapper";
+import { PickupPointsService } from "./pickup-points.service";
 import { CreateOrderUseCase } from "../../application/use-cases/shop/create-order.use-case";
 import { RepositoriesModule } from "../../infrastructure/persistence/prisma/repositories.module";
 import { EventBusModule } from "../../infrastructure/events/event-bus.module";
@@ -16,7 +17,7 @@ import { AuthModule } from "../auth/auth.module";
 @Module({
   imports: [RepositoriesModule, EventBusModule, AuthModule],
   controllers: [ShopController, ShopAdminController],
-  providers: [OrderMapper, CreateOrderUseCase],
+  providers: [OrderMapper, PickupPointsService, CreateOrderUseCase],
   exports: [OrderMapper],
 })
 export class ShopModule {}

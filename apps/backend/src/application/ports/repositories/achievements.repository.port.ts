@@ -11,14 +11,33 @@ export type AchievementForm = "cup" | "medal" | "badge" | "plaque";
 /**
  * AchievementsRepositoryPort — порт витрины достижений (B-031).
  *
- * Справочник (Achievement + категории) читается целиком — витрина
- * показывает ВСЕ ачивки, полученные и неполученные, с прогрессом.
- * Выдача идемпотентна: пожизненная пара (userId, achievementId) —
- * уникальна всегда; сезонная тройка (userId, achievementId, semester) —
- * уникальна в рамках семестра («чемпион сезона» стоит на полке каждого
- * сезона своим экземпляром). Оба индекса — частичные, см. миграцию
- * ..._trophy_shelf_seasons.
+ * ПОСЛЕ ЭТАПА 6 (миграция 20261212111000): строковый код семестра
+ * `UserAchievement.semester` заменён FK `seasonId` на справочник `Season`.
+ * Контракт порта СОХРАНЁН: поле `semester` в строках и параметрах — это
+ * КОД СЕЗОНА из справочника (`Season.code`, 'autumn_2026' | 'spring_2027');
+ * репозиторий переводит код ↔ seasonId на границе БД, фронт и сервисы
+ * профиля не меняются. Легаси-выдачи `summer_YYYY` уже свёрнуты в весну
+ * миграцией Э6 — на чтение приходят только канонические коды.
+ *
+ * Уникальности (частичные, SQL-миграция Э6): пожизненная пара
+ * (userId, achievementId) WHERE seasonId IS NULL — раз навсегда; сезонная
+ * тройка (userId, achievementId, seasonId) — раз в сезон. Выдача
+ * идемпотентна: повторная вставка (P2002) — «уже выдано», не ошибка.
  */
+
+/**
+ * Текущий сезон по справочнику Season (Э6: единственный источник границ —
+ * БД, а не shared/semester.ts). Интервал полуоткрытый [from, to).
+ */
+export interface SeasonRef {
+  id: number;
+  /** Код: autumn_2026 | spring_2027. */
+  code: string;
+  /** «Осенний сезон 2026/27» — человекочитаемое имя из справочника. */
+  name: string;
+  from: Date;
+  to: Date;
+}
 
 /** Строка справочника достижений (с кодом категории). */
 export interface AchievementRow {
@@ -40,7 +59,7 @@ export interface AchievementRow {
   form: AchievementForm;
   /** Короткая строка таблички («Первая победа в карьере»). */
   tagline: string | null;
-  /** Сезонная цель: сгорает с семестром, выдаётся с semester. */
+  /** Сезонная цель: сгорает с сезоном, выдаётся с seasonId. */
   seasonal: boolean;
 }
 
@@ -50,11 +69,11 @@ export interface AwardedAchievementRow {
   /** Код ачивки справочника — для компактного ответа /profile/me. */
   code: string;
   awardedAt: Date;
-  /** Код семестра выдачи ('autumn_2025' | 'spring_2026');
-   *  легаси summer_YYYY при чтении относится к весне того же года
-   *  (normalizeSemesterCode, см. shared/semester.ts).
-   *  NULL — пожизненная ачивка. У сезонных выдач бывает НЕСКОЛЬКО строк
-   *  (по одной на каждый сезон). */
+  /**
+   * КОД СЕЗОНА выдачи из справочника Season ('autumn_2025' | 'spring_2026';
+   * легаси summer_YYYY свёрнуты в весну миграцией Э6). NULL — пожизненная.
+   * У сезонных выдач НЕСКОЛЬКО строк — по одной на каждый сезон.
+   */
   semester: string | null;
 }
 
@@ -78,11 +97,11 @@ export interface AchievementView {
   form: AchievementForm;
   /** Короткая строка таблички. */
   tagline: string | null;
-  /** Сезонная цель (сгорает с семестром). */
+  /** Сезонная цель (сгорает с концом сезона). */
   seasonal: boolean;
   achieved: boolean;
   awardedAt: string | null;
-  /** Семестр выдачи — только у сезонных (для пожизненных null). */
+  /** Код сезона выдачи — только у сезонных (для пожизненных null). */
   semester: string | null;
   /** Прогресс к неполученной ачивке (null — если получена или неприменимо). */
   progress: AchievementProgress | null;
@@ -91,18 +110,32 @@ export interface AchievementView {
 export interface AchievementsRepositoryPort {
   /** Весь справочник ачивок (с категориями), порядок — sortOrder. */
   findAll(): Promise<AchievementRow[]>;
-  /** Выданные пользователю ачивки (код + дата + семестр), в порядке получения. */
+  /** Выданные пользователю ачивки (код + дата + код сезона), в порядке получения. */
   findAwarded(userId: string): Promise<AwardedAchievementRow[]>;
   /**
    * Выдать ачивку. Идемпотентно: true — выдали сейчас, false — уже была
-   * (нарушение уникальности userId+achievementId[+semester] съедается молча).
-   * semester — код семестра выдачи для сезонных (NULL — пожизненная).
+   * (нарушение частичной уникальности userId+achievementId[+seasonId]
+   * съедается молча).
+   * @param semester код СЕЗОНА из справочника (NULL — пожизненная);
+   *        кода нет в Season — выдача не происходит, возвращается false
+   *        (не фальсифицируем факт, B-007).
+   * @param awardedTarget снапшот порога сезонной ачивки на момент выдачи
+   *        (D14: порог правится только между сезонами, история держит
+   *        значение, с которым выдали). Пишется только у сезонной выдачи.
    */
   award(
     userId: string,
     achievementId: number,
     semester?: string | null,
+    awardedTarget?: number | null,
   ): Promise<boolean>;
   /** Агрегаты активности пользователя для оценки правил. */
   getStats(userId: string): Promise<AchievementStats>;
+  /**
+   * Текущий сезон из СПРАВОЧНИКА Season (единственный источник границ
+   * после Э6): строка, накрывающая текущий момент. NULL — справочник
+   * не накрывает «сегодня» (зазор между сезонами); вызывающий код
+   * откатывается к shared/semester.ts.
+   */
+  findCurrentSeason(): Promise<SeasonRef | null>;
 }

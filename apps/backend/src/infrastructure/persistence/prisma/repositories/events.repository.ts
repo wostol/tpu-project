@@ -1,5 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { PrismaService, type PrismaClientOrTx } from "../prisma.service";
+import { ConflictDomainError } from "../../../../domain/shared/domain-error";
 import type {
   EventsRepositoryPort,
   EventRow,
@@ -12,24 +14,41 @@ import type {
   EventRegistration,
   EventType,
   EventStatus,
+  Sport,
 } from "@prisma/client";
+
+type EventWithDicts = Event & {
+  eventType: EventType;
+  status: EventStatus;
+  sport: Sport | null;
+};
+
+/** Активные статусы регистрации (Э4: частичный индекс К1). */
+const ACTIVE_STATUSES = ["registered", "attended"] as const;
 
 /**
  * PrismaEventsRepository — реализация EventsRepositoryPort (B-025).
  * Маппит Prisma-модели в доменные строки. Работает и в транзакции UoW.
  *
- * 3НФ: Event.eventTypeId/statusId — FK на справочники EventType/EventStatus.
- * Домен и API продолжают работать с КОДАМИ ("sport" / "published"):
- * репозиторий подтягивает справочники через include и отдаёт коды в EventRow.
+ * ПОСЛЕ ЭТАПА 4 (новая БД):
+ *   • составной уникальный ключ (userId, eventId) УДАЛЁН из Prisma-модели
+ *     — все обращения к строке по АКТИВНОЙ паре через findFirst + статус
+ *     (повторный вход D6: отменённая строка — история, не мешает);
+ *   • Event.category/teamName УДАЛЕНЫ: category выводится из Sport.name
+ *     (Э2, D21), teamName — выводимое поле командного контекста;
+ *   • отмена = UPDATE статуса с cancelledAt/cancelReason (не DELETE);
+ *   • К3 ИСПРАВЛЕН: нескольких капитанов на событии больше не блокируем —
+ *     их столько, сколько команд (один на команду держит Team.captainId).
  */
 @Injectable()
 export class PrismaEventsRepository implements EventsRepositoryPort {
   constructor(@Inject(PrismaService) private readonly db: PrismaClientOrTx) {}
 
-  /** 3НФ: тип и статус —FK-справочники, всегда джойним для кодов. */
+  /** 3НФ: тип и статус — FK-справочники, всегда джойним для кодов. */
   private readonly includeDicts = {
     eventType: true,
     status: true,
+    sport: true,
   } as const;
 
   async findAll(): Promise<EventRow[]> {
@@ -53,19 +72,22 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
   ): Promise<{ event: EventRow; registrations: RegistrationRow[] } | null> {
     const event = await this.db.event.findUnique({
       where: { id },
-      include: { registrations: true, ...this.includeDicts },
+      include: {
+        registrations: { where: { status: { in: [...ACTIVE_STATUSES] } } },
+        ...this.includeDicts,
+      },
     });
     if (!event) return null;
     const { registrations, ...eventFields } = event;
     return {
-      event: this.toRow(eventFields),
+      event: this.toRow(eventFields as EventWithDicts),
       registrations: registrations.map(this.toRegistration),
     };
   }
 
   async findRegisteredByUserId(userId: string): Promise<EventRow[]> {
     const registrations = await this.db.eventRegistration.findMany({
-      where: { userId },
+      where: { userId, status: { in: [...ACTIVE_STATUSES] } },
       include: { event: { include: this.includeDicts } },
       orderBy: { event: { startDate: "asc" } },
     });
@@ -76,62 +98,134 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
     userId: string,
     eventId: number,
   ): Promise<RegistrationRow | null> {
-    const reg = await this.db.eventRegistration.findUnique({
-      where: { userId_eventId: { userId, eventId } },
+    // Э4 (К1): активная пара; отменённая строка «не найдена».
+    const reg = await this.db.eventRegistration.findFirst({
+      where: { userId, eventId, status: { in: [...ACTIVE_STATUSES] } },
+      orderBy: { id: "desc" },
     });
     return reg ? this.toRegistration(reg) : null;
   }
 
   async findRegisteredEventIds(userId: string): Promise<Set<number>> {
     const registrations = await this.db.eventRegistration.findMany({
-      where: { userId },
+      where: { userId, status: { in: [...ACTIVE_STATUSES] } },
       select: { eventId: true },
     });
     return new Set(registrations.map((r) => r.eventId));
   }
 
-  async registerUser(data: RegisterData): Promise<RegistrationRow> {
-    const reg = await this.db.eventRegistration.create({
-      data: {
-        userId: data.userId,
-        eventId: data.eventId,
-        registrationType: data.registrationType,
-        isCaptain: data.isCaptain,
+  async findActiveTeamNamesByUser(
+    userId: string,
+  ): Promise<Map<number, string>> {
+    const memberships = await this.db.teamMember.findMany({
+      where: { userId, status: { in: ["pending", "approved"] } },
+      select: {
+        status: true,
+        eventId: true,
+        team: { select: { name: true } },
       },
+      // approved раньше pending — «вышел из pending и вступил approved»
+      // отдаёт актуальную команду.
+      orderBy: { status: "desc" },
     });
-    return this.toRegistration(reg);
+    const map = new Map<number, string>();
+    for (const m of memberships) {
+      if (!map.has(m.eventId)) {
+        map.set(m.eventId, m.team.name);
+      }
+    }
+    return map;
   }
 
-  async unregisterUser(userId: string, eventId: number): Promise<void> {
-    await this.db.eventRegistration.deleteMany({
-      where: { userId, eventId },
+  async registerUser(data: RegisterData): Promise<RegistrationRow> {
+    try {
+      const reg = await this.db.eventRegistration.create({
+        data: {
+          userId: data.userId,
+          eventId: data.eventId,
+          registrationType: data.registrationType,
+          isCaptain: data.isCaptain,
+        },
+      });
+      return this.toRegistration(reg);
+    } catch (err) {
+      // Гонка двух запросов на одну активную пару (или дубль капитана
+      // той же команды) — индекс К1 держит инвариант.
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2002"
+      ) {
+        throw new ConflictDomainError("Уже зарегистрированы");
+      }
+      throw err;
+    }
+  }
+
+  async cancelRegistration(
+    userId: string,
+    eventId: number,
+    reason: string,
+  ): Promise<void> {
+    // Э4 (К1): отмена — UPDATE активной строки; строка остаётся историей
+    // (D6: повторный вход создаст новую).
+    await this.db.eventRegistration.updateMany({
+      where: { userId, eventId, status: { in: [...ACTIVE_STATUSES] } },
+      data: {
+        status: "cancelled",
+        cancelledAt: new Date(),
+        cancelReason: reason,
+      },
     });
   }
 
   async countParticipants(eventId: number): Promise<number> {
     return this.db.eventRegistration.count({
-      where: { eventId, registrationType: "participant" },
+      where: {
+        eventId,
+        registrationType: "participant",
+        status: { in: [...ACTIVE_STATUSES] },
+      },
     });
   }
 
   async countFans(eventId: number): Promise<number> {
     return this.db.eventRegistration.count({
-      where: { eventId, registrationType: "fan" },
+      where: {
+        eventId,
+        registrationType: "fan",
+        status: { in: [...ACTIVE_STATUSES] },
+      },
     });
   }
 
-  async hasCaptain(eventId: number): Promise<boolean> {
-    const count = await this.db.eventRegistration.count({
-      where: { eventId, isCaptain: true, registrationType: "participant" },
+  async countCaptains(eventId: number): Promise<number> {
+    return this.db.eventRegistration.count({
+      where: {
+        eventId,
+        isCaptain: true,
+        registrationType: "participant",
+        status: { in: [...ACTIVE_STATUSES] },
+      },
     });
-    return count > 0;
   }
 
   async markAttended(data: MarkAttendanceData): Promise<void> {
-    await this.db.eventRegistration.update({
+    // Э4: обновляем АКТИВНУЮ строку (по паре, не по композитному ключу).
+    const reg = await this.db.eventRegistration.findFirst({
       where: {
-        userId_eventId: { userId: data.userId, eventId: data.eventId },
+        userId: data.userId,
+        eventId: data.eventId,
+        status: { in: [...ACTIVE_STATUSES] },
       },
+      orderBy: { id: "desc" },
+    });
+    if (!reg) {
+      throw new ConflictDomainError(
+        `Нет активной регистрации ${data.userId} на событии #${data.eventId}`,
+      );
+    }
+    await this.db.eventRegistration.update({
+      where: { id: reg.id },
       data: {
         status: "attended",
         result: data.result,
@@ -147,8 +241,8 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
     eventId: number,
     points: number,
   ): Promise<void> {
-    await this.db.eventRegistration.update({
-      where: { userId_eventId: { userId, eventId } },
+    await this.db.eventRegistration.updateMany({
+      where: { userId, eventId, status: { in: [...ACTIVE_STATUSES] } },
       data: { pointsAwarded: points },
     });
   }
@@ -163,16 +257,15 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
     }
   }
 
-  private toRow(
-    event: Event & { eventType: EventType; status: EventStatus },
-  ): EventRow {
+  private toRow(event: EventWithDicts): EventRow {
     return {
       id: event.id,
       title: event.title,
       description: event.description,
       fullDescription: event.fullDescription,
       eventType: event.eventType.code,
-      category: event.category,
+      // Э2 (D21): категория-отображение — вид спорта; учебным — null.
+      category: event.sport?.name ?? null,
       status: event.status.code,
       startDate: event.startDate,
       endDate: event.endDate,
@@ -191,14 +284,23 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
       requirements: event.requirements,
       contactEmail: event.contactEmail,
       contactPhone: event.contactPhone,
-      teamName: event.teamName,
+      // Колонка Event.teamName удалена (команды — сущности, Э2):
+      // в общем каталоге null, «мои мероприятия» обогащают значением
+      // из Team (see findActiveTeamNamesByUser).
+      teamName: null,
       organizerId: event.organizerId,
       tier: event.tier,
+      // Э2 (§3.2): эффективная конфигурация команд (переопределение
+      // на событии; null = унаследовать от вида спорта).
+      allowTeams: event.allowTeams,
+      teamMinSize: event.teamMinSize,
+      teamMaxSize: event.teamMaxSize,
     };
   }
 
   private toRegistration(reg: EventRegistration): RegistrationRow {
     return {
+      id: reg.id,
       userId: reg.userId,
       eventId: reg.eventId,
       registrationType: reg.registrationType,
@@ -209,6 +311,8 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
       hasNomination: reg.hasNomination,
       isInUniversityTeam: reg.isInUniversityTeam,
       registeredAt: reg.registeredAt,
+      cancelledAt: reg.cancelledAt,
+      cancelReason: reg.cancelReason,
     };
   }
 }

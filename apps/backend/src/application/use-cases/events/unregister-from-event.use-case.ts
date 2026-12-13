@@ -11,6 +11,11 @@ import { EventAggregate } from "../../../domain/event/event.aggregate";
  *
  * ТЗ V.01.01: отмена возможна не позднее чем за 2 часа до начала.
  * Правило проверяет EventAggregate (домен), use case оркестрирует.
+ *
+ * ПОСЛЕ ЭТАПА 4 (К1, D6): отмена — UPDATE активной строки
+ * (status='cancelled', cancelledAt, cancelReason), НЕ удаление:
+ * строка остаётся историей, повторный вход создаёт новую. Это замена
+ * прежнего EventRegistration.delete(...), который молча терял историю.
  */
 @Injectable()
 export class UnregisterFromEventUseCase {
@@ -28,6 +33,11 @@ export class UnregisterFromEventUseCase {
     // B-014: «не позднее чем за 2 часа до начала» — в домене.
     aggregate.assertCanUnregister(userId);
 
-    await this.events.unregisterUser(userId, eventId);
+    // Э4 (К1): отмена с моментом и причиной — строка остаётся историей.
+    await this.events.cancelRegistration(
+      userId,
+      eventId,
+      "Отменено пользователем",
+    );
   }
 }
