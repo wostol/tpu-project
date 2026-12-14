@@ -1,0 +1,28 @@
+# Compiled output
+dist/
+node_modules/
+
+# Env
+.env
+.env.*
+
+# Logs
+*.log
+npm-debug.log*
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+
+# Prisma generated
+prisma/migrations/**/migration.sql.lock
+
+# Build info
+*.tsbuildinfo
+
+# Test artifacts
+cookies.txt
+event.json
+level.json
