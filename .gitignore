@@ -45,4 +45,9 @@ yarn-error.log*
 *.key
 coverage/
 .eslintcache
-*.tsbuildinfo
+*.tsbuildinfocookies.txt
+event.json
+patch.json
+persons.json
+query.sql
+*.sql.local
