@@ -8,6 +8,7 @@ import { PrismaShopItemsRepository } from "./repositories/shop-items.repository"
 import { PrismaLevelsRepository } from "./repositories/levels.repository";
 import { PrismaPointsHistoryRepository } from "./repositories/points-history.repository";
 import { PrismaNotificationsRepository } from "./repositories/notifications.repository";
+import { PrismaNotificationSettingsRepository } from "./repositories/notification-settings.repository";
 import { PrismaScoringRulesRepository } from "./repositories/scoring-rules.repository";
 import { PrismaAuditLogRepository } from "./repositories/audit-log.repository";
 import { PrismaAchievementsRepository } from "./repositories/achievements.repository";
@@ -19,6 +20,7 @@ import {
   LEVELS_REPOSITORY,
   POINTS_HISTORY_REPOSITORY,
   NOTIFICATIONS_REPOSITORY,
+  NOTIFICATION_SETTINGS_REPOSITORY,
   SCORING_RULES_REPOSITORY,
   AUDIT_LOG_REPOSITORY,
   ACHIEVEMENTS_REPOSITORY,
@@ -50,6 +52,10 @@ import { UNIT_OF_WORK } from "../../../application/ports/unit-of-work.port";
       useClass: PrismaNotificationsRepository,
     },
     {
+      provide: NOTIFICATION_SETTINGS_REPOSITORY,
+      useClass: PrismaNotificationSettingsRepository,
+    },
+    {
       provide: SCORING_RULES_REPOSITORY,
       useClass: PrismaScoringRulesRepository,
     },
@@ -69,6 +75,7 @@ import { UNIT_OF_WORK } from "../../../application/ports/unit-of-work.port";
     LEVELS_REPOSITORY,
     POINTS_HISTORY_REPOSITORY,
     NOTIFICATIONS_REPOSITORY,
+    NOTIFICATION_SETTINGS_REPOSITORY,
     SCORING_RULES_REPOSITORY,
     AUDIT_LOG_REPOSITORY,
     ACHIEVEMENTS_REPOSITORY,

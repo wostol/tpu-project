@@ -12,6 +12,9 @@ export const SHOP_ITEMS_REPOSITORY = "SHOP_ITEMS_REPOSITORY";
 export const LEVELS_REPOSITORY = "LEVELS_REPOSITORY";
 export const POINTS_HISTORY_REPOSITORY = "POINTS_HISTORY_REPOSITORY";
 export const NOTIFICATIONS_REPOSITORY = "NOTIFICATIONS_REPOSITORY";
+// Аудит apps-user-site (F4/F5): настройки уведомлений — в БД.
+export const NOTIFICATION_SETTINGS_REPOSITORY =
+  "NOTIFICATION_SETTINGS_REPOSITORY";
 export const SCORING_RULES_REPOSITORY = "SCORING_RULES_REPOSITORY";
 export const AUDIT_LOG_REPOSITORY = "AUDIT_LOG_REPOSITORY";
 export const ACHIEVEMENTS_REPOSITORY = "ACHIEVEMENTS_REPOSITORY";
@@ -64,6 +67,18 @@ export type {
   NotificationsRepositoryPort,
   CreateNotificationData,
 } from "./repositories/notifications.repository.port";
+export type {
+  NotificationSettingsRepositoryPort,
+  NotificationSettingRow,
+  NotificationChannel,
+  NotificationCategory,
+} from "./repositories/notification-settings.repository.port";
+// Справочники каналов/категорий нужны DTO-валидации контроллера (F4/F5):
+// @IsIn отсекает посторонние значения с 400 до сервиса.
+export {
+  NOTIFICATION_CHANNELS,
+  NOTIFICATION_CATEGORIES,
+} from "./repositories/notification-settings.repository.port";
 export type {
   ScoringRulesRepositoryPort,
   UpsertScoringRuleData,

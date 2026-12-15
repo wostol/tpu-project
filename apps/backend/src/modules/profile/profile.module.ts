@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ProfileController } from "./profile.controller";
 import { ProfileService } from "./profile.service";
+import { NotificationSettingsService } from "./notification-settings.service";
 import { RepositoriesModule } from "../../infrastructure/persistence/prisma/repositories.module";
 import { ShopModule } from "../shop/shop.module";
 import { AuthModule } from "../auth/auth.module";
@@ -18,6 +19,6 @@ import { SyncAchievementsUseCase } from "../../application/use-cases/achievement
 @Module({
   imports: [RepositoriesModule, ShopModule, AuthModule, EventBusModule],
   controllers: [ProfileController],
-  providers: [ProfileService, SyncAchievementsUseCase],
+  providers: [ProfileService, NotificationSettingsService, SyncAchievementsUseCase],
 })
 export class ProfileModule {}
