@@ -126,8 +126,16 @@ export class LevelsAdminController {
   @Get("scoring-rules")
   @Roles("ADMIN")
   @ApiOperation({ summary: "Матрица правил начисления (ТЗ табл. 19)" })
-  listScoringRules() {
-    return this.scoringRules.findAll();
+  async listScoringRules() {
+    // Bugfix: сущность сериализовалась в {} (приватное состояние) —
+    // админ получал массив пустых объектов. Отдаём plain-объекты.
+    const rules = await this.scoringRules.findAll();
+    return rules.map((r) => ({
+      tier: r.tier,
+      result: r.result,
+      basePoints: r.basePoints,
+      appliesToPhysEd: r.appliesToPhysEd,
+    }));
   }
 
   @Put("scoring-rules")
