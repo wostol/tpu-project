@@ -1,10 +1,12 @@
 import {
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
   MaxLength,
   Min,
 } from 'class-validator'
+import { ApiProperty } from '@nestjs/swagger'
 
 export class UpdateUserDto {
   @IsOptional()
@@ -42,9 +44,15 @@ export class UpdateUserDto {
   @MaxLength(100)
   faculty?: string
 
+  @ApiProperty({
+    required: false,
+    enum: ['USER', 'ADMIN'],
+    description: 'Роль пользователя: USER или ADMIN. Используется для «Снять/Назначить админом».',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(20)
+  @IsIn(['USER', 'ADMIN'], { message: 'role должен быть USER или ADMIN' })
   role?: string
 
   @IsOptional()
