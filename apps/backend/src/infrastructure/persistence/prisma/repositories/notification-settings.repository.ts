@@ -48,7 +48,7 @@ export class PrismaNotificationSettingsRepository
     const missing = [];
     for (const channel of NOTIFICATION_CHANNELS) {
       for (const category of NOTIFICATION_CATEGORIES) {
-        if (!have.has(`${channel}:${r_category_placeholder}`)) {
+        if (!have.has(`${channel}:${category}`)) {
           missing.push({
             userId,
             channel,
