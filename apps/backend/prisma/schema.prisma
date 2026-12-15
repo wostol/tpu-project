@@ -135,6 +135,10 @@ model User {
   statusChanges  OrderStatusHistory[] @relation("OrderStatusChanger")
   // Этап 7: авторство новостей (NewsPost.authorId).
   newsPosts      NewsPost[]           @relation("NewsPostAuthor")
+  // Аудит apps-user-site (F4/F5): настройки уведомлений пользователя —
+  // одна строка на (канал, категория). Значения по умолчанию сеет
+  // репозиторий при первом чтении (см. notification-settings.repository).
+  notificationSettings NotificationSetting[]
 }
 
 model Event {
@@ -579,6 +583,25 @@ model Notification {
   @@index([userId, isRead])
 }
 
+// Аудит apps-user-site (F4/F5, спека профиля §6): настройки уведомлений
+// живут в БД, а не в localStorage фронта. Канал×категория — конечный
+// справочник в коде (email|push × points|levels|orders|events), значения
+// строки — только enabled; уникальность пары держит составной unique.
+model NotificationSetting {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Канал доставки: email | push (push — задел под PWA-рассылку).
+  channel   String
+  // Категория события: points | levels | orders | events.
+  category  String
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, channel, category])
+  @@index([userId])
+}
+
 // ─── Этап 7: Новости (D1, §3.10) ───────────────────────────────────────────
 // Рендерятся блоком на странице «Мероприятий», шапка не трогается; у новости
 // нет регистрации и баллов. Статус — домен двух значений, справочник
@@ -742,7 +765,7 @@ enum AchievementForm {
 
 model Achievement {
   id          Int                  @id @default(autoincrement())
-  code        String               @unique // club_open | activity_first_finish | ...
+  code         String               @unique // club_open | activity_first_finish | ...
   title       String
   description String
   categoryId  Int
