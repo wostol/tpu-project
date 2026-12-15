@@ -1086,13 +1086,19 @@
   animation: overlayIn 0.2s ease;
 }
 
+/* Модалка без внутренней прокрутки (баг-репорт «сделать без
+   прокрутки»): окно до 960px, компактные отступы/зазоры, описание и
+   сноски усечены line-clamp — содержимое собирается в один экран.
+   overflow: hidden — скроллбар внутри окна не появляется; единственное
+   исключение — ≤640px, где модалка скроллится как страница (см. media
+   внизу файла). */
 .modalCard {
   position: relative;
   display: grid;
   grid-template-columns: minmax(300px, 36%) 1fr;
   width: min(960px, 100%);
   max-height: 92vh;
-  overflow: auto;
+  overflow: hidden;
   background: var(--color-bg-white);
   border-radius: var(--border-radius-lg);
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
@@ -1140,21 +1146,56 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 300px;
-  padding: var(--spacing-xl);
+  min-height: 240px;
+  padding: var(--spacing-lg);
 }
 
 .modalMediaFrame {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
   aspect-ratio: 1 / 1;
-  max-height: 420px;
+  max-height: 400px;
   background: var(--color-bg-white);
-  border: 1px solid #dfe6ee;
+  border: 1px solid #e3e8ef;
   border-radius: 16px;
   padding: var(--spacing-lg);
+}
+
+/* Бейдж «Цвет: …» в рамке — фолбэк, когда фото именно выбранного
+   цвета нет (баг-репорт): нейтральный силуэт + точка-свотч и название
+   цвета прямо в медиа-зоне, чтобы цвет читался без фото. */
+.modalColorBadge {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  padding: 5px 12px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #e3e8ef;
+  border-radius: var(--border-radius-pill);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-secondary);
+  box-shadow: 0 2px 8px rgba(0, 27, 62, 0.08);
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.modalColorBadgeDot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.15);
 }
 
 .modalGlyph {
@@ -1168,10 +1209,11 @@
 }
 
 .modalBody {
-  padding: var(--spacing-xl) var(--spacing-xxl);
+  padding: var(--spacing-xl);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .modalTitle {
@@ -1442,6 +1484,10 @@
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 /* ─── Таблица размеров ────────────────────────────────────────────────── */
@@ -1513,7 +1559,6 @@
     gap: var(--spacing-md);
     padding: var(--spacing-md) var(--spacing-lg);
   }
-
   .shopTitle {
     font-size: 30px;
   }
@@ -1582,5 +1627,19 @@
 
   .productFooter {
     flex-wrap: wrap;
+  }
+}
+
+/* ─── ≤640px: единственное исключение «без прокрутки» — мобильная
+   модалка скроллится вертикально как страница (контент длиннее
+   экрана). Строго по медиазапросу — десктоп и планшет не задеты. ── */
+@media (max-width: 640px) {
+  .modalCard {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .modalColorBadge {
+    bottom: 8px;
   }
 }

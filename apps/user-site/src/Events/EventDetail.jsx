@@ -99,10 +99,32 @@ const EventDetail = () => {
     });
   };
 
+  // Аудит P2: единый короткий формат даты для hero — «18 дек».
+  const formatShortDate = (dateString) => {
+    if (!dateString) return "";
+    return new Date(dateString)
+      .toLocaleDateString("ru-RU", { day: "numeric", month: "short" })
+      .replace(/\.$/, "");
+  };
+
+  // Дедлайн у CTA: «16 декабря».
+  const formatDeadlineLong = (dateString) => {
+    if (!dateString) return "";
+    return new Date(dateString).toLocaleDateString("ru-RU", {
+      day: "numeric",
+      month: "long",
+    });
+  };
+
   const duration = useMemo(
     () => calculateDuration(event?.startDate, event?.endDate),
     [event?.startDate, event?.endDate],
   );
+
+  // Мета-строка hero: «18 дек · 19:00 · 3 ч · Спорткомплекс…».
+  const heroDuration = (event?.duration || duration || "")
+    .replace("ч.", "ч")
+    .trim();
 
   const calculateAvailableSpots = (type) => {
     if (!event) return 0;
@@ -216,97 +238,78 @@ const EventDetail = () => {
     );
   }
 
+  // Мета-строка hero собирается один раз — пустые сегменты отбрасываются.
+  const heroMeta = [
+    formatShortDate(event?.startDate),
+    formatTime(event?.startDate),
+    heroDuration,
+    event?.location,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <div className="event-detail">
-      <button onClick={() => navigate("/events")} className="back-btn">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
-        </svg>
-        Назад к мероприятиям
-      </button>
       <div className="event-detail-container">
-        {/* Р3 (F-130, D2): обложка события; без coverKey — фолбэк
-            по виду спорта (иконка + цвет). */}
-        <div className="event-detail-cover">
+        {/* Аудит «Мероприятия» (P0): один hero вместо трёх шапок —
+            обложка full-bleed со scrim; на scrim — ссылка «к афише»,
+            чип спорта, H1 и мета-строка. Navy-полоса-дубль удалена,
+            её работу делает scrim; эмблема — в правом углу scrim. */}
+        <header className="event-hero">
           {cover.type === "image" ? (
             <img
               src={imageUrl(cover.url)}
-              alt={`Обложка: ${event.title}`}
-              className="event-detail-cover__image"
+              alt=""
+              className="event-hero__media"
             />
           ) : (
             <div
-              className="event-detail-cover__fallback"
+              className="event-hero__media event-hero__media--poster"
               style={{
-                background: `linear-gradient(135deg, ${cover.color} 0%, #003465 100%)`,
+                background: `linear-gradient(135deg, ${cover.color} 0%, #04213f 100%)`,
               }}
             >
-              {cover.icon ? (
-                <img src={cover.icon} alt="" aria-hidden="true" />
-              ) : (
-                <img
-                  src={logo}
-                  alt=""
-                  aria-hidden="true"
-                  className="event-detail-cover__logo"
-                />
-              )}
-              {cover.name && (
-                <span className="event-detail-cover__sport">{cover.name}</span>
-              )}
+              <img
+                src={cover.icon ?? logo}
+                alt=""
+                aria-hidden="true"
+                className="event-hero__glyph"
+              />
             </div>
           )}
-          {cover.type === "image" && event.sport?.name && (
-            <span className="event-detail-cover__badge">
-              {event.sport.name}
+          <div className="event-hero__scrim" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => navigate("/events")}
+            className="event-hero__back"
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+            </svg>
+            К афише
+          </button>
+          <img
+            src={logo}
+            alt=""
+            aria-hidden="true"
+            className="event-hero__emblem"
+          />
+          <div className="event-hero__content">
+            <span className="event-hero__sport">
+              {event.sport?.name ?? "Клубное мероприятие"}
             </span>
-          )}
-        </div>
-        <div className="event-detail-header">
-          <h1 className="event-detail-title">{event.title}</h1>
-          <div className="event-header-logo">
-            <div className="event-header-logo-link">
-              <img src={logo} alt="Логотип" className="event-header-logo-img" />
-            </div>
+            <h1 className="event-hero__title">{event.title}</h1>
+            {heroMeta && <p className="event-hero__meta">{heroMeta}</p>}
           </div>
-        </div>
+        </header>
         <div className="event-detail-content">
           <div className="event-info">
-            <div className="event-date-location">
-              <div className="date-time">
-                <svg
-                  className="icon"
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                >
-                  <path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zM5 6v2h14V6H5z" />
-                </svg>
-                <div>
-                  <div className="date">{formatDate(event.startDate)}</div>
-                  <div className="time">
-                    {formatTime(event.startDate)} • {event.duration || duration}
-                  </div>
-                </div>
-              </div>
-              <div className="location">
-                <svg
-                  className="icon"
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                >
-                  <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
-                </svg>
-                <div>
-                  <div className="address">
-                    {event.location || "Адрес не указан"}
-                  </div>
-                </div>
-              </div>
-            </div>
             <div className="event-full-description">
               <h3>Описание мероприятия</h3>
               <p>{event.description || "Описание отсутствует"}</p>
@@ -587,6 +590,23 @@ const EventDetail = () => {
                       )}
                     </div>
                   </div>
+                  {/* Аудит P2: дедлайн регистрации рядом с CTA,
+                      иконка — календарь (раньше стоял глобус). */}
+                  {event.registrationDeadline && (
+                    <p className="registration-deadline">
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V9h14v11z" />
+                      </svg>
+                      Регистрация до{" "}
+                      {formatDeadlineLong(event.registrationDeadline)}
+                    </p>
+                  )}
                   <button
                     onClick={handleRegister}
                     className={`register-btn ${!isAuthenticated ? "disabled-login" : ""}`}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 /**
  * AvatarMenu — меню аватара в шапке (аудит §3).
@@ -11,9 +11,28 @@ import { useNavigate } from "react-router-dom";
  * (колокол, корзина, аватар). Баланс в шапку сайта не выносится
  * (решение владельца).
  *
- * Поведение как у колокола: portal-дропдаун в document.body, Esc и клик
- * мимо закрывают, фокус — на первый пункт.
+ * Поведение как у колокола: portal-дропдаун в document.body, Esc, клик
+ * мимо и смена маршрута закрывают, фокус — на первый пункт. На мобиле
+ * (≤768px, если меню отрендерено в баре) — полноширинная панель ПОД
+ * ШАПКОЙ (класс avatar-menu--mobile, позицию задаёт CSS) с внутренней
+ * прокруткой списка; десктоп — прежний JS-инлайн под кнопкой.
  */
+
+const MOBILE_QUERY = "(max-width: 768px)";
+
+const useIsMobile = () => {
+  const [mobile, setMobile] = useState(
+    () =>
+      typeof window !== "undefined" && window.matchMedia(MOBILE_QUERY).matches,
+  );
+  useEffect(() => {
+    const mql = window.matchMedia(MOBILE_QUERY);
+    const onChange = (e) => setMobile(e.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return mobile;
+};
 
 const initialsOf = (user) => {
   const first = String(user?.firstName ?? "").trim();
@@ -27,7 +46,14 @@ const AvatarMenu = ({ user, onLogout }) => {
   const btnRef = useRef(null);
   const panelRef = useRef(null);
   const navigate = useNavigate();
+  const location = useLocation();
+  const isMobile = useIsMobile();
   const initials = initialsOf(user);
+
+  // Смена маршрута закрывает меню (навигация могла случиться не отсюда).
+  useEffect(() => {
+    setOpen(false);
+  }, [location.pathname]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -78,7 +104,11 @@ const AvatarMenu = ({ user, onLogout }) => {
     onLogout?.();
   };
 
-  const rect = btnRef.current?.getBoundingClientRect();
+  /* Позиция панели: на десктопе — под кнопкой (JS-инлайн), на мобиле —
+     полноширинная панель под шапкой (класс avatar-menu--mobile, позицию
+     задаёт CSS), инлайн-позиция не задаётся. */
+  const rect =
+    !isMobile && open ? btnRef.current?.getBoundingClientRect() : null;
   const panelStyle = rect
     ? {
         top: rect.bottom + 10,
@@ -117,7 +147,7 @@ const AvatarMenu = ({ user, onLogout }) => {
       {open &&
         createPortal(
           <div
-            className="avatar-menu"
+            className={`avatar-menu${isMobile ? " avatar-menu--mobile" : ""}`}
             ref={panelRef}
             style={panelStyle}
             role="menu"

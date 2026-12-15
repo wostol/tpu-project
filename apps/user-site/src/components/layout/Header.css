@@ -649,6 +649,25 @@ html {
   .header__container {
     padding-inline: 16px;
   }
+  /* Slim-бар (баг-репорт по мобиле): строка шапки гарантированно
+     помещается в экран без горизонтального скролла. Ряд — flex с
+     min-width: 0; бренд садится (flex-shrink), длинная подпись
+     усекается многоточием, иконки фиксированы 44px и не сжимаются.
+     overflow-x: clip — страховка: ничто (в т.ч. бейджи на углах целей)
+     не порождает прокрутку страницы вбок. */
+  .header__inner {
+    min-width: 0;
+    overflow-x: clip;
+  }
+  .brand {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .brand__title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .burger {
     display: block;
     margin-left: auto;
@@ -799,7 +818,7 @@ html {
     margin-left: auto;
   }
 }
-/* ---------- ≤480px ---------- */
+/* ---------- ≤480px: текстовые подписи в баре убраны — только логотип ---------- */
 @media (max-width: 480px) {
   .header__container {
     padding-inline: 14px;
@@ -807,8 +826,11 @@ html {
   .main-nav {
     width: min(90vw, 380px);
   }
+  /* Полное имя клуба уже не помещается без скролла — оставляем один
+     логотип: слот 40px + три иконки 44px входят даже в 320px. Полное
+     имя по-прежнему живёт в шапке drawer. */
   .brand__title {
-    font-size: 14px;
+    display: none;
   }
   .brand__logo {
     width: 38px;
@@ -828,13 +850,15 @@ html {
   .main-nav {
     width: 100%;
   }
+  .brand {
+    gap: 0;
+  }
   .brand__logo {
     width: 34px;
     height: 34px;
   }
-  .brand__title {
-    font-size: 13px;
-    letter-spacing: 0.03em;
+  .header-quick {
+    gap: 2px;
   }
 }
 /* ---------- Reduced motion ---------- */
@@ -1207,40 +1231,61 @@ html {
   outline-offset: -2px;
 }
 
-/* ─── Мобильная ревизия: панель уведомлений — «шторка» снизу ───────────
+/* ─── Мобильная ревизия: панель уведомлений ПОД ШАПКОЙ ──────────────────
    Раньше dropdown позиционировался JS-инлайном под кнопкой, которая на
    мобиле лежала ВНУТРИ drawer: панель обрезалась и толкала список.
-   Теперь колокол живёт в баре шапки, а панель на ≤768px — полноширинная
-   шторка у нижней кромки экрана (класс ставит NotificationsBell,
-   инлайн-позиция не задаётся). */
-.notifications-panel--sheet {
-  position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  top: auto;
-  width: auto;
-  max-height: min(76vh, 560px);
-  border-radius: 18px;
-  animation: notifications-sheet-in 0.22s ease-out;
-}
-
-@keyframes notifications-sheet-in {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
+   Решение (баг-репорт по мобиле): на ≤768px панель — полноширинная
+   «шторка», прижатая к НИЖНЕЙ кромке шапки (top: --header-h, левый и
+   правый край в 0), max-height ~70vh; прокрутка — ВНУТРИ списка
+   (.notifications-panel__list). Класс ставит NotificationsBell,
+   инлайн-позиция на мобиле не задаётся. */
 @media (max-width: 768px) {
-  .notifications-panel__list {
-    max-height: 46vh;
+  .notifications-panel--mobile {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--header-h, 64px);
+    bottom: auto;
+    width: auto;
+    max-width: none;
+    max-height: min(70vh, calc(100vh - var(--header-h, 64px)));
+    border-radius: 0 0 18px 18px;
+    border-top: 1px solid #e3e8ef;
+    animation: notifications-panel-in 0.18s ease-out;
   }
+
+  /* Список — единственный скроллер панели: голова и футер («Прочитать
+     все») всегда на виду. */
+  .notifications-panel__list {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+
   .notifications-panel__item {
     padding: 12px 10px;
+  }
+
+  /* Меню аватара на мобиле (если когда-нибудь отрендерится в баре):
+     тот же паттерн — полноширинная панель под шапкой с внутренней
+     прокруткой. Десктоп (≥992px) не задет: класс ставит AvatarMenu
+     только по matchMedia ≤768px. */
+  .avatar-menu--mobile {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--header-h, 64px);
+    bottom: auto;
+    width: auto;
+    max-width: none;
+    max-height: min(70vh, calc(100vh - var(--header-h, 64px)));
+    border-radius: 0 0 18px 18px;
+    border-top: 1px solid #e3e8ef;
+    animation: notifications-panel-in 0.18s ease-out;
+  }
+
+  .avatar-menu--mobile .avatar-menu__list {
+    overflow-y: auto;
+    min-height: 0;
   }
 }

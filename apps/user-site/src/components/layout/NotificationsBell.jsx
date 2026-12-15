@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { apiRequest } from "../../auth/apiClient";
 import { error as logError } from "../../lib/logger";
 
@@ -10,21 +10,28 @@ import { error as logError } from "../../lib/logger";
  * Спека аудита:
  *   • иконка-колокол + счётчик непрочитанных (скрывается при нуле, как у
  *     корзины);
- *   • клик — dropdown-панель ~360px (на мобиле — «шторка» снизу):
+ *   • клик — dropdown-панель ~360px (на мобиле ≤768px — полноширинная
+ *     панель ПОД ШАПКОЙ, класс notifications-panel--mobile):
  *     последние 7 уведомлений с иконкой типа, текстом, временем и точкой
  *     непрочитанности;
- *   • каждая строка ведёт по deep-link (Notification.linkType/linkId);
+ *   • каждая строка ведёт по deep-link (routeForNotification ниже):
+ *     event/team → /event/{id}, order → /profile/orders/{id},
+ *     achievement → /profile?tab=achievements, остальное → /profile;
  *   • внизу — «Прочитать все» (страницы уведомлений нет);
  *   • пустое состояние — «Пока тихо»;
- *   • Esc закрывает, фокус переносится на первую строку.
+ *   • Esc закрывает, фокус переносится на первую строку; клик мимо и
+ *     смена маршрута тоже закрывают панель.
  *
- * Бейдж всегда актуален: загрузка на маунте + при открытии + опрос каждые
- * 30с + обновление при возврате фокуса на окно (visibilitychange/focus).
- * Раньше счётчик оживал только после перезагрузки страницы.
+ * Бейдж (баг-репорт): «Прочитать все» и прочтение одного уведомления
+ * гасят счётчик ОПТИМИСТИЧНО — локальное состояние меняется сразу,
+ * серверный запрос летит следом и не блокирует UI. Актуальность:
+ * загрузка на маунте + при открытии + опрос каждые 60с, ПОКА ПАНЕЛЬ
+ * ЗАКРЫТА (открытую обновляет открытие и действия пользователя) +
+ * обновление при возврате фокуса на окно (visibilitychange/focus).
  */
 
 const PANEL_ITEMS = 7;
-const POLL_MS = 30_000;
+const POLL_MS = 60_000;
 const MOBILE_QUERY = "(max-width: 768px)";
 
 const useIsMobile = () => {
@@ -51,24 +58,69 @@ const fmtDate = (iso) => {
   });
 };
 
-/* ─── Диплинки по linkType (домен: order | event | team | achievement) ── */
-const deepLinkFor = (n) => {
-  if (!n.linkType || n.linkId == null) return null;
-  switch (n.linkType) {
-    case "order":
-      return `/profile/orders/${n.linkId}`;
+/* ─── Диплинки: резолвер маршрута по форме уведомления ────────────────────
+ * Объект уведомления (GET /api/notifications):
+ *   { id, userId, title, message, isRead, readAt, type, linkType, linkId,
+ *     dedupeKey, createdAt }
+ *   • linkType: "order" | "event" | "team" | "achievement" | null
+ *   • linkId: число — для event/team это id МЕРОПРИЯТИЯ (заявки в команду
+ *     рассматриваются на странице события), для order — id заказа;
+ *   • type: информационный стиль (event_registration, team_request,
+ *     order_status, points_earned, success, info…).
+ * Задел на будущее (объект может обрасти полями): учитываем также
+ * entityType/entityId, data.eventId и готовый link.
+ *
+ * Правила (баг-репорт «одобрение заявки ведёт в профиль»):
+ *   event/team → /event/{id} — страница МЕРОПРИЯТИЯ; без id → /events;
+ *   order → /profile/orders/{id}; без id → /profile?tab=orders;
+ *   achievement → /profile?tab=achievements;
+ *   points/level/profile → /profile;
+ *   прочее (нет диплинка и типа) → /profile (страницы /notifications
+ *   в приложении нет — это осознанный фолбэк).
+ */
+const linkIdOf = (n) =>
+  n.linkId ?? n.entityId ?? n.data?.eventId ?? n.data?.orderId ?? null;
+
+const linkTypeOf = (n) => n.linkType ?? n.entityType ?? null;
+
+export const routeForNotification = (n) => {
+  if (!n) return "/profile";
+  // Готовый внутренний путь (задел на будущее) — доверяем как есть.
+  if (
+    typeof n.link === "string" &&
+    n.link.startsWith("/") &&
+    !n.link.startsWith("//")
+  ) {
+    return n.link;
+  }
+  const id = linkIdOf(n);
+  switch (linkTypeOf(n)) {
     case "event":
-      return `/event/${n.linkId}`;
     case "team":
       // Заявка в команду живёт на СТРАНИЦЕ МЕРОПРИЯТИЯ (там капитан
-      // одобряет/отклоняет). linkId — id мероприятия (сид пишет id
-      // события, а не команды; раньше отсюда вели в личный кабинет).
-      return `/event/${n.linkId}`;
+      // одобряет/отклоняет). linkId — id мероприятия, НЕ команды.
+      return id != null ? `/event/${id}` : "/events";
+    case "order":
+      return id != null ? `/profile/orders/${id}` : "/profile?tab=orders";
     case "achievement":
       return "/profile?tab=achievements";
+    case "profile":
+    case "points":
+    case "shop":
+      return "/profile";
     default:
-      return null;
+      break;
   }
+  // Нет linkType — классифицируем по type/заголовку (сида-фолбэк).
+  const text = `${n.type ?? ""} ${n.title ?? ""}`.toLowerCase();
+  if (/заявк|команд/.test(text)) return id != null ? `/event/${id}` : "/events";
+  if (/меропри|событ|регистрац/.test(text)) {
+    return id != null ? `/event/${id}` : "/events";
+  }
+  if (/заказ/.test(text)) return "/profile?tab=orders";
+  if (/достиж/.test(text)) return "/profile?tab=achievements";
+  // Баллы/уровни/прочее — в профиль (история баллов и заказы там).
+  return "/profile";
 };
 
 /* ─── Иконки типов: заказ / событие / уровень / достижение / команда ──── */
@@ -145,7 +197,8 @@ const kindFor = (n) => {
   if (t.includes("заказ")) return "order";
   if (t.includes("балл")) return "points";
   if (t.includes("достиж")) return "achievement";
-  if (t.includes("команд")) return "team";
+  if (t.includes("команд") || t.includes("заявк")) return "team";
+  if (t.includes("меропри") || t.includes("регистрац")) return "event";
   return "info";
 };
 
@@ -168,6 +221,7 @@ const NotificationsBell = ({ showLabel = false }) => {
   const btnRef = useRef(null);
   const panelRef = useRef(null);
   const navigate = useNavigate();
+  const location = useLocation();
   const isMobile = useIsMobile();
 
   const load = useCallback(async () => {
@@ -193,17 +247,20 @@ const NotificationsBell = ({ showLabel = false }) => {
     load();
   }, [load]);
 
-  // Бейдж всегда актуален (ревизия): опрос каждые 30с, пока вкладка
-  // видима + обновление при возврате фокуса на окно. Раньше счётчик
-  // обновлялся только после перезагрузки страницы.
+  // Бейдж всегда актуален (ревизия): опрос каждые 60с, ПОКА ПАНЕЛЬ
+  // ЗАКРЫТА — открытую обновляют открытие и действия пользователя
+  // (оптимистичные пометки); лишние запросы при открытом списке не нужны.
+  // Плюс обновление при возврате фокуса на окно (вкладка снова видна).
   useEffect(() => {
     if (typeof document === "undefined") return undefined;
     const tick = () => {
-      if (document.visibilityState === "visible") load();
+      if (document.visibilityState === "visible" && !open) load();
     };
-    const onFocus = () => load();
+    const onFocus = () => {
+      if (!open) load();
+    };
     const onVisibility = () => {
-      if (document.visibilityState === "visible") load();
+      if (document.visibilityState === "visible" && !open) load();
     };
     const timer = setInterval(tick, POLL_MS);
     window.addEventListener("focus", onFocus);
@@ -213,7 +270,13 @@ const NotificationsBell = ({ showLabel = false }) => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [load]);
+  }, [load, open]);
+
+  // Смена маршрута закрывает панель: диплинк мог открыться не отсюда
+  // (например, кнопка «назад»), а висящая поверх страницы панель — ошибка.
+  useEffect(() => {
+    setOpen(false);
+  }, [location.pathname]);
 
   // Клик мимо панели / Escape — закрыть. Аудит: Esc возвращает фокус на
   // колокол; при открытии фокус переносится на первую строку списка.
@@ -263,40 +326,41 @@ const NotificationsBell = ({ showLabel = false }) => {
     });
   };
 
-  const markAllRead = async () => {
-    try {
-      await apiRequest("/notifications/read-all", { method: "PUT" });
-      setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
-      setUnread(0);
-    } catch (e) {
+  /* Оптимистично (баг-репорт «бейдж гаснет не сразу»): локальное
+     состояние меняется СРАЗУ, серверный запрос летит следом и не
+     блокирует UI. При сбое — тихий лог и ресинк списком. */
+  const markAllRead = () => {
+    setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    setUnread(0);
+    apiRequest("/notifications/read-all", { method: "PUT" }).catch((e) => {
       logError("Не отметить уведомления:", e?.message);
-      setError(e?.message || "Не удалось отметить уведомления");
-    }
+      load(); // сервер не согласен — возвращаем фактическое состояние
+    });
   };
 
-  const markOneRead = async (id) => {
-    try {
-      await apiRequest(`/notifications/${id}/read`, { method: "PUT" });
-      setItems((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
-      );
-      setUnread((prev) => Math.max(0, prev - 1));
-    } catch (e) {
+  const markOneRead = (id) => {
+    const target = items.find((n) => n.id === id);
+    if (!target || target.isRead) return; // уже прочитано — не трогаем
+    setItems((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
+    );
+    setUnread((prev) => Math.max(0, prev - 1));
+    apiRequest(`/notifications/${id}/read`, { method: "PUT" }).catch((e) => {
       logError("Не отметить уведомление:", e?.message);
-    }
+    });
   };
 
   const openItem = (n) => {
     if (!n.isRead) markOneRead(n.id);
-    const to = deepLinkFor(n);
-    if (to) {
-      setOpen(false);
-      navigate(to);
-    }
+    // Резолвер всегда возвращает маршрут: event/team → страница
+    // мероприятия, заказ → карточка заказа, остальное — профиль.
+    setOpen(false);
+    navigate(routeForNotification(n));
   };
 
   /* Позиция панели: на десктопе — под кнопкой (JS-инлайн), на мобиле —
-     класс «шторки» снизу (CSS), инлайн-позиция не задаётся. */
+     полноширинная панель под шапкой (класс notifications-panel--mobile,
+     позицию задаёт CSS), инлайн-позиция не задаётся. */
   const rect = !isMobile ? btnRef.current?.getBoundingClientRect() : null;
   const panelStyle = rect
     ? {
@@ -339,7 +403,7 @@ const NotificationsBell = ({ showLabel = false }) => {
       {open &&
         createPortal(
           <div
-            className={`notifications-panel${isMobile ? " notifications-panel--sheet" : ""}`}
+            className={`notifications-panel${isMobile ? " notifications-panel--mobile" : ""}`}
             ref={panelRef}
             style={panelStyle}
             role="dialog"
@@ -367,16 +431,13 @@ const NotificationsBell = ({ showLabel = false }) => {
               ) : (
                 items.map((n) => {
                   const kind = kindFor(n);
-                  const to = deepLinkFor(n);
                   return (
                     <button
                       type="button"
                       key={n.id}
                       className={`notifications-panel__item${n.isRead ? "" : " is-unread"}`}
                       onClick={() => openItem(n)}
-                      title={
-                        to ? "Открыть" : n.isRead ? "" : "Отметить прочитанным"
-                      }
+                      title="Открыть"
                     >
                       {!n.isRead && (
                         <span

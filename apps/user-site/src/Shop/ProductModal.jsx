@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import styles from "./ShopPage.module.css";
 import SafeImage from "../components/ui/SafeImage";
 import ProductGlyph from "./ProductGlyph";
-import { mediaForColor } from "./productMedia";
+import { resolveProductMedia } from "./productMedia";
 import { formatPoints } from "../lib/plural";
 
 /**
@@ -123,6 +123,17 @@ const ProductModal = ({
   const selectedColor = colors.find((c) => c.colorId === selectedColorId);
   const notEnough = userPoints != null ? product.points - userPoints : null;
 
+  /* Медиа по выбранному цвету (баг-репорт): фото варианта, если оно есть;
+  мультицветный товар без фото — нейтральный силуэт + бейдж с названием
+  цвета и точкой-свотчем (не битая картинка и не фото другого цвета);
+  одноцветный/безцветный — фото каталога, а при его отсутствии — глиф. */
+  const media = useMemo(
+    () => resolveProductMedia(product, selectedColorId),
+    [product, selectedColorId],
+  );
+  const colorNeedsBadge =
+    hasColors && selectedColor != null && !media.dedicated;
+
   const canAdd =
     selectedVariant != null &&
     stock > 0 &&
@@ -161,11 +172,12 @@ const ProductModal = ({
 
         {/* Медиа: светлый фон + РАМКА вокруг фото/глифа (запрос владельца:
             «рамку на контейнер с фотографией»). Изображение следует за
-            выбранным цветом. */}
+            выбранным цветом; когда фото именно этого цвета нет — нейтральный
+            силуэт и бейдж «Цвет: …» со свотчем (баг-репорт про фолбэк). */}
         <div className={styles.modalMedia}>
           <div className={styles.modalMediaFrame}>
             <SafeImage
-              src={mediaForColor(product, selectedColorId)}
+              src={media.src}
               alt={product.name}
               className={styles.modalImage}
               fallback={
@@ -177,6 +189,16 @@ const ProductModal = ({
                 />
               }
             />
+            {colorNeedsBadge && (
+              <span className={styles.modalColorBadge}>
+                <span
+                  className={styles.modalColorBadgeDot}
+                  style={{ background: selectedColor?.colorHex ?? "#ccc" }}
+                  aria-hidden="true"
+                />
+                Цвет: {selectedColor?.colorName}
+              </span>
+            )}
           </div>
         </div>
 

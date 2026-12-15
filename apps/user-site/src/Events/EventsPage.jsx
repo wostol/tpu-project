@@ -1,6 +1,8 @@
-﻿import React, { useState, useEffect, useRef } from "react";
+﻿import React, { useState, useEffect } from "react";
 import EventCard from "./EventCard";
-// Р3 (F-131, D1): карточки новостей в ленте мероприятий.
+// Р3 (F-131, D1): новости в ленте мероприятий.
+// Аудит «Мероприятия» (P1): афиша — первый экран; новости — секция НИЖЕ
+// сетки событий, а не полновесные карточки над ней.
 import NewsFeed from "./NewsFeed";
 import useEventStore, {
   useEvents,
@@ -10,14 +12,9 @@ import useEventStore, {
 import "./EventsPage.css";
 import { EventsListSkeleton } from "../components/ui/Skeleton";
 
-// Фаза 4 (мёртвый код): закомментированный ConfirmDialog и неиспользуемое
-// состояние showAuthDialog удалены — после рефакторинга ProtectedRoute
-// диалог авторизации показывается там, где он нужен.
 const EventsPage = () => {
   const [activeTab, setActiveTab] = useState("upcoming");
   const [searchQuery, setSearchQuery] = useState("");
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const searchInputRef = useRef(null);
 
   const events = useEvents();
   const isLoading = useEventLoading();
@@ -28,16 +25,8 @@ const EventsPage = () => {
     fetchEvents();
   }, [fetchEvents]);
 
-  const toggleSearch = () => {
-    setIsSearchOpen((prev) => !prev);
-    setTimeout(() => {
-      if (searchInputRef.current) searchInputRef.current.focus();
-    }, 300);
-  };
-
   const handleKeyDown = (e) => {
     if (e.key === "Escape") {
-      setIsSearchOpen(false);
       setSearchQuery("");
     }
   };
@@ -58,59 +47,87 @@ const EventsPage = () => {
     <div className="events-page">
       <div className="events-header">
         <h1 className="events-title">Мероприятия</h1>
+      </div>
 
-        {/* Анимированный поиск */}
+      {/* Табы и поиск в одном ряду: поле всегда видимо на десктопе,
+          на мобильном переносится под табы (аудит P1). */}
+      <div className="events-toolbar">
         <div
-          className={`events-search-container ${isSearchOpen ? "open" : ""}`}
+          className="events-tabs"
+          role="tablist"
+          aria-label="Фильтр мероприятий"
         >
+          <button
+            role="tab"
+            aria-selected={activeTab === "upcoming"}
+            className={`tab-btn ${activeTab === "upcoming" ? "active" : ""}`}
+            onClick={() => setActiveTab("upcoming")}
+          >
+            Будущие
+          </button>
+          <button
+            role="tab"
+            aria-selected={activeTab === "past"}
+            className={`tab-btn ${activeTab === "past" ? "active" : ""}`}
+            onClick={() => setActiveTab("past")}
+          >
+            Прошедшие
+          </button>
+        </div>
+
+        <div className="events-search">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
           <input
-            ref={searchInputRef}
             type="text"
-            placeholder="Поиск по названию..."
+            placeholder="Поиск по названию"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             className="events-search-input"
+            aria-label="Поиск мероприятий"
           />
-          <button
-            onClick={toggleSearch}
-            className="search-toggle-btn"
-            aria-label={isSearchOpen ? "Закрыть поиск" : "Открыть поиск"}
-          >
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+          {searchQuery && (
+            <button
+              type="button"
+              className="events-search-clear"
+              onClick={() => setSearchQuery("")}
+              aria-label="Очистить поиск"
             >
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-          </button>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="events-tabs">
-        <button
-          className={`tab-btn ${activeTab === "upcoming" ? "active" : ""}`}
-          onClick={() => setActiveTab("upcoming")}
-        >
-          Будущие
-        </button>
-        <button
-          className={`tab-btn ${activeTab === "past" ? "active" : ""}`}
-          onClick={() => setActiveTab("past")}
-        >
-          Прошедшие
-        </button>
-      </div>
-
-      {/* Р3 (F-131): новости — только в ленте будущих мероприятий. */}
-      {activeTab === "upcoming" && !isLoading && !error && <NewsFeed />}
+      {/* Счётчик результатов живого поиска. */}
+      {searchQuery.trim() && !isLoading && !error && (
+        <p className="events-found" aria-live="polite">
+          {displayedEvents.length > 0
+            ? `Найдено: ${displayedEvents.length}`
+            : "Ничего не найдено"}
+        </p>
+      )}
 
       {isLoading ? (
         <EventsListSkeleton count={6} />
@@ -129,14 +146,16 @@ const EventsPage = () => {
         <div className="events-grid">
           {displayedEvents.length > 0 ? (
             displayedEvents.map((event) => (
-              <div key={event.id} className="event-card-container">
-                <EventCard event={event} isPast={activeTab === "past"} />
-              </div>
+              <EventCard
+                key={event.id}
+                event={event}
+                isPast={activeTab === "past"}
+              />
             ))
           ) : (
             <div className="no-events">
               <svg width="64" height="64" viewBox="0 0 24 24" fill="#6c757d">
-                <path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z" />
+                <path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V9h14v11z" />
               </svg>
               <h3>Мероприятий не найдено</h3>
               <p>
@@ -150,6 +169,9 @@ const EventsPage = () => {
           )}
         </div>
       )}
+
+      {/* Аудит P1: порядок страницы — афиша первая, новости секцией ниже. */}
+      {activeTab === "upcoming" && !isLoading && !error && <NewsFeed />}
     </div>
   );
 };

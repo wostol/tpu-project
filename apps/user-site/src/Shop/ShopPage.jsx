@@ -13,7 +13,7 @@ import {
   useNotifications,
 } from "../components/ui/Notification";
 import { error as logError } from "../lib/logger";
-import { formatPoints, pluralizePoints } from "../lib/plural";
+import { formatPoints } from "../lib/plural";
 import { useCartStore, migrateLegacyCart } from "./cartStore";
 import { mediaForColor } from "./productMedia";
 import ProductModal from "./ProductModal";
@@ -467,9 +467,11 @@ const ShopPage = () => {
         <div className={styles.shopHeadSide}>
           {isAuthenticated && (
             <span className={styles.balanceChip} title="Ваш баланс">
+              {/* «1 100 баллов»: разделитель разрядов + правильная форма
+                  слова — formatPoints (plural.js). Знака $ нет и не было
+                  с ревизии: баллы — единственная валюта витрины. */}
               <span className={styles.balanceValue}>
-                {profile?.totalPoints ?? 0}{" "}
-                {pluralizePoints(profile?.totalPoints ?? 0)}
+                {formatPoints(profile?.totalPoints ?? 0)}
               </span>
             </span>
           )}
