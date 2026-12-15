@@ -57,6 +57,7 @@ export class ShopAdminController {
   }
 
   @Put("items/:id")
+  @ApiOperation({ summary: "Изменить товар (B-021/B-023)" })
   @Roles("ADMIN")
   @Audit("update-shop-item", "ShopItem")
   updateItem(
@@ -67,6 +68,7 @@ export class ShopAdminController {
   }
 
   @Delete("items/:id")
+  @ApiOperation({ summary: "Удалить товар (B-021/B-023)" })
   @Roles("ADMIN")
   @Audit("delete-shop-item", "ShopItem")
   async removeItem(@Param("id", ParseIntPipe) id: number) {
@@ -98,6 +100,7 @@ export class ShopAdminController {
   }
 
   @Post("categories")
+  @ApiOperation({ summary: "Создать категорию (B-023)" })
   @Roles("ADMIN")
   @Audit("create-shop-category", "ShopCategory")
   createCategory(@Body() dto: CreateShopCategoryDto) {
@@ -105,6 +108,7 @@ export class ShopAdminController {
   }
 
   @Delete("categories/:id")
+  @ApiOperation({ summary: "Удалить категорию (B-023)" })
   @Roles("ADMIN")
   @Audit("delete-shop-category", "ShopCategory")
   async removeCategory(@Param("id", ParseIntPipe) id: number) {

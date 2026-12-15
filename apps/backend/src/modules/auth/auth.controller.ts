@@ -99,6 +99,7 @@ export class AuthController {
   }
 
   @Post("logout")
+  @ApiOperation({ summary: "Выход: отзыв access-токена (blacklist, I-001)" })
   @Public()
   @HttpCode(HttpStatus.OK)
   async logout(
@@ -133,6 +134,7 @@ export class AuthController {
   }
 
   @Post("refresh")
+  @ApiOperation({ summary: "Ротация пары токенов (RT в httpOnly cookie)" })
   @Public()
   @HttpCode(HttpStatus.OK)
   async refresh(

@@ -5,6 +5,7 @@ import {
 } from "../../ports/repository-tokens";
 import { NotFoundDomainError } from "../../../domain/shared/domain-error";
 import { EventAggregate } from "../../../domain/event/event.aggregate";
+import { RedisCacheService } from "../../../infrastructure/cache/redis-cache.service";
 
 /**
  * UnregisterFromEventUseCase — «отменить запись» (B-014, B-027).
@@ -21,6 +22,7 @@ import { EventAggregate } from "../../../domain/event/event.aggregate";
 export class UnregisterFromEventUseCase {
   constructor(
     @Inject(EVENTS_REPOSITORY) private readonly events: EventsRepositoryPort,
+    private readonly cache: RedisCacheService,
   ) {}
 
   async execute(userId: string, eventId: number): Promise<void> {
@@ -39,5 +41,8 @@ export class UnregisterFromEventUseCase {
       eventId,
       "Отменено пользователем",
     );
+
+    // I-001: сброс кеша афиши — место освободилось.
+    await this.cache.delByPrefix("http:GET:/api/events").catch(() => undefined);
   }
 }

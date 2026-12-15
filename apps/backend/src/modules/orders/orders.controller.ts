@@ -22,6 +22,7 @@ import { AuditInterceptor } from "../../common/interceptors/audit.interceptor";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import type { AuthUser } from "../../common/interfaces/auth-user.interface";
 import { TransitionOrderUseCase } from "../../application/use-cases/shop/transition-order.use-case";
+import { SendPickupReminderUseCase } from "../../application/use-cases/shop/send-pickup-reminder.use-case";
 import { Inject } from "@nestjs/common";
 import {
   ORDERS_REPOSITORY,
@@ -74,6 +75,7 @@ export class TransitionOrderDto {
 export class OrdersController {
   constructor(
     private readonly transitionOrder: TransitionOrderUseCase,
+    private readonly sendPickupReminder: SendPickupReminderUseCase,
     @Inject(ORDERS_REPOSITORY) private readonly orders: OrdersRepositoryPort,
     private readonly orderMapper: OrderMapper,
   ) {}
@@ -147,10 +149,29 @@ export class OrdersController {
     });
   }
 
+  /**
+   * D19 (B-203): напоминание о выдаче — админ жмёт кнопку → письмо по
+   * шаблону «напоминание о выдаче» (SMTP ТПУ, D22) + фиксация факта
+   * (pickupReminderCount/SentAt) + аудит. Никаких cron-автоотмен.
+   */
+  @Post(":id/remind")
+  @Roles("ADMIN")
+  @UseGuards(RolesGuard)
+  @UseInterceptors(AuditInterceptor)
+  @Audit("order-pickup-reminder", "Order")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Напомнить о выдаче (D19): письмо + счётчик (B-203)",
+  })
+  remind(@Param("id", ParseIntPipe) id: number, @CurrentUser() user: AuthUser) {
+    return this.sendPickupReminder.execute(id, user.id);
+  }
+
   // ─── Именованные эндпоинты из дорожной карты B-020 ───────────────────────
   // (тонкие обёртки над transition — удобны для админ-панели/Swagger)
 
   @Post(":id/confirm-payment")
+  @ApiOperation({ summary: "Подтвердить оплату: pending → processing" })
   @Roles("ADMIN")
   @UseGuards(RolesGuard)
   @UseInterceptors(AuditInterceptor)
@@ -161,6 +182,9 @@ export class OrdersController {
   }
 
   @Post(":id/mark-ready")
+  @ApiOperation({
+    summary: "Заказ готов к выдаче: preparing → ready (+письмо, B-203)",
+  })
   @Roles("ADMIN")
   @UseGuards(RolesGuard)
   @UseInterceptors(AuditInterceptor)
@@ -171,6 +195,7 @@ export class OrdersController {
   }
 
   @Post(":id/pickup")
+  @ApiOperation({ summary: "Заказ выдан: ready → picked_up" })
   @Roles("ADMIN")
   @UseGuards(RolesGuard)
   @UseInterceptors(AuditInterceptor)
@@ -181,6 +206,7 @@ export class OrdersController {
   }
 
   @Post(":id/complete")
+  @ApiOperation({ summary: "Завершить заказ: picked_up → completed" })
   @Roles("ADMIN")
   @UseGuards(RolesGuard)
   @UseInterceptors(AuditInterceptor)
@@ -191,6 +217,9 @@ export class OrdersController {
   }
 
   @Post(":id/refund")
+  @ApiOperation({
+    summary: "Админ-возврат с причиной и возвратом баллов (D20)",
+  })
   @Roles("ADMIN")
   @UseGuards(RolesGuard)
   @UseInterceptors(AuditInterceptor)
@@ -202,6 +231,7 @@ export class OrdersController {
 
   /** Отмена (владелец из pending, админ — тоже). Возврат баллов. */
   @Post(":id/cancel")
+  @ApiOperation({ summary: "Отмена заказа с причиной (D8)" })
   @HttpCode(HttpStatus.OK)
   @Audit("order-cancel", "Order")
   @UseInterceptors(AuditInterceptor)

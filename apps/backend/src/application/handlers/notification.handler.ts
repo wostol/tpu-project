@@ -10,13 +10,16 @@ import { AchievementAwarded } from "../../domain/user/events/achievement-awarded
 import { AttendanceMarked } from "../../domain/event/events/attendance-marked.event";
 import { UserRegisteredForEvent } from "../../domain/event/events/user-registered-for-event.event";
 import { OrderStatusChanged } from "../../domain/order/events/order-status-changed.event";
+import { QueueService } from "../../infrastructure/queue/queue.service";
 
 /**
- * NotificationHandler — in-app уведомления на доменные события (B-024).
+ * NotificationHandler — in-app уведомления на доменные события (B-024) +
+ * Р4 (B-203): письма о заказе по шаблонам через очередь (SMTP ТПУ, D22).
  *
  * Диаграмма 2: [NotificationHandler] → отправляет email/in-app.
- * Email-доставка — инфраструктура Фазы 3 (BullMQ, I-002), сейчас
- * создаётся in-app запись (таблица Notification).
+ * Email-доставка — очередь notifications (I-002): «заказ оформлен» (→
+ * pending), «готов к выдаче» (→ ready). Напоминание о выдаче — отдельное
+ * действие админа (SendPickupReminderUseCase, D19), не событие.
  *
  * Изолирован (дорожная карта: обработчик «не падает вместе с основным
  * flow»): любая ошибка логируется и НЕ ломает начисление баллов.
@@ -45,6 +48,7 @@ export class NotificationHandler implements IEventHandler<
   constructor(
     @Inject(NOTIFICATIONS_REPOSITORY)
     private readonly notifications: NotificationsRepositoryPort,
+    private readonly queues: QueueService,
   ) {}
 
   async handle(
@@ -118,6 +122,26 @@ export class NotificationHandler implements IEventHandler<
           linkId: event.orderId,
           dedupeKey: `order:${event.orderId}:${event.toStatus}`,
         });
+
+        // Р4 (B-203, D22): письма по шаблонам — «заказ оформлен» (→
+        // pending) и «готов к выдаче» (→ ready). Через очередь: с Redis —
+        // асинхронно с ретраями, без Redis (dev) — инлайн в лог/SMTP.
+        // Внутри try внешнего уровня: письмо не роняет бизнес-флоу.
+        const emailTemplate =
+          event.toStatus === "pending"
+            ? ("order-created" as const)
+            : event.toStatus === "ready"
+              ? ("order-ready" as const)
+              : null;
+        if (emailTemplate) {
+          await this.queues.sendNotification({
+            userId: event.userId,
+            title: "Письмо о заказе",
+            body: `Шаблон ${emailTemplate} для заказа #${event.orderId}`,
+            channels: ["email"],
+            email: { template: emailTemplate, orderId: event.orderId },
+          });
+        }
         return;
       }
 

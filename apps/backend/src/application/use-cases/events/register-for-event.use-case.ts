@@ -13,6 +13,7 @@ import {
   type RegistrationType,
 } from "../../../domain/event/event.aggregate";
 import { UserRegisteredForEvent } from "../../../domain/event/events/user-registered-for-event.event";
+import { RedisCacheService } from "../../../infrastructure/cache/redis-cache.service";
 
 /**
  * RegisterForEventUseCase — «записаться на мероприятие» (B-027).
@@ -33,6 +34,7 @@ export class RegisterForEventUseCase {
   constructor(
     @Inject(EVENTS_REPOSITORY) private readonly events: EventsRepositoryPort,
     @Inject(EVENT_BUS_PORT) private readonly bus: IEventBusPort,
+    private readonly cache: RedisCacheService,
   ) {}
 
   async execute(
@@ -87,6 +89,9 @@ export class RegisterForEventUseCase {
         isCaptain,
       ),
     );
+
+    // I-001: сброс кеша афиши — количество мест/записей поменялось.
+    await this.cache.delByPrefix("http:GET:/api/events").catch(() => undefined);
 
     return { eventId, registrationType, isCaptain };
   }

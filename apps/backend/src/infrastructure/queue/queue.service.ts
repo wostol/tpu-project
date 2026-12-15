@@ -33,6 +33,7 @@ import {
   type GenerateExportJob,
   type SendNotificationJob,
 } from "./queue.constants";
+import { NotificationsProcessor } from "./notifications.processor";
 
 const REDIS_CONNECTION_OPTS = {
   // maxRetriesPerRequest: null — обязательно для bullmq (иначе джобы
@@ -47,7 +48,10 @@ export class QueueService implements OnModuleDestroy {
   private readonly logger = new Logger(QueueService.name);
   private queues: Map<string, Queue> | null = null;
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly notificationsProcessor: NotificationsProcessor,
+  ) {}
 
   /** true — Redis включен, очереди работают (для /api/metrics). */
   get enabled(): boolean {
@@ -83,8 +87,25 @@ export class QueueService implements OnModuleDestroy {
     return [...this.queues.values()];
   }
 
-  /** Поставить задачу отправки уведомления (notifications). */
+  /**
+   * Поставить задачу отправки уведомления (notifications).
+   *
+   * Р4 (B-203): без Redis (dev) джоба выполняется ИНЛАЙН через тот же
+   * NotificationsProcessor, что и в воркере — письма по шаблонам уходят
+   * в лог/SMTP и в разработке (DoD Р4), код вызовов не меняется.
+   */
   async sendNotification(job: SendNotificationJob): Promise<string | null> {
+    if (!this.enabled) {
+      try {
+        await this.notificationsProcessor.handleSend(job);
+      } catch (err) {
+        // Изоляция: доставка письма не роняет бизнес-операцию (dev/inline).
+        this.logger.error(
+          `inline sendNotification failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      return null;
+    }
     return this.enqueue(QUEUE_NAMES.NOTIFICATIONS, "send", job);
   }
 

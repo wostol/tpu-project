@@ -35,7 +35,11 @@ export class EventRegistrationService {
    * новая строка (индекс пропускает cancelled). Дедлайн проверяем по
    * registrationDeadline события.
    */
-  async register(userId: string, eventId: number, registrationType: "participant" | "fan" = "participant") {
+  async register(
+    userId: string,
+    eventId: number,
+    registrationType: "participant" | "fan" = "participant",
+  ) {
     const event = await this.prisma.event.findUnique({
       where: { id: eventId },
       select: { id: true, registrationDeadline: true, status: true },
@@ -87,7 +91,9 @@ export class EventRegistrationService {
   getActive(userId: string) {
     return this.prisma.eventRegistration.findMany({
       where: { userId, status: { in: ["registered", "attended"] } },
-      include: { event: { select: { id: true, title: true, startDate: true } } },
+      include: {
+        event: { select: { id: true, title: true, startDate: true } },
+      },
       orderBy: { registeredAt: "desc" },
     });
   }

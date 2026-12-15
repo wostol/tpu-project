@@ -96,6 +96,7 @@ export class LevelsAdminController {
   // ─── Уровни и призы (C.02.03) ───────────────────────────────────────────
 
   @Post("levels")
+  @ApiOperation({ summary: "Создать уровень" })
   @Roles("ADMIN")
   @Audit("create-level", "Level")
   @ApiOperation({ summary: "Создать уровень (B-023)" })
@@ -104,6 +105,7 @@ export class LevelsAdminController {
   }
 
   @Put("levels/:id")
+  @ApiOperation({ summary: "Изменить уровень (порог/цвет/бонус)" })
   @Roles("ADMIN")
   @Audit("update-level", "Level")
   updateLevel(
@@ -114,6 +116,7 @@ export class LevelsAdminController {
   }
 
   @Delete("levels/:id")
+  @ApiOperation({ summary: "Удалить уровень" })
   @Roles("ADMIN")
   @Audit("delete-level", "Level")
   async removeLevel(@Param("id", ParseIntPipe) id: number) {
@@ -131,6 +134,7 @@ export class LevelsAdminController {
   }
 
   @Put("scoring-rules")
+  @ApiOperation({ summary: "Upsert правила начисления (B-017)" })
   @Roles("ADMIN")
   @Audit("upsert-scoring-rule", "ScoringRule")
   @ApiOperation({ summary: "Создать/обновить правило (upsert tier+result)" })
@@ -139,6 +143,7 @@ export class LevelsAdminController {
   }
 
   @Delete("scoring-rules/:id")
+  @ApiOperation({ summary: "Удалить правило начисления (B-017)" })
   @Roles("ADMIN")
   @Audit("delete-scoring-rule", "ScoringRule")
   async removeScoringRule(@Param("id", ParseIntPipe) id: number) {

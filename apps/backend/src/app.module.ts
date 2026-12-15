@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { ThrottlerModule } from "@nestjs/throttler";
+import { ConfigService } from "@nestjs/config";
 import { ConfigModule } from "./config/config.module";
 import { PrismaModule } from "./infrastructure/persistence/prisma/prisma.module";
 import { RepositoriesModule } from "./infrastructure/persistence/prisma/repositories.module";
@@ -9,6 +10,8 @@ import { EventBusModule } from "./infrastructure/events/event-bus.module";
 // без Docker/Redis — приложение стартует как раньше.
 import { RedisModule } from "./infrastructure/cache/redis.module";
 import { QueueModule } from "./infrastructure/queue/queue.module";
+// Р4 (B-203, D22): почта — SMTP ТПУ (шаблоны заказов + напоминание).
+import { MailModule } from "./infrastructure/mail/mail.module";
 import { StorageModule } from "./infrastructure/storage/storage.module";
 import { MetricsModule } from "./infrastructure/metrics/metrics.module";
 import { AuthModule } from "./modules/auth/auth.module";
@@ -53,14 +56,19 @@ import { join } from "path";
       serveStaticOptions: { index: false, maxAge: "7d" },
     }),
     ConfigModule,
-    // B-030 (ТЗ IS.04.01): rate limiting ≤100 запросов/мин с IP.
-    ThrottlerModule.forRoot([
-      {
-        name: "default",
-        ttl: 60_000,
-        limit: 100,
-      },
-    ]),
+    // B-030 (ТЗ IS.04.01): rate limiting ≤100 запросов/мин с IP — дефолт
+    // продакшена. Лимиты настраиваются env (T-502: нагрузочные прогоны k6
+    // идут с одного IP — для них THROTTLE_LIMIT поднимается, прод не меняется).
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => [
+        {
+          name: "default",
+          ttl: config.get<number>("throttle.ttlMs") ?? 60_000,
+          limit: config.get<number>("throttle.limit") ?? 100,
+        },
+      ],
+    }),
     PrismaModule,
     RepositoriesModule,
     EventBusModule,
@@ -68,6 +76,7 @@ import { join } from "path";
     // /api/metrics + глобальный MetricsInterceptor (I-007).
     RedisModule,
     QueueModule,
+    MailModule,
     StorageModule,
     MetricsModule,
     AuthModule,

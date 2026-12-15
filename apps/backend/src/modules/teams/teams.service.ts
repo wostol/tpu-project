@@ -302,14 +302,30 @@ export class TeamsService {
 
     // Э4 (D6): rejected/left строки — история; заявка — НОВАЯ строка
     // (частичная уникальность (eventId,userId) активных её пропустит).
-    await this.prisma.teamMember.create({
-      data: {
-        teamId,
-        eventId: team.eventId, // К2: eventId обязателен
-        userId: user.id,
-        status: "pending",
-      },
-    });
+    //
+    // B-204: проверки выше — БЫСТРЫЙ ОТКАЗ (без лишнего round-trip);
+    // ГОНКУ двух запросов держат частичные индексы К2 (миграция
+    // 20261215120000) — переводим P2002 в понятный 409, а не 500.
+    try {
+      await this.prisma.teamMember.create({
+        data: {
+          teamId,
+          eventId: team.eventId, // К2: eventId обязателен
+          userId: user.id,
+          status: "pending",
+        },
+      });
+    } catch (err) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2002"
+      ) {
+        throw new ConflictException(
+          "Вы уже подали заявку или состоите в команде на этом мероприятии",
+        );
+      }
+      throw err;
+    }
 
     const fresh = await this.prisma.team.findUnique({
       where: { id: teamId },
@@ -345,46 +361,62 @@ export class TeamsService {
     if (status === "approved" && member.status === "approved")
       throw new BadRequestException("Участник уже одобрен");
 
-    await this.prisma.$transaction(async (tx) => {
-      // Э4 (§3.4): фиксируем решение — кем и когда.
-      await tx.teamMember.update({
-        where: { id: member.id },
-        data: {
-          status,
-          decidedAt: new Date(),
-          decidedById: captain.id,
-        },
-      });
-      if (status === "approved") {
-        // Авто-регистрация одобренного на событие (К1: только АКТИВНАЯ
-        // строка считается; отменённая — история, создаём новую).
-        const activeReg = await tx.eventRegistration.findFirst({
-          where: {
-            userId: targetUserId,
-            eventId: team.eventId,
-            status: { in: [...ACTIVE_REG] },
+    // B-204: одобрение — транзакция (обновление заявки + авто-регистрация
+    // на событие). Гонку «капитан одобрил, а пользователь в этот момент
+    // записался индивидуально» ловит частичный индекс К1 (P2002) —
+    // вся транзакция откатывается, отвечаем 409, а не 500.
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        // Э4 (§3.4): фиксируем решение — кем и когда.
+        await tx.teamMember.update({
+          where: { id: member.id },
+          data: {
+            status,
+            decidedAt: new Date(),
+            decidedById: captain.id,
           },
         });
-        if (activeReg) {
-          await tx.eventRegistration.update({
-            where: { id: activeReg.id },
-            data: {
-              registrationType: "participant",
-              status: "registered",
-            },
-          });
-        } else {
-          await tx.eventRegistration.create({
-            data: {
+        if (status === "approved") {
+          // Авто-регистрация одобренного на событие (К1: только АКТИВНАЯ
+          // строка считается; отменённая — история, создаём новую).
+          const activeReg = await tx.eventRegistration.findFirst({
+            where: {
               userId: targetUserId,
               eventId: team.eventId,
-              registrationType: "participant",
-              status: "registered",
+              status: { in: [...ACTIVE_REG] },
             },
           });
+          if (activeReg) {
+            await tx.eventRegistration.update({
+              where: { id: activeReg.id },
+              data: {
+                registrationType: "participant",
+                status: "registered",
+              },
+            });
+          } else {
+            await tx.eventRegistration.create({
+              data: {
+                userId: targetUserId,
+                eventId: team.eventId,
+                registrationType: "participant",
+                status: "registered",
+              },
+            });
+          }
         }
+      });
+    } catch (err) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2002"
+      ) {
+        throw new ConflictException(
+          "Конфликт уникальности: участник уже записан на это мероприятие",
+        );
       }
-    });
+      throw err;
+    }
 
     const fresh = await this.prisma.team.findUnique({
       where: { id: teamId },

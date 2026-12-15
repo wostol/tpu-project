@@ -38,4 +38,19 @@ export const envValidationSchema = Joi.object({
 
   // Admin emails
   ADMIN_EMAILS: Joi.string().allow("").default(""),
+
+  // T-502: лимиты rate-limit (дефолт — ТЗ IS.04.01). Поднимаются только
+  // для нагрузочных прогонов k6 с одного IP (root/tests/load).
+  THROTTLE_TTL_MS: Joi.number().default(60000),
+  THROTTLE_LIMIT: Joi.number().default(100),
+
+  // Р4 (B-203, D22): корпоративный SMTP ТПУ. Пустой SMTP_HOST — режим
+  // LOG (письма в лог бэкенда); данные сервера запросить у ИТ ТПУ (§12.4).
+  SMTP_HOST: Joi.string().allow("").default(""),
+  SMTP_PORT: Joi.number().default(587),
+  SMTP_SECURE: Joi.boolean().default(false),
+  SMTP_USER: Joi.string().allow("").default(""),
+  SMTP_PASS: Joi.string().allow("").default(""),
+  SMTP_FROM: Joi.string().email().allow("").default("sportclub@tpu.ru"),
+  SMTP_FROM_NAME: Joi.string().allow("").default("Спортклуб ТПУ"),
 });

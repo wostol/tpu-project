@@ -16,6 +16,12 @@ export const QUEUE_NAMES = {
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 
+/** Шаблоны писем о заказе (B-203, D22 — рендер email-templates.ts). */
+export type OrderEmailTemplate =
+  | "order-created" // «заказ оформлен» (pending после checkout)
+  | "order-ready" // «готов к выдаче» (переход в ready)
+  | "pickup-reminder"; // «напоминание о выдаче» (кнопка админа, D19)
+
 /** Джоба отправки уведомления (notifications). */
 export interface SendNotificationJob {
   /** UUID пользователя-получателя. */
@@ -26,6 +32,14 @@ export interface SendNotificationJob {
   channels: Array<"in-app" | "email">;
   /** Идемпотентность: одинаковый key не отправляется дважды. */
   dedupeKey?: string;
+  /**
+   * Р4 (B-203): письмо по шаблону через SMTP ТПУ (MailService). Данные
+   * заказа грузятся в момент отправки — джоба несёт только orderId.
+   */
+  email?: {
+    template: OrderEmailTemplate;
+    orderId: number;
+  };
 }
 
 /** Джоба генерации отчёта (exports, B-022). */

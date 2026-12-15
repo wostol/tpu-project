@@ -16,6 +16,11 @@ import {
   ApiBearerAuth,
 } from "@nestjs/swagger";
 import { EventsQueryService } from "./events-query.service";
+import { UseInterceptors } from "@nestjs/common";
+import {
+  HttpCacheInterceptor,
+  HttpCacheTTL,
+} from "../../infrastructure/cache/http-cache.interceptor";
 import { EventResponseDto } from "./dto/event-response.dto";
 import { RegisterEventDto } from "./dto/register-event.dto";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
@@ -47,7 +52,11 @@ export class EventsController {
   @Get()
   @Public()
   @UseGuards(OptionalJwtAuthGuard)
-  @ApiOperation({ summary: "Все мероприятия" })
+  @UseInterceptors(HttpCacheInterceptor)
+  @HttpCacheTTL(60)
+  @ApiOperation({
+    summary: "Все мероприятия (кеш анонимных ответов 60с, I-001)",
+  })
   @ApiResponse({
     status: 200,
     description: "Список мероприятий",

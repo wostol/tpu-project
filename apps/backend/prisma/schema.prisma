@@ -45,8 +45,10 @@
 //   linkType/linkId/readAt/dedupeKey у уведомлений, User.avatarKey (D11).
 //   SMTP ТПУ/шаблоны/плашка ПДн — код и env, БД не меняют.
 // CHECK-ограничения и частичные уникальные индексы живут ТОЛЬКО в
-// SQL-миграциях 20261212100000/100500/101000 и 20261212110000/110500/
-// 111000/111500 — docs/DATABASE-3NF.md.
+// SQL-миграции 20261215120000_partial_unique_indexes (Р4/B-201; более
+// ранние пакеты 202612121xxxxx не пережили сквош new_db — закрыты ею).
+// Правило §11: НЕ объявлять их @@unique здесь — migrate dev не «чинит»
+// partial index (Prisma DSL его не выражает), но воюет с обычными.
 
 generator client {
   provider = "prisma-client-js"
@@ -274,7 +276,7 @@ model EventRegistration {
   // Этап 4 (К1/К3): глобальная уникальность (userId, eventId) СНЯТА — в SQL
   // живут частичные: активная пара (registered|attended) и один капитан
   // события WHERE isCaptain. Схема не противоречит, migrate dev не «чинит»
-  // (docs/DATABASE-3NF.md, SQL-миграция 20261212110000).
+  // (docs/DATABASE-3NF.md; реальная миграция — 20261215120000, Р4/B-201).
   @@index([eventId])
   @@index([eventId, registrationType, isCaptain])
 }

@@ -50,11 +50,13 @@ export class ProfileController {
   constructor(private profileService: ProfileService) {}
 
   @Get("orders")
+  @ApiOperation({ summary: "Мои заказы (история покупок)" })
   getOrders(@CurrentUser() user: AuthUser) {
     return this.profileService.getOrders(user.id);
   }
 
   @Get("orders/:id")
+  @ApiOperation({ summary: "Детали моего заказа" })
   getOrder(
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() user: AuthUser,
@@ -63,6 +65,7 @@ export class ProfileController {
   }
 
   @Get("points")
+  @ApiOperation({ summary: "История баллов (постранично)" })
   getPointsHistory(
     @CurrentUser("id") userId: string,
     @Query("page") page?: string,
@@ -76,6 +79,7 @@ export class ProfileController {
   }
 
   @Get("me")
+  @ApiOperation({ summary: "Профиль: баланс, уровень, история" })
   getMe(@CurrentUser("id") userId: string) {
     return this.profileService.getMe(userId);
   }
@@ -97,6 +101,7 @@ export class ProfileController {
   // эндпоинт (статичные данные не должны дублироваться в каждом ответе
   // профиля); вкладка «Достижения» грузит его лениво.
   @Get("achievements")
+  @ApiOperation({ summary: "Витрина достижений (факты получения)" })
   getAchievementsShowcase(@CurrentUser("id") userId: string) {
     return this.profileService.getAchievementsShowcase(userId);
   }

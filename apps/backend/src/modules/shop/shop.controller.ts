@@ -61,6 +61,7 @@ export class ShopController {
   }
 
   @Get(":id")
+  @ApiOperation({ summary: "Карточка товара с вариантами (D16)" })
   @Public()
   getById(@Param("id", ParseIntPipe) id: number) {
     return this.shopItems.findById(id);

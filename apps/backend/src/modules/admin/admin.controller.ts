@@ -111,6 +111,7 @@ export class AdminController {
   }
 
   @Post("event-types")
+  @ApiOperation({ summary: "Создать тип мероприятия" })
   @Audit("create-event-type", "EventType")
   createEventType(@Body() dto: UpsertDictionaryDto) {
     return this.prisma.eventType.create({
@@ -119,6 +120,7 @@ export class AdminController {
   }
 
   @Put("event-types/:id")
+  @ApiOperation({ summary: "Изменить тип мероприятия" })
   @Audit("update-event-type", "EventType")
   updateEventType(
     @Param("id", ParseIntPipe) id: number,
@@ -131,6 +133,7 @@ export class AdminController {
   }
 
   @Delete("event-types/:id")
+  @ApiOperation({ summary: "Удалить тип мероприятия" })
   @Audit("delete-event-type", "EventType")
   async removeEventType(@Param("id", ParseIntPipe) id: number) {
     await this.prisma.eventType.delete({ where: { id } });
@@ -146,6 +149,7 @@ export class AdminController {
   }
 
   @Post("roles")
+  @ApiOperation({ summary: "Создать роль" })
   @Audit("create-role", "Role")
   createRole(@Body() dto: UpsertDictionaryDto) {
     return this.prisma.role.create({
@@ -158,6 +162,7 @@ export class AdminController {
   }
 
   @Put("roles/:id")
+  @ApiOperation({ summary: "Изменить роль" })
   @Audit("update-role", "Role")
   updateRole(
     @Param("id", ParseIntPipe) id: number,
@@ -174,6 +179,7 @@ export class AdminController {
   }
 
   @Delete("roles/:id")
+  @ApiOperation({ summary: "Удалить роль" })
   @Audit("delete-role", "Role")
   async removeRole(@Param("id", ParseIntPipe) id: number) {
     await this.prisma.role.delete({ where: { id } });
@@ -187,6 +193,7 @@ export class AdminController {
    * 8+ символов, mixed case, цифры. Хэш — bcrypt (10 rounds).
    */
   @Post("users")
+  @ApiOperation({ summary: "Создать пользователя (админ)" })
   @Audit("create-admin-user", "User")
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: "Создать ADMIN/PF с парольной политикой (B-030)" })
@@ -232,6 +239,7 @@ export class AdminController {
   // ─── B-030: журнал аудита ───────────────────────────────────────────────
 
   @Get("audit-log")
+  @ApiOperation({ summary: "Журнал аудита действий (B-030)" })
   @ApiOperation({ summary: "Журнал аудита действий (A.02.01)" })
   listAuditLog() {
     return this.auditLog.findRecent(100);
