@@ -9,10 +9,15 @@ import {
 } from "class-validator";
 import { Type } from "class-transformer";
 
-/** Э3 (D16): вариант товара = размер + остаток. */
+/** Э3 (D16): вариант товара = размер × цвет (опционально) + остаток. */
 export class VariantInputDto {
   @IsInt()
   sizeId!: number;
+
+  /** Р1: цвет варианта (id справочника Color); null — выбора цвета нет. */
+  @IsOptional()
+  @IsInt()
+  colorId?: number | null;
 
   @IsOptional()
   @IsInt()

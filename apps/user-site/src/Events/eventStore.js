@@ -14,6 +14,17 @@ const normalizeEvent = (raw) => {
 
   const reg = raw.userRegistration || {};
 
+  // Р3 (F-130): конфигурация команд — эффективная (событие переопределяет,
+  // иначе дефолт вида спорта); myTeam — активная команда пользователя
+  // на этом событии (логика записи: члену команды форма индивидуальной
+  // записи не показывается).
+  const teamConfig = raw.teamConfig ?? {
+    allowTeams: raw.allowTeams ?? raw.sport?.isTeam ?? false,
+    minSize: raw.teamMinSize ?? raw.sport?.teamMinSize ?? null,
+    maxSize: raw.teamMaxSize ?? raw.sport?.teamMaxSize ?? null,
+    maxTeams: raw.maxTeams ?? null,
+  };
+
   return {
     id: raw.uuid || raw.id,
     title: raw.title,
@@ -23,6 +34,12 @@ const normalizeEvent = (raw) => {
     myRole: raw.myRole || raw.registrationType || reg.role || "participant",
     registeredAt: raw.registeredAt || reg.registeredAt || raw.createdAt || null,
     teamName: raw.teamName || reg.teamName || null,
+
+    // Р3 (F-130): вид спорта (карточка, фолбэк-обложка, конфиг команд).
+    sport: raw.sport ?? null,
+    coverUrl: raw.coverUrl ?? null,
+    teamConfig,
+    myTeam: raw.myTeam ?? null,
 
     startDate: raw.startDate,
     endDate: raw.endDate,

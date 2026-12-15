@@ -21,6 +21,7 @@ import { LevelsModule } from "./modules/levels/levels.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { TeamsModule } from "./modules/teams/teams.module";
 import { ReportsModule } from "./modules/reports/reports.module";
+import { NewsModule } from "./modules/news/news.module";
 import { AdminModule } from "./modules/admin/admin.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
@@ -79,6 +80,8 @@ import { join } from "path";
     NotificationsModule,
     TeamsModule,
     ReportsModule,
+    // Р3 (F-131/B-202): новости для ленты мероприятий (D1).
+    NewsModule,
     AdminModule,
   ],
   providers: [

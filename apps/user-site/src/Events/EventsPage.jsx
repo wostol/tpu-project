@@ -1,5 +1,7 @@
 ﻿import React, { useState, useEffect, useRef } from "react";
 import EventCard from "./EventCard";
+// Р3 (F-131, D1): карточки новостей в ленте мероприятий.
+import NewsFeed from "./NewsFeed";
 import useEventStore, {
   useEvents,
   useEventLoading,
@@ -106,6 +108,9 @@ const EventsPage = () => {
           Прошедшие
         </button>
       </div>
+
+      {/* Р3 (F-131): новости — только в ленте будущих мероприятий. */}
+      {activeTab === "upcoming" && !isLoading && !error && <NewsFeed />}
 
       {isLoading ? (
         <EventsListSkeleton count={6} />

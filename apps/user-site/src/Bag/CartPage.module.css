@@ -1,4 +1,4 @@
-@import url('../fonts.css');
+@import url("../fonts.css");
 
 .cartPage {
   font-family: var(--font-family-base);
@@ -38,7 +38,11 @@
 .userPointsDisplay {
   display: flex;
   align-items: center;
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-hover) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--color-primary) 0%,
+    var(--color-primary-hover) 100%
+  );
   color: var(--color-bg-white);
   padding: var(--spacing-md) var(--spacing-xl);
   border-radius: var(--border-radius-md);
@@ -118,7 +122,11 @@
   border-radius: var(--border-radius-sm);
   object-fit: cover;
   margin-right: var(--spacing-xl);
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-grad-sec) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--color-primary) 0%,
+    var(--color-grad-sec) 100%
+  );
   display: flex;
   align-items: center;
   justify-content: center;
@@ -412,12 +420,20 @@
 
 /* Анимации */
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Адаптивность */
@@ -609,4 +625,182 @@
     min-width: auto;
     width: 100%;
   }
+}
+/* ════════════════════════════════════════════════════════════════════════
+   Р1: выбор размера и цвета в корзине + точка выдачи (Ленина 30 / Карпова 4)
+   ════════════════════════════════════════════════════════════════════════ */
+
+/* ─── Выбор варианта (размер / цвет) в строке корзины ─────────────────── */
+.variantGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.variantLabel {
+  font-size: var(--font-size-xs, 12px);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.variantChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.variantChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--color-bg-light, #f8f9fa);
+  border: 1.5px solid var(--color-gray-bg, #e2e3e5);
+  border-radius: 8px;
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-sm, 13px);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.variantChip:hover:not(.variantChipOff) {
+  border-color: var(--color-primary);
+  color: var(--color-text-primary);
+}
+
+.variantChipActive,
+.variantChipActive:hover {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-bg-white);
+}
+
+.variantChipOff {
+  opacity: 0.4;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+
+.variantColorDot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+}
+
+.stockOk {
+  font-size: var(--font-size-xs, 12px);
+  color: var(--color-success, #29be46);
+  font-weight: var(--font-weight-medium);
+}
+
+.stockWarn {
+  font-size: var(--font-size-xs, 12px);
+  color: var(--color-warning, #856404);
+  font-weight: var(--font-weight-semibold);
+}
+
+.staleNote {
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  background: var(--color-warning-bg, #fff3cd);
+  color: var(--color-warning, #856404);
+  border-radius: 8px;
+  font-size: var(--font-size-sm, 13px);
+}
+
+.staleClearBtn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ─── Точка выдачи ────────────────────────────────────────────────────── */
+.pickupGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  margin: 6px 0 10px;
+  background: var(--color-bg-light, #f8f9fa);
+  border-radius: 12px;
+}
+
+.pickupList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pickupOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--color-bg-white);
+  border: 1.5px solid var(--color-gray-bg, #e2e3e5);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.pickupOption:hover {
+  border-color: var(--color-primary);
+}
+
+.pickupOptionActive,
+.pickupOptionActive:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light, #e3f2fd);
+}
+
+.pickupOption input {
+  margin-top: 3px;
+  accent-color: var(--color-primary);
+}
+
+.pickupOptionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pickupName {
+  font-size: var(--font-size-sm, 13px);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.pickupAddress {
+  font-size: var(--font-size-sm, 13px);
+  color: var(--color-text-secondary);
+}
+
+.pickupHours {
+  font-size: var(--font-size-xs, 12px);
+  color: var(--color-text-muted);
+}
+
+.pickupEmpty {
+  margin: 0;
+  font-size: var(--font-size-sm, 13px);
+  color: var(--color-danger, #721c24);
+}
+
+/* В будущем здесь будет Яндекс.Карта (интеграция в следующем этапе). */
+.pickupMapNote {
+  margin: 0;
+  font-size: var(--font-size-xs, 12px);
+  color: var(--color-text-muted);
+  font-style: italic;
 }

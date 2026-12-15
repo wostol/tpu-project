@@ -8,6 +8,10 @@ import "./Header.css";
 // Прямая подписка на zustand store корзины: Header ре-рендерится при
 // изменении items сам — без window-событий и чтения localStorage.
 import { useCartStore, cartTotalCount } from "../../Shop/cartStore.js";
+// Р3 (F-132): колокольчик уведомлений (GET /api/notifications).
+// Аудит §3: сворачиваем личные действия в меню аватара.
+import NotificationsBell from "./NotificationsBell";
+import AvatarMenu from "./AvatarMenu";
 
 /* ---------- Навигация ---------- */
 
@@ -93,7 +97,7 @@ const Pill = ({ to, icon, label, active, badge = 0, onClick }) => (
 const Header = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { isAuthenticated, login, logout, loading } = useAuth();
+  const { isAuthenticated, user, login, logout, loading } = useAuth();
 
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
@@ -571,7 +575,10 @@ const Header = () => {
         разрыва (margin-inline:auto через flex:1) — осмысленная пауза
         вместо линии, прилипшей к правому кластеру. В drawer скрыт. */}
       <span className="nav-divider" aria-hidden="true" />
-      {/* Личные действия */}
+      {/* Личные действия (аудит §3): иконки без текста — [колокол][корзина][аватар].
+          «Мои мероприятия» и «Профиль» свёрнуты в меню аватара на десктопе
+          и развёрнуты отдельной группой в drawer (ниже). Баланс в шапку
+          сайта не выносим — он живёт на страницах магазина/корзины. */}
       <ul className="nav-group nav-group--actions" ref={actionsGroupRef}>
         <li
           className="nav-indicator"
@@ -579,13 +586,9 @@ const Header = () => {
           aria-hidden="true"
         />
         <li className="nav-group__item">
-          <Pill
-            to="/favorites"
-            icon="icon-heart"
-            label="Мои мероприятия"
-            active={location.pathname === "/favorites"}
-            onClick={closeMenu}
-          />
+          {/* Р3 (F-132): колокольчик — только для авторизованных.
+              Подпись — только в мобильном drawer. */}
+          {isAuthenticated && <NotificationsBell showLabel={isMobile} />}
         </li>
         <li className="nav-group__item">
           <Pill
@@ -599,13 +602,7 @@ const Header = () => {
         </li>
         <li className="nav-group__item">
           {isAuthenticated ? (
-            <Pill
-              to="/profile"
-              icon="icon-profile"
-              label="Профиль"
-              active={location.pathname === "/profile"}
-              onClick={closeMenu}
-            />
+            <AvatarMenu user={user} onLogout={handleLogoutClick} />
           ) : (
             <button
               type="button"
@@ -632,6 +629,81 @@ const Header = () => {
           )}
         </li>
       </ul>
+
+      {/* Личное меню в drawer (мобильный): на десктопе это меню аватара,
+          здесь разворачиваем его списком — вложенный дропдаун в drawer
+          не нужен. Активность профиля — с учётом ?tab=. */}
+      {isMobile && isAuthenticated && (
+        <ul className="nav-group nav-group--personal">
+          <li className="nav-group__item">
+            <Pill
+              to="/favorites"
+              icon="icon-heart"
+              label="Мои мероприятия"
+              active={location.pathname === "/favorites"}
+              onClick={closeMenu}
+            />
+          </li>
+          <li className="nav-group__item">
+            <Pill
+              to="/profile"
+              icon="icon-profile"
+              label="Профиль"
+              active={
+                location.pathname === "/profile" &&
+                !new URLSearchParams(location.search).get("tab")
+              }
+              onClick={closeMenu}
+            />
+          </li>
+          <li className="nav-group__item">
+            <Pill
+              to="/profile?tab=orders"
+              icon="icon-bag"
+              label="Заказы"
+              active={
+                location.pathname === "/profile" &&
+                new URLSearchParams(location.search).get("tab") === "orders"
+              }
+              onClick={closeMenu}
+            />
+          </li>
+          <li className="nav-group__item">
+            <Pill
+              to="/profile?tab=settings"
+              icon="icon-settings"
+              label="Настройки"
+              active={
+                location.pathname === "/profile" &&
+                new URLSearchParams(location.search).get("tab") === "settings"
+              }
+              onClick={closeMenu}
+            />
+          </li>
+          <li className="nav-group__item">
+            <button
+              type="button"
+              data-pill=""
+              className="pill pill--logout"
+              onClick={handleLogoutClick}
+            >
+              <span className="pill__icon" aria-hidden="true">
+                <svg
+                  className="pill__svg"
+                  width={22}
+                  height={22}
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <use href="#icon-logout" />
+                </svg>
+              </span>
+              <span className="pill__label">Выйти</span>
+            </button>
+          </li>
+        </ul>
+      )}
     </nav>
   );
 
@@ -754,6 +826,18 @@ const IconSprite = () => (
       <symbol id="icon-rules" viewBox="0 0 24 24">
         <path
           d="M7.21 15 5 22l7-3 7 3-2.21-7M12 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm0 3.2.9 1.83 2.02.3-1.46 1.42.34 2.01L12 9.8l-1.8.95.34-2.01-1.46-1.43 2.02-.29L12 5.2z"
+          fill="currentColor"
+        />
+      </symbol>
+      <symbol id="icon-settings" viewBox="0 0 24 24">
+        <path
+          d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"
+          fill="currentColor"
+        />
+      </symbol>
+      <symbol id="icon-bell" viewBox="0 0 24 24">
+        <path
+          d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5v6z"
           fill="currentColor"
         />
       </symbol>

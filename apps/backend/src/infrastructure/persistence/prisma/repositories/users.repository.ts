@@ -123,6 +123,41 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
     });
   }
 
+  /**
+   * Р3 (F-133, D10): факт согласия на ПДн. Идемпотентно — первый
+   * зафиксированный факт не перезатирается повторными вызовами.
+   */
+  async recordPdConsent(
+    userId: string,
+    consent: { version: string; source: string },
+  ): Promise<{ at: Date; version: string; source: string }> {
+    const existing = await this.db.user.findUnique({
+      where: { id: userId },
+      select: {
+        pdConsentAt: true,
+        pdConsentVersion: true,
+        pdConsentSource: true,
+      },
+    });
+    if (existing?.pdConsentAt) {
+      return {
+        at: existing.pdConsentAt,
+        version: existing.pdConsentVersion ?? consent.version,
+        source: existing.pdConsentSource ?? consent.source,
+      };
+    }
+    const at = new Date();
+    await this.db.user.update({
+      where: { id: userId },
+      data: {
+        pdConsentAt: at,
+        pdConsentVersion: consent.version,
+        pdConsentSource: consent.source,
+      },
+    });
+    return { at, version: consent.version, source: consent.source };
+  }
+
   async changeLevel(
     userId: string,
     levelId: number | null,
@@ -202,6 +237,10 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
       physEdBonusPercent: user.physEdBonusPercent,
       currentLevelId: user.currentLevelId,
       createdAt: user.createdAt,
+      // Р3 (F-133, D10): факт согласия на ПДн (NULL = плашка на входе).
+      pdConsentAt: user.pdConsentAt,
+      pdConsentVersion: user.pdConsentVersion,
+      pdConsentSource: user.pdConsentSource,
     };
   }
 }

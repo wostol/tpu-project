@@ -18,6 +18,9 @@ import { OrderMapper } from "../shop/order-mapper";
 import { currentSemester } from "../../shared/semester";
 import { SyncAchievementsUseCase } from "../../application/use-cases/achievements/sync-achievements.use-case";
 
+/** Р3 (F-133): версия текста согласия на ПДн, раздаётся фронту. */
+export const PD_CONSENT_CURRENT_VERSION = "2026-12-v1";
+
 /**
  * ProfileService — профиль пользователя (query-сторона).
  *
@@ -193,6 +196,33 @@ export class ProfileService {
       })),
 
       registeredEvents: Array.from(registeredEvents),
+
+      // Р3 (F-133, D10): факт согласия на обработку ПДн.
+      // NULL = плашка согласия показывается при первом входе.
+      pdConsent: user.pdConsentAt
+        ? {
+            at: user.pdConsentAt.toISOString(),
+            version: user.pdConsentVersion,
+            source: user.pdConsentSource,
+          }
+        : null,
+    };
+  }
+
+  /**
+   * Р3 (F-133, D10): PUT /profile/pd-consent — фиксация согласия
+   * (дата = сейчас, версия текста, источник «banner»). Идемпотентно:
+   * первый факт не перезатирается (см. UsersRepository.recordPdConsent).
+   */
+  async acceptPdConsent(userId: string, version?: string, source?: string) {
+    const consent = await this.users.recordPdConsent(userId, {
+      version: version?.trim() || PD_CONSENT_CURRENT_VERSION,
+      source: source?.trim() || "banner",
+    });
+    return {
+      at: consent.at.toISOString(),
+      version: consent.version,
+      source: consent.source,
     };
   }
 

@@ -8,6 +8,7 @@ import type {
   RegistrationRow,
   MarkAttendanceData,
   RegisterData,
+  TeamMembershipInfo,
 } from "../../../../application/ports/repositories/events.repository.port";
 import type {
   Event,
@@ -132,6 +133,52 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
     for (const m of memberships) {
       if (!map.has(m.eventId)) {
         map.set(m.eventId, m.team.name);
+      }
+    }
+    return map;
+  }
+
+  async findActiveTeamMembership(
+    userId: string,
+    eventId: number,
+  ): Promise<TeamMembershipInfo | null> {
+    const m = await this.db.teamMember.findFirst({
+      where: {
+        userId,
+        eventId,
+        status: { in: ["pending", "approved"] },
+      },
+      // approved раньше pending (актуальное членство приоритетнее заявки).
+      orderBy: { status: "desc" },
+      include: { team: { select: { name: true, captainId: true } } },
+    });
+    return m
+      ? {
+          teamId: m.teamId,
+          teamName: m.team.name,
+          status: m.status as "pending" | "approved",
+          isCaptain: m.team.captainId === userId,
+        }
+      : null;
+  }
+
+  async findActiveTeamMembershipsByUser(
+    userId: string,
+  ): Promise<Map<number, TeamMembershipInfo>> {
+    const memberships = await this.db.teamMember.findMany({
+      where: { userId, status: { in: ["pending", "approved"] } },
+      orderBy: { status: "desc" },
+      include: { team: { select: { name: true, captainId: true } } },
+    });
+    const map = new Map<number, TeamMembershipInfo>();
+    for (const m of memberships) {
+      if (!map.has(m.eventId)) {
+        map.set(m.eventId, {
+          teamId: m.teamId,
+          teamName: m.team.name,
+          status: m.status as "pending" | "approved",
+          isCaptain: m.team.captainId === userId,
+        });
       }
     }
     return map;
@@ -266,6 +313,21 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
       eventType: event.eventType.code,
       // Э2 (D21): категория-отображение — вид спорта; учебным — null.
       category: event.sport?.name ?? null,
+      // Р3 (F-130): вид спорта целиком — фолбэк-обложка (icon/color, D2)
+      // и наследование состава команды на фронте.
+      sport: event.sport
+        ? {
+            id: event.sport.id,
+            code: event.sport.code,
+            name: event.sport.name,
+            isTeam: event.sport.isTeam,
+            teamMinSize: event.sport.teamMinSize,
+            teamMaxSize: event.sport.teamMaxSize,
+            icon: event.sport.icon,
+            color: event.sport.color,
+          }
+        : null,
+      coverKey: event.coverKey,
       status: event.status.code,
       startDate: event.startDate,
       endDate: event.endDate,
@@ -295,6 +357,7 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
       allowTeams: event.allowTeams,
       teamMinSize: event.teamMinSize,
       teamMaxSize: event.teamMaxSize,
+      maxTeams: event.maxTeams,
     };
   }
 

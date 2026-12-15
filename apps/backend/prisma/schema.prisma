@@ -319,15 +319,36 @@ model Size {
   variants ShopItemVariant[]
 }
 
+// ─── Р1: Справочник цветов (по образцу Size, D16) ─────────────────────────
+// Подпись и HEX цвета — только отсюда, свободный ввод запрещён (тот же
+// аргумент 3НФ, что и у размеров: «Чёрный»/«чёрный»/«black» разъедутся).
+// Сид: black, white, gray, red, blue. Новые цвета — CRUD'ом, без миграции.
+// Цвет у варианта ОПЦИОНАЛЕН: у кружки/абонемента цвета нет (colorId NULL),
+// у футболки варианты = (размер × цвет).
+model Color {
+  id        Int     @id @default(autoincrement())
+  code      String  @unique
+  name      String
+  hex       String  @default("#CCCCCC") // для цветных точек на фронте
+  sortOrder Int     @default(0)
+
+  variants ShopItemVariant[]
+}
+
 // ─── Этап 3: Вариант товара — носитель остатка (D16, §3.5) ──────────────────
-// Цена и баллы — на товаре, СКЛАД — на варианте. Уникальность (товар, размер):
-// один размер на товар не дублируется. CHECK (stock ≥ 0) — в SQL-миграции Э3.
+// Цена и баллы — на товаре, СКЛАД — на варианте. Уникальность (товар, размер,
+// цвет): один размер×цвет на товар не дублируется. CHECK (stock ≥ 0) — в
+// SQL-миграции Э3. Цвет может отсутствовать (NULL) — «пара (товар, размер,
+// без цвета)» тоже уникальна (UNIQUE NULLS NOT DISTINCT в SQL-миграции).
 model ShopItemVariant {
   id        Int      @id @default(autoincrement())
   itemId    Int
   item      ShopItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
   sizeId    Int
   size      Size     @relation(fields: [sizeId], references: [id], onDelete: Restrict)
+  // Р1: цвет варианта (опционален — не у всех товаров есть выбор цвета).
+  colorId   Int?
+  color     Color?   @relation(fields: [colorId], references: [id], onDelete: Restrict)
   sku       String? // артикул (опционально)
   stock     Int      @default(0) // ЕДИНСТВЕННЫЙ носитель остатка
   sortOrder Int      @default(0)
@@ -336,7 +357,7 @@ model ShopItemVariant {
 
   orderItems OrderItem[]
 
-  @@unique([itemId, sizeId])
+  @@unique([itemId, sizeId, colorId])
   @@index([itemId])
 }
 

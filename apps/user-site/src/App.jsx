@@ -10,6 +10,8 @@ import HomePage from "./pages/HomePage";
 import DevLoginPage from "./pages/DevLoginPage";
 import AuthInitializer from "./AuthInitializer";
 import ProtectedRoute from "./ProtectedRoute";
+// Р3 (F-133, D10): плашка согласия на обработку ПДн при первом входе.
+import ConsentBanner from "./components/layout/ConsentBanner";
 import { LoadingProvider } from "./context/PageLoadingContext";
 import { BASE_URL } from "./config";
 import ScrollToTop from "./components/ui/ScrollToTop";
@@ -103,6 +105,8 @@ function AppContent() {
         </main>
 
         <Footer />
+        {/* Р3 (F-133): показывается один раз — до фиксации факта в БД */}
+        <ConsentBanner />
       </AuthInitializer>
     </Layout>
   );

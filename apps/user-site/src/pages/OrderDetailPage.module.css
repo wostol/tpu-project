@@ -131,3 +131,43 @@
     text-align: right;
   }
 }
+
+/* ─── Э5/Р1: точка выдачи + размер позиции ─────────────────────────── */
+.pickupBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  background: var(--color-bg-light, #f8f9fa);
+  border-radius: var(--border-radius-md, 16px);
+  border: 1px solid var(--color-gray-bg, #e2e3e5);
+}
+
+.pickupTitle {
+  font-size: var(--font-size-xs, 12px);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.pickupAddress {
+  margin: 0;
+  font-size: var(--font-size-md, 15px);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.pickupHint {
+  margin: 0;
+  font-size: var(--font-size-sm, 13px);
+  color: var(--color-text-muted);
+}
+
+.itemSize {
+  margin: 0 0 4px;
+  font-size: var(--font-size-sm, 13px);
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+}

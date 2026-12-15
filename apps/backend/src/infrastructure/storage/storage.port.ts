@@ -39,6 +39,13 @@ export interface StoragePort {
   upload(file: UploadedFile, folder: string): Promise<StoredFile>;
 
   /**
+   * Р3 (F-130): публичный URL для УЖЕ сохранённого ключа (обложки
+   * мероприятий/новостей сохраняются отдельно от загрузки). Ключ может
+   * быть NULL — тогда и URL NULL (фронт рисует фолбэк).
+   */
+  publicUrlOf(key: string | null): string | null;
+
+  /**
    * Удалить файл по ключу или URL. Не бросает ошибку,
    * если файла уже нет (идемпотентно).
    */

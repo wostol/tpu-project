@@ -4,7 +4,14 @@ import {
   EVENTS_REPOSITORY,
   type EventsRepositoryPort,
 } from "../../application/ports/repository-tokens";
-import type { EventRow } from "../../application/ports/repositories/events.repository.port";
+import {
+  STORAGE_PORT,
+  type StoragePort,
+} from "../../infrastructure/storage/storage.port";
+import type {
+  EventRow,
+  TeamMembershipInfo,
+} from "../../application/ports/repositories/events.repository.port";
 import { EventResponseDto } from "./dto/event-response.dto";
 
 /**
@@ -14,16 +21,36 @@ import { EventResponseDto } from "./dto/event-response.dto";
  * здесь только запросы: список, деталь, мои мероприятия, isRegistered.
  *
  * Обращается к репозиторию ПОРТУ (не к Prisma напрямую).
+ *
+ * ЭТАП Р3 (F-130):
+ *   • sport и coverUrl в каждом ответе; NULL обложки → фронт рисует
+ *     фолбэк по виду спорта (иконка + цвет, D2);
+ *   • teamConfig — ЭФФЕКТИВНАЯ конфигурация команд: переопределение
+ *     на событии, иначе дефолт вида спорта;
+ *   • myTeam — активная заявка/членство пользователя (логика записи:
+ *     члену команды индивидуальная запись не нужна; индивидуальная
+ *     запись остаётся для игроков без команды — из них организаторы
+ *     собирают команды вне сайта).
  */
 @Injectable()
 export class EventsQueryService {
   constructor(
     @Inject(EVENTS_REPOSITORY) private readonly events: EventsRepositoryPort,
+    @Inject(STORAGE_PORT) private readonly storage: StoragePort,
   ) {}
 
   async getAllEvents(userId: string | null): Promise<EventResponseDto[]> {
-    const events = await this.events.findAll();
-    return Promise.all(events.map((e) => this.toResponse(e, userId, false)));
+    const [events, myTeams] = await Promise.all([
+      this.events.findAll(),
+      userId
+        ? this.events.findActiveTeamMembershipsByUser(userId)
+        : Promise.resolve(new Map<number, TeamMembershipInfo>()),
+    ]);
+    return Promise.all(
+      events.map((e) =>
+        this.toResponse(e, userId, false, myTeams.get(e.id) ?? null),
+      ),
+    );
   }
 
   async getEventById(
@@ -34,15 +61,19 @@ export class EventsQueryService {
     if (!event) {
       throw new NotFoundException(`Мероприятие #${id} не найдено`);
     }
-    return this.toResponse(event, userId, true);
+    const myTeam = userId
+      ? await this.events.findActiveTeamMembership(userId, id)
+      : null;
+    return this.toResponse(event, userId, true, myTeam);
   }
 
   async getMyEvents(userId: string): Promise<EventResponseDto[]> {
     // Э2: Event.teamName удалён — имя команды пользователя на событии
     // выводится из его активного членства (TeamMember → Team.name).
-    const [events, teamNames] = await Promise.all([
+    const [events, teamNames, myTeams] = await Promise.all([
       this.events.findRegisteredByUserId(userId),
       this.events.findActiveTeamNamesByUser(userId),
+      this.events.findActiveTeamMembershipsByUser(userId),
     ]);
     return Promise.all(
       events.map((e) =>
@@ -50,15 +81,39 @@ export class EventsQueryService {
           { ...e, teamName: teamNames.get(e.id) ?? null },
           userId,
           false,
+          myTeams.get(e.id) ?? null,
         ),
       ),
     );
+  }
+
+  /**
+   * Эффективная конфигурация команд: событие переопределяет
+   * (allowTeams/teamMin/MaxSize), NULL = унаследовать от вида спорта.
+   */
+  private effectiveTeamConfig(event: EventRow): EventResponseDto["teamConfig"] {
+    const { sport } = event;
+    const allowTeams = event.allowTeams ?? sport?.isTeam ?? false;
+    const minSize = event.teamMinSize ?? sport?.teamMinSize ?? null;
+    const maxSize = event.teamMaxSize ?? sport?.teamMaxSize ?? null;
+    const overridden =
+      event.allowTeams != null ||
+      event.teamMinSize != null ||
+      event.teamMaxSize != null;
+    return {
+      allowTeams,
+      minSize,
+      maxSize,
+      maxTeams: event.maxTeams,
+      overridden,
+    };
   }
 
   private async toResponse(
     event: EventRow,
     userId: string | null,
     includeCounts: boolean,
+    myTeam: TeamMembershipInfo | null = null,
   ): Promise<EventResponseDto> {
     let isRegistered = false;
     let registrationType: string | null = null;
@@ -93,6 +148,9 @@ export class EventsQueryService {
       fullDescription: event.fullDescription,
       eventType: event.eventType,
       category: event.category,
+      // Р3 (F-130): вид спорта целиком + URL обложки (фолбэк — на фронте).
+      sport: event.sport,
+      coverUrl: this.storage.publicUrlOf(event.coverKey),
       status: event.status,
       startDate: event.startDate.toISOString(),
       endDate: event.endDate?.toISOString() ?? null,
@@ -113,6 +171,15 @@ export class EventsQueryService {
       contactPhone: event.contactPhone,
       teamName: event.teamName,
       tier: event.tier,
+      teamConfig: this.effectiveTeamConfig(event),
+      myTeam: myTeam
+        ? {
+            id: myTeam.teamId,
+            name: myTeam.teamName,
+            status: myTeam.status,
+            isCaptain: myTeam.isCaptain,
+          }
+        : null,
       currentParticipants,
       currentFans,
       isRegistered,

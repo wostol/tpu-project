@@ -12,6 +12,9 @@ import "./EventDetail.css";
 import logo from "../image/lionsib.svg";
 import { apiRequest } from "../auth/apiClient";
 import TeamPanel from "./TeamPanel";
+// Р3 (F-130, D2): фолбэк-обложка по виду спорта.
+import { eventCover } from "../lib/sportFallback";
+import { imageUrl } from "../config";
 
 const calculateDuration = (start, end) => {
   if (!start || !end) return "";
@@ -118,8 +121,11 @@ const EventDetail = () => {
   };
 
   const availableParticipants = calculateAvailableSpots("participant");
+  // Р3 (логика записи): пользователь в активной команде события —
+  // индивидуальная запись не нужна (бэкенд тоже отклонит с 409).
+  const inTeam = Boolean(event?.myTeam);
   const canRegisterAsParticipant =
-    availableParticipants > 0 && !event?.isRegistered;
+    availableParticipants > 0 && !event?.isRegistered && !inTeam;
   const canRegisterAsSpectator = !event?.isRegistered;
 
   // Мероприятие «прошло», когда оно началось (та же логика, что вкладка
@@ -137,6 +143,29 @@ const EventDetail = () => {
     registrationType === "participant"
       ? (event?.participantPoints ?? 0)
       : (event?.fanPoints ?? 0);
+
+  // Р3 (F-130): обложка + подпись конфигурации команд.
+  const cover = useMemo(
+    () => eventCover(event),
+    [event?.coverUrl, event?.sport],
+  );
+  const teamConfigNote = useMemo(() => {
+    const cfg = event?.teamConfig;
+    if (!cfg || !cfg.allowTeams) return null;
+    const size =
+      cfg.minSize && cfg.maxSize
+        ? cfg.minSize === cfg.maxSize
+          ? `${cfg.minSize} чел.`
+          : `${cfg.minSize}–${cfg.maxSize} чел.`
+        : cfg.minSize || cfg.maxSize
+          ? `от ${cfg.minSize ?? cfg.maxSize} чел.`
+          : "состав уточняется";
+    const source = cfg.overridden
+      ? "установлено организатором"
+      : "наследуется от вида спорта";
+    const teamsLimit = cfg.maxTeams ? `, лимит ${cfg.maxTeams} команд` : "";
+    return `${size} в команде — ${source}${teamsLimit}`;
+  }, [event?.teamConfig]);
 
   const handleRegister = async () => {
     if (!isAuthenticated) {
@@ -196,6 +225,43 @@ const EventDetail = () => {
         Назад к мероприятиям
       </button>
       <div className="event-detail-container">
+        {/* Р3 (F-130, D2): обложка события; без coverKey — фолбэк
+            по виду спорта (иконка + цвет). */}
+        <div className="event-detail-cover">
+          {cover.type === "image" ? (
+            <img
+              src={imageUrl(cover.url)}
+              alt={`Обложка: ${event.title}`}
+              className="event-detail-cover__image"
+            />
+          ) : (
+            <div
+              className="event-detail-cover__fallback"
+              style={{
+                background: `linear-gradient(135deg, ${cover.color} 0%, #003465 100%)`,
+              }}
+            >
+              {cover.icon ? (
+                <img src={cover.icon} alt="" aria-hidden="true" />
+              ) : (
+                <img
+                  src={logo}
+                  alt=""
+                  aria-hidden="true"
+                  className="event-detail-cover__logo"
+                />
+              )}
+              {cover.name && (
+                <span className="event-detail-cover__sport">{cover.name}</span>
+              )}
+            </div>
+          )}
+          {cover.type === "image" && event.sport?.name && (
+            <span className="event-detail-cover__badge">
+              {event.sport.name}
+            </span>
+          )}
+        </div>
         <div className="event-detail-header">
           <h1 className="event-detail-title">{event.title}</h1>
           <div className="event-header-logo">
@@ -248,6 +314,18 @@ const EventDetail = () => {
             <div className="event-details">
               <h3>Детали мероприятия</h3>
               <div className="details-grid">
+                {event.sport?.name && (
+                  <div className="detail-item">
+                    <span className="detail-label">Вид спорта:</span>
+                    <span className="detail-value">{event.sport.name}</span>
+                  </div>
+                )}
+                {event.format && (
+                  <div className="detail-item">
+                    <span className="detail-label">Формат:</span>
+                    <span className="detail-value">{event.format}</span>
+                  </div>
+                )}
                 <div className="detail-item">
                   <span className="detail-label">Баллы за участие:</span>
                   <span className="detail-value">{rewardPoints} баллов</span>
@@ -397,8 +475,57 @@ const EventDetail = () => {
                       : "Отписаться от мероприятия"}
                   </button>
                 </div>
+              ) : event?.myTeam ? (
+                /* Р3 (логика записи): активная команда на событии —
+                   индивидуальная запись не нужна. Бэкенд зеркально
+                   отклоняет её (409). Регистрация остаётся для игроков
+                   БЕЗ команды: из них организаторы собирают составы. */
+                <div className="registration-team-status">
+                  <svg
+                    width="48"
+                    height="48"
+                    viewBox="0 0 24 24"
+                    fill={
+                      event.myTeam.status === "approved" ? "#28a745" : "#f0a500"
+                    }
+                  >
+                    <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
+                  </svg>
+                  <h4>
+                    {event.myTeam.status === "approved"
+                      ? "Вы в составе команды"
+                      : "Заявка в команду на рассмотрении"}
+                  </h4>
+                  <p className="team-name">
+                    Команда: <strong>«{event.myTeam.name}»</strong>
+                    {event.myTeam.isCaptain && " · вы капитан"}
+                  </p>
+                  <p className="team-note">
+                    {event.myTeam.status === "approved"
+                      ? "Состав подтверждён — вы записаны на мероприятие вместе с командой."
+                      : "Капитан команды рассмотрит заявку. Если её отклонят, вы сможете записаться индивидуально."}
+                  </p>
+                  <p className="team-note team-note--muted">
+                    Индивидуальная запись нужна игрокам без команды: из них
+                    организаторы собирают составы на месте.
+                  </p>
+                </div>
               ) : (
                 <>
+                  {teamConfigNote && (
+                    <p className="team-config-note">
+                      <svg
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" />
+                      </svg>
+                      {teamConfigNote}
+                    </p>
+                  )}
                   <div className="registration-type">
                     <div className="type-options">
                       <button

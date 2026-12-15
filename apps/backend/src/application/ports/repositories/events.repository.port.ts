@@ -10,7 +10,34 @@
  *     cancelReason), НЕ удаление: строка остаётся историей;
  *   • К3 ИСПРАВЛЕН: капитанов на событии — сколько команд (Team.captainId
  *     держит «один капитан на команду»), event-уровневой проверки НЕТ.
+ *
+ * ЭТАП Р3 (F-130): EventRow несёт ВИД СПОРТА целиком (code/name/icon/color —
+ * фолбэк-обложка афиши без coverKey, D2) и coverKey для настоящей обложки;
+ * myTeam-членство (F-запись на мероприятие) — активная заявка/членство
+ * пользователя в команде события.
  */
+
+/** Э3 (D21/F-130): вид спорта для карточки и фолбэк-обложки. */
+export interface SportInfo {
+  id: number;
+  code: string;
+  name: string;
+  isTeam: boolean;
+  teamMinSize: number | null;
+  teamMaxSize: number | null;
+  /** Ключ карты иконок фронта («Volleyball», «Goal», …). */
+  icon: string;
+  /** Фолбэк-цвет обложки события без coverKey (D2). */
+  color: string;
+}
+
+/** Р3: активное членство пользователя в команде события (pending/approved). */
+export interface TeamMembershipInfo {
+  teamId: number;
+  teamName: string;
+  status: "pending" | "approved";
+  isCaptain: boolean;
+}
 
 export interface EventRow {
   id: number;
@@ -20,6 +47,10 @@ export interface EventRow {
   eventType: string;
   /** Э2 (D21): выводится из вида спорта (Sport.name); учебным — null. */
   category: string | null;
+  /** Р3 (F-130): вид спорта целиком (фолбэк-обложка + конфиг команд). */
+  sport: SportInfo | null;
+  /** Р3 (F-130): ключ обложки в хранилище; NULL → фолбэк по виду спорта. */
+  coverKey: string | null;
   status: string;
   startDate: Date;
   endDate: Date | null;
@@ -48,6 +79,8 @@ export interface EventRow {
   allowTeams: boolean | null;
   teamMinSize: number | null;
   teamMaxSize: number | null;
+  /** Р3 (F-130): лимит команд на событии (сетка турнира). */
+  maxTeams: number | null;
 }
 
 export interface RegistrationRow {
@@ -103,6 +136,22 @@ export interface EventsRepositoryPort {
    * членство). Для teamName в «моих мероприятиях» (выводимое поле).
    */
   findActiveTeamNamesByUser(userId: string): Promise<Map<number, string>>;
+  /**
+   * Р3 (логика записи): активное членство пользователя в команде
+   * СОБЫТИЯ (pending|approved) — для myTeam в ответе API и блокировки
+   * индивидуальной записи члену команды.
+   */
+  findActiveTeamMembership(
+    userId: string,
+    eventId: number,
+  ): Promise<TeamMembershipInfo | null>;
+  /**
+   * Р3: карта eventId → активное членство пользователя (батч для списка,
+   * без N+1 по каждому событию).
+   */
+  findActiveTeamMembershipsByUser(
+    userId: string,
+  ): Promise<Map<number, TeamMembershipInfo>>;
   /**
    * Э4 (К1): создание регистрации. Гонки держит частичный SQL-индекс
    * EventRegistration_active_pair_uniq — дубликат активной пары

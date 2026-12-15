@@ -12,8 +12,15 @@ import type { StoragePort, StoredFile, UploadedFile } from "./storage.port";
 
 /** Разрешённые расширения (S-безопасность: не дать залить .html/.exe). */
 const ALLOWED_EXT = new Set([
-  ".webp", ".png", ".jpg", ".jpeg", ".gif", ".svg",
-  ".xlsx", ".csv", ".pdf",
+  ".webp",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".svg",
+  ".xlsx",
+  ".csv",
+  ".pdf",
 ]);
 
 /** Лимит размера — 10 МБ. */
@@ -33,10 +40,11 @@ export class LocalStorageService implements StoragePort {
     }
 
     const safeFolder = folder.replace(/[^a-z0-9_-]/gi, "") || "misc";
-    const base = basename(file.originalName, ext)
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, "-")
-      .slice(0, 60) || "file";
+    const base =
+      basename(file.originalName, ext)
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, "-")
+        .slice(0, 60) || "file";
     const key = `${safeFolder}/${base}-${Date.now()}${ext}`;
 
     const dir = join(process.cwd(), "uploads", safeFolder);
@@ -44,6 +52,11 @@ export class LocalStorageService implements StoragePort {
     await writeFile(join(process.cwd(), "uploads", key), file.buffer);
 
     return { key, publicUrl: `/uploads/${key}` };
+  }
+
+  /** Р3 (F-130): URL для сохранённого ключа (ServeStatic отдаёт uploads/). */
+  publicUrlOf(key: string | null): string | null {
+    return key ? `/uploads/${key}` : null;
   }
 
   async delete(keyOrUrl: string): Promise<void> {

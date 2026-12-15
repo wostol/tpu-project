@@ -24,6 +24,10 @@ export interface UserProfile {
   currentLevelId: number | null;
   /** Дата регистрации — пилюля «В клубе с …» в шапке ЛК. */
   createdAt: Date;
+  /** Р3 (F-133, D10): факт согласия на обработку ПДн (NULL = не давал). */
+  pdConsentAt: Date | null;
+  pdConsentVersion: string | null;
+  pdConsentSource: string | null;
 }
 
 /**
@@ -86,6 +90,15 @@ export interface UsersRepositoryPort {
    * Должен выполняться в одной транзакции с записью PointsHistory.
    */
   applyPointsChange(userId: string, change: UserPointsChange): Promise<void>;
+  /**
+   * Р3 (F-133, D10): зафиксировать согласие на обработку ПДн — дата,
+   * версия текста и источник (плашка при первом входе). Идемпотентно:
+   * повторный вызов не затирает первый факт.
+   */
+  recordPdConsent(
+    userId: string,
+    consent: { version: string; source: string },
+  ): Promise<{ at: Date; version: string; source: string }>;
   /**
    * B-019 + B-016: зафиксировать уровень пользователя и снимок его %
    * бонуса физ-ры (LevelUpHandler передаёт bonusPercent нового уровня).

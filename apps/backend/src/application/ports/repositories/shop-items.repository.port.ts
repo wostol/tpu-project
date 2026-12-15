@@ -11,12 +11,18 @@
  *     вариант в корзине (checkout шлёт variantId).
  */
 
-/** Вариант товара (размер × остаток) — строка каталога после Э3. */
+/** Вариант товара (размер × цвет × остаток) — строка каталога после Э3. */
 export interface ShopItemVariantRow {
   id: number;
   sizeId: number;
   sizeCode: string;
   sizeName: string;
+  /** Р1: цвет варианта — null, если у товара выбора цвета нет. */
+  colorId: number | null;
+  colorCode: string | null;
+  colorName: string | null;
+  /** HEX из справочника — фронт рисует цветные точки-чипсы. */
+  colorHex: string | null;
   sku: string | null;
   stock: number;
   isActive: boolean;
@@ -40,6 +46,8 @@ export interface ShopItemRow {
 
 export interface CreateVariantData {
   sizeId: number;
+  /** Р1: цвет варианта (null = без цвета). */
+  colorId?: number | null;
   stock?: number;
   sku?: string | null;
   sortOrder?: number;

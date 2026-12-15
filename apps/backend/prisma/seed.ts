@@ -8,18 +8,20 @@ const prisma = new PrismaClient();
  *
  * Покрывает ВСЕ модели Prisma-схемы:
  *   EventType, Role, OrderStatus, ScoringRule, Level,
- *   ShopCategory, ShopItem, ShopItemVariant, Size, User, Event,
+ *   ShopCategory, ShopItem, ShopItemVariant, Size, Color, User, Event,
  *   EventRegistration, Team, TeamMember, Order, OrderItem, PointsHistory,
  *   Notification, LevelHistory, AwardedPrize, AuditLog, Sport, Season,
  *   PickupPoint.
  *
  * Этапы 1–3 плана (DATABASE-FINAL-PLAN, ред. 3):
  *   + сиды справочников Sport (дефолтные составы команд), Size (S–XXL +
- *     «без размера»), Season (два сезона, лето в весеннем), PickupPoint
- *     (две записи — адреса-заглушки, открытый вопрос 1);
+ *     «без размера»), Color (black/white/gray/red/blue), Season (два сезона,
+ *     лето в весеннем), PickupPoint (г. Томск: пр. Ленина 30 / ул. Карпова 4 —
+ *     «открытый вопрос 1» закрыт);
  *   + события создаются сразу с sportId (category больше нет);
  *   + товары с вариантами: склад на варианте, у худи/футболки — размеры
- *     S–XXL, у остальных — вариант «без размера»;
+ *     S–XXL, у футболки — цвета (размер × цвет: чёрный/белый), у
+ *     остальных — вариант «без размера»;
  *   + строки заказов несут variantId и снапшот sizeLabel.
  *
  * Этапы 4–7 плана (этот пакет):
@@ -425,12 +427,13 @@ async function main(): Promise<void> {
   await prisma.team.deleteMany();
   await prisma.event.deleteMany();
   await prisma.eventStatus.deleteMany();
-  // Этап 3: сначала варианты (FK на товар и размер), затем товары.
+  // Этап 3: сначала варианты (FK на товар, размер и цвет), затем товары.
   await prisma.shopItemVariant.deleteMany();
   await prisma.shopItem.deleteMany();
   await prisma.shopCategory.deleteMany();
-  // Этап 1: справочники этапов 1–3.
+  // Этап 1: справочники этапов 1–3 (+ Р1: цвета — после вариантов, FK).
   await prisma.size.deleteMany();
+  await prisma.color.deleteMany();
   await prisma.sport.deleteMany();
   // Этап 6: выдачи ачивок раньше сезонов — seasonId FK (RESTRICT).
   // B-031: витрина достижений (выдачи → ачивки → категории).
@@ -664,6 +667,24 @@ async function main(): Promise<void> {
   }
   console.log(`  ✓ размеры: ${SIZES_SEED.length} (S–XXL + «без размера»)`);
 
+  // Р1: справочник цветов (по образцу Size — D16): подпись и HEX — только
+  // отсюда. Фронт рисует цветные чипсы из colorHex, подпись — colorName.
+  const COLORS_SEED = [
+    { code: "black", name: "Чёрный", hex: "#1F1F1F", sortOrder: 1 },
+    { code: "white", name: "Белый", hex: "#F2F2EE", sortOrder: 2 },
+    { code: "gray", name: "Серый", hex: "#8C8C8C", sortOrder: 3 },
+    { code: "red", name: "Красный", hex: "#C0392B", sortOrder: 4 },
+    { code: "blue", name: "Синий", hex: "#2C5F8A", sortOrder: 5 },
+  ];
+  await prisma.color.createMany({ data: COLORS_SEED });
+  const colorIdByCode: Record<string, number> = {};
+  for (const c of COLORS_SEED) {
+    colorIdByCode[c.code] = (
+      await prisma.color.findUniqueOrThrow({ where: { code: c.code } })
+    ).id;
+  }
+  console.log(`  ✓ цвета: ${COLORS_SEED.length} (black/white/gray/red/blue)`);
+
   // D23: сезона два в год, лето входит в весенний; границы = границы
   // семестра (инвариант проверяется тестом «Season ↔ shared/semester.ts»).
   // Этап 6: сидируются и ИСТОРИЧЕСКИЕ сезоны — сезонные выдачи ачивок
@@ -714,23 +735,24 @@ async function main(): Promise<void> {
     `  ✓ сезоны: ${SEASONS_SEED.length} (история для полки + текущие; лето — в весеннем)`,
   );
 
-  // D17: две точки выдачи. Адреса/часы/ответственные — открытый вопрос 1
-  // плана; до закрытия сид пишет явные заглушки.
+  // D17: две точки выдачи в Томске («открытый вопрос 1» закрыт):
+  // пр. Ленина 30 — спортклуб ТПУ; ул. Карпова 4 — ФОЦ. Часы работы —
+  // уточняются администратором через CRUD (здесь — значения по умолчанию).
   const PICKUP_POINTS_SEED = [
     {
-      name: "Точка выдачи №1 — спортклуб (заглушка)",
-      address: "адрес уточняется — открытый вопрос 1 плана",
-      hours: "пн–пт, часы уточняются",
+      name: "Спортклуб ТПУ, пр. Ленина, 30",
+      address: "г. Томск, пр. Ленина, 30",
+      hours: "пн–пт 10:00–19:00",
       contact: "sport@tpu.ru",
-      responsible: "администрация клуба",
+      responsible: "администрация спортклуба",
       sortOrder: 1,
     },
     {
-      name: "Точка выдачи №2 (заглушка)",
-      address: "адрес уточняется — открытый вопрос 1 плана",
-      hours: "пн–пт, часы уточняются",
-      contact: "sport@tpu.ru",
-      responsible: "администрация клуба",
+      name: "ФОЦ ТПУ, ул. Карпова, 4",
+      address: "г. Томск, ул. Карпова, 4",
+      hours: "пн–пт 10:00–19:00",
+      contact: "foc@tpu.ru",
+      responsible: "администрация ФОЦ",
       sortOrder: 2,
     },
   ];
@@ -739,8 +761,8 @@ async function main(): Promise<void> {
   const pickupPoint1 = await prisma.pickupPoint.findFirstOrThrow({
     orderBy: { sortOrder: "asc" },
   });
-  console.warn(
-    "  ⚠ точки выдачи: адреса/часы/ответственные — заглушки (открытый вопрос 1)",
+  console.log(
+    "  ✓ точки выдачи: 2 (г. Томск: пр. Ленина, 30 и ул. Карпова, 4)",
   );
 
   await prisma.level.createMany({ data: LEVELS_SEED });
@@ -831,34 +853,39 @@ async function main(): Promise<void> {
     data: { name: "accessories" },
   });
 
+  // Каталог по новому дизайну: 8 товаров — Мерч (2: худи + футболка),
+  // Услуги ФОЦ (2), Аксессуары (4: кепка, кружка, бутылка, полотенце).
+  // Цены соответствуют присланному дизайну (футболка 1100 ≈ 1900 ₽,
+  // кепка 850 ≈ 1450 ₽, бутылка 650 ≈ 980 ₽).
   const shopItems = await Promise.all([
     prisma.shopItem.create({
       data: {
         name: "Худи «Сибирские львы»",
-        description: "Тёплая толстовка с вышивкой",
+        description: "Тёплая толстовка с вышивкой логотипа",
         image: "/uploads/shop/hoodie.webp",
-        price: 2500,
-        points: 100,
+        price: 2600,
+        points: 1500,
         categoryId: merch.id,
       },
     }),
     prisma.shopItem.create({
       data: {
-        name: "Футболка «Политехник»",
-        description: "Хлопок, чёрная",
+        name: "Футболка «Сибирские львы»",
+        description:
+          "100% хлопок, унисекс. Цвет — чёрный или белый, размер выбирается при оформлении заказа",
         image: "/uploads/shop/shirt.webp",
-        price: 1200,
-        points: 50,
+        price: 1900,
+        points: 1100,
         categoryId: merch.id,
       },
     }),
     prisma.shopItem.create({
       data: {
         name: "Кепка с логотипом",
-        description: "Размер регулируется",
+        description: "Классическая кепка с вышивкой, размер регулируется",
         image: "/uploads/shop/cap.webp",
-        price: 800,
-        points: 30,
+        price: 1450,
+        points: 850,
         categoryId: accessories.id,
       },
     }),
@@ -867,18 +894,28 @@ async function main(): Promise<void> {
         name: "Кружка «Львы»",
         description: "Фирменная кружка 350 мл",
         image: "/uploads/shop/mug.webp",
-        price: 600,
-        points: 20,
+        price: 700,
+        points: 400,
         categoryId: accessories.id,
       },
     }),
     prisma.shopItem.create({
       data: {
         name: "Бутылка спортивная",
-        description: "0.75 л, металл",
+        description: "0.65 л, металл",
         image: "/uploads/shop/bottle.webp",
-        price: 500,
-        points: 15,
+        price: 980,
+        points: 650,
+        categoryId: accessories.id,
+      },
+    }),
+    prisma.shopItem.create({
+      data: {
+        name: "Полотенце «Сибирские львы»",
+        description: "Спортивное полотенце 70×140 см",
+        image: null, // фото появится после съёмки — SafeImage покажет заглушку
+        price: 850,
+        points: 500,
         categoryId: accessories.id,
       },
     }),
@@ -905,44 +942,58 @@ async function main(): Promise<void> {
     }),
   ]);
   console.log(
-    `  ✓ магазин: ${shopItems.length} товаров в 3 категориях (merch/foc_services/accessories)`,
+    `  ✓ магазин: ${shopItems.length} товаров в 3 категориях (мерч 2 / услуги 2 / аксессуары 4 — как в новом дизайне)`,
   );
 
-  /* ─── 2a. Этап 3: варианты товаров — склад на варианте (D16) ──────────── */
-  // Худи и футболка — размерная линейка S–XXL; прочие товары — единственный
-  // вариант «без размера». Наличие товара = SUM(variant.stock).
+  /* ─── 2a. Этап 3 + Р1: варианты товаров — склад на варианте (D16) ─────── */
+  // Худи и футболка — размерная линейка S–XXL. У футболки варианты =
+  // размер × цвет (чёрный и белый: белый — S/M/L по одной штуке, итого 3 —
+  // на карточке видно «Осталось 3», как в новом дизайне). Прочие товары —
+  // единственный вариант «без размера» без цвета. Наличие = SUM(variant.stock).
   const apparelStock: Record<string, number> = {
     S: 8,
     M: 12,
     L: 12,
     XL: 10,
     XXL: 8,
-  }; // худи, сумма 50
+  }; // худи (чёрный), сумма 50
   const shirtStock: Record<string, number> = {
     S: 20,
     M: 25,
     L: 25,
     XL: 15,
     XXL: 15,
-  }; // футболка, сумма 100
+  }; // футболка (чёрный), сумма 100
   const variantFor = (
     itemId: number,
     sizeCode: string,
     stock: number,
     sortOrder: number,
+    colorCode?: string,
   ) =>
     prisma.shopItemVariant.create({
-      data: { itemId, sizeId: sizeIdByCode[sizeCode], stock, sortOrder },
+      data: {
+        itemId,
+        sizeId: sizeIdByCode[sizeCode],
+        colorId: colorCode ? colorIdByCode[colorCode] : null,
+        stock,
+        sortOrder,
+      },
     });
 
   const hoodieVariants = await Promise.all(
     (["S", "M", "L", "XL", "XXL"] as const).map((c, i) =>
-      variantFor(shopItems[0].id, c, apparelStock[c], i + 1),
+      variantFor(shopItems[0].id, c, apparelStock[c], i + 1, "black"),
     ),
   );
-  const shirtVariants = await Promise.all(
+  const shirtBlackVariants = await Promise.all(
     (["S", "M", "L", "XL", "XXL"] as const).map((c, i) =>
-      variantFor(shopItems[1].id, c, shirtStock[c], i + 1),
+      variantFor(shopItems[1].id, c, shirtStock[c], i + 1, "black"),
+    ),
+  );
+  const shirtWhiteVariants = await Promise.all(
+    (["S", "M", "L"] as const).map((c, i) =>
+      variantFor(shopItems[1].id, c, 1, i + 11, "white"),
     ),
   );
   const noSizeVariant = async (itemIndex: number, stock: number) =>
@@ -950,10 +1001,11 @@ async function main(): Promise<void> {
   const capVariant = await noSizeVariant(2, 40); // кепка
   const mugVariant = await noSizeVariant(3, 60); // кружка
   const bottleVariant = await noSizeVariant(4, 30); // бутылка
-  await noSizeVariant(5, 999); // бассейн
-  await noSizeVariant(6, 999); // тренажёрный зал
+  const towelVariant = await noSizeVariant(5, 25); // полотенце
+  await noSizeVariant(6, 999); // бассейн
+  await noSizeVariant(7, 999); // тренажёрный зал
   console.log(
-    `  ✓ варианты: ${hoodieVariants.length + shirtVariants.length + 5} на ${shopItems.length} товаров (S–XXL на худи и футболке, «без размера» на остальных)`,
+    `  ✓ варианты: ${hoodieVariants.length + shirtBlackVariants.length + shirtWhiteVariants.length + 6} на ${shopItems.length} товаров (S–XXL на худи и футболке; у футболки — чёрный + белый; «без размера» на остальных)`,
   );
 
   /* ─── 3. Пользователи (B-012: UUID; пароли — для dev-login) ──────────── */
@@ -979,7 +1031,7 @@ async function main(): Promise<void> {
       group: "8А92",
       faculty: "Инженерная школа информационных технологий и робототехники",
       totalPoints: 680, // баланс — тратится в магазине
-      lifetimePoints: 1450, // уровень (Серебряный лев) — не тратится
+      lifetimePoints: 2430, // уровень (Серебряный лев) — не тратится; заработано 2430, потрачено 1750 → 680
       physEdBonus: 96, // B-016: накопленный бонус физ-ры
       physEdBonusPercent: 10, // B-016: снимок % с уровня (Серебряный лев)
       currentLevelId: 3,
@@ -1555,7 +1607,7 @@ async function main(): Promise<void> {
   const order1 = await prisma.order.create({
     data: {
       userId: user.id,
-      totalPoints: 90,
+      totalPoints: 400,
       statusId: st.completed.id,
       createdAt: daysFromNow(-40),
       number: "TPU-2026-0001",
@@ -1599,24 +1651,14 @@ async function main(): Promise<void> {
       items: {
         create: [
           {
-            productId: shopItems[1].id,
-            variantId: shirtVariants[1].id, // размер M — снапшот ниже
-            sizeLabel: "M",
-            name: shopItems[1].name,
-            image: shopItems[1].image ?? "",
-            points: shopItems[1].points,
-            quantity: 1,
-            linePoints: 50,
-          },
-          {
             productId: shopItems[3].id,
             variantId: mugVariant.id,
             sizeLabel: "Без размера",
             name: shopItems[3].name,
             image: shopItems[3].image ?? "",
             points: shopItems[3].points,
-            quantity: 2,
-            linePoints: 40,
+            quantity: 1,
+            linePoints: 400,
           },
         ],
       },
@@ -1627,7 +1669,7 @@ async function main(): Promise<void> {
   const order2 = await prisma.order.create({
     data: {
       userId: user.id,
-      totalPoints: 30,
+      totalPoints: 850,
       statusId: st.ready.id,
       createdAt: daysFromNow(-3),
       number: "TPU-2026-0002",
@@ -1668,7 +1710,7 @@ async function main(): Promise<void> {
             image: shopItems[2].image ?? "",
             points: shopItems[2].points,
             quantity: 1,
-            linePoints: 30,
+            linePoints: 850,
           },
         ],
       },
@@ -1678,7 +1720,7 @@ async function main(): Promise<void> {
   const order3 = await prisma.order.create({
     data: {
       userId: user.id,
-      totalPoints: 15,
+      totalPoints: 500,
       statusId: st.pending.id,
       createdAt: daysFromNow(-1),
       number: "TPU-2026-0003",
@@ -1690,25 +1732,25 @@ async function main(): Promise<void> {
       items: {
         create: [
           {
-            productId: shopItems[4].id,
-            variantId: bottleVariant.id,
+            productId: shopItems[5].id,
+            variantId: towelVariant.id,
             sizeLabel: "Без размера",
-            name: shopItems[4].name,
-            image: shopItems[4].image ?? "",
-            points: shopItems[4].points,
+            name: shopItems[5].name,
+            image: shopItems[5].image ?? "",
+            points: shopItems[5].points,
             quantity: 1,
-            linePoints: 15,
+            linePoints: 500,
           },
         ],
       },
     },
   });
-  // Мария: заказ в обработке. ФИКСИМА сида Э1–Э3: у строки не было
-  // variantId/sizeLabel — после Э3 заказ Марии ломал NOT NULL sizeLabel.
+  // Мария: заказ в обработке — футболка с выбранным размером и цветом
+  // (демо Э3/Р1: строка заказа несёт variantId + снапшот sizeLabel).
   const order4 = await prisma.order.create({
     data: {
       userId: captain.id,
-      totalPoints: 100,
+      totalPoints: 1100,
       statusId: st.processing.id,
       createdAt: daysFromNow(-2),
       number: "TPU-2026-0004",
@@ -1728,14 +1770,14 @@ async function main(): Promise<void> {
       items: {
         create: [
           {
-            productId: shopItems[0].id,
-            variantId: hoodieVariants[1].id, // худи, размер M
+            productId: shopItems[1].id,
+            variantId: shirtBlackVariants[1].id, // футболка, размер M, чёрный
             sizeLabel: "M",
-            name: shopItems[0].name,
-            image: shopItems[0].image ?? "",
-            points: shopItems[0].points,
+            name: shopItems[1].name,
+            image: shopItems[1].image ?? "",
+            points: shopItems[1].points,
             quantity: 1,
-            linePoints: 100,
+            linePoints: 1100,
           },
         ],
       },
@@ -1748,7 +1790,8 @@ async function main(): Promise<void> {
   /* ─── 8. История баллов (B-022: entryType) ──────────────────────────── */
   await prisma.pointsHistory.createMany({
     data: [
-      // Иван: заработал 1450 (lifetime), потратил 770 → остаток 680
+      // Иван: заработал 2430 (lifetime, Серебряный лев), потратил 1750
+      // (кружка 400 + кепка 850 + полотенце 500) → остаток 680
       {
         userId: user.id,
         points: 500,
@@ -1765,7 +1808,7 @@ async function main(): Promise<void> {
       },
       {
         userId: user.id,
-        points: 800,
+        points: 1780,
         reason: "Приз: «Межфакультетский кубок по футболу» (2 место)",
         entryType: "points",
         createdAt: daysFromNow(-60),
@@ -1787,24 +1830,24 @@ async function main(): Promise<void> {
       },
       {
         userId: user.id,
-        points: -50,
-        reason: "Покупка: Футболка «Политехник»",
+        points: -400,
+        reason: "Покупка: Кружка «Львы» (заказ TPU-2026-0001)",
         entryType: "purchase",
         createdAt: daysFromNow(-40),
       },
       {
         userId: user.id,
-        points: -40,
-        reason: "Покупка: Кружка «Львы» ×2",
-        entryType: "purchase",
-        createdAt: daysFromNow(-40),
-      },
-      {
-        userId: user.id,
-        points: -30,
-        reason: "Покупка: Кепка с логотипом",
+        points: -850,
+        reason: "Покупка: Кепка с логотипом (заказ TPU-2026-0002)",
         entryType: "purchase",
         createdAt: daysFromNow(-3),
+      },
+      {
+        userId: user.id,
+        points: -500,
+        reason: "Покупка: Полотенце «Сибирские львы» (заказ TPU-2026-0003)",
+        entryType: "purchase",
+        createdAt: daysFromNow(-1),
       },
       // Бонусы физ-ры Ивана (для экспорта кафедрой ФФК)
       {
@@ -1859,8 +1902,9 @@ async function main(): Promise<void> {
       },
       {
         userId: captain.id,
-        points: -100,
-        reason: "Покупка: Худи «Сибирские львы»",
+        points: -1100,
+        reason:
+          "Покупка: Футболка «Сибирские львы», размер M, чёрный (заказ TPU-2026-0004)",
         entryType: "purchase",
         createdAt: daysFromNow(-2),
       },

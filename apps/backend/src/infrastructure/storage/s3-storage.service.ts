@@ -44,7 +44,10 @@ export class S3StorageService implements StoragePort, OnModuleInit {
   }
 
   private get publicUrlBase(): string {
-    return (this.config.get<string>("storage.publicUrl") ?? "").replace(/\/$/, "");
+    return (this.config.get<string>("storage.publicUrl") ?? "").replace(
+      /\/$/,
+      "",
+    );
   }
 
   onModuleInit(): void {
@@ -70,10 +73,11 @@ export class S3StorageService implements StoragePort, OnModuleInit {
     }
 
     const safeFolder = folder.replace(/[^a-z0-9_-]/gi, "") || "misc";
-    const base = basename(file.originalName, ext)
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, "-")
-      .slice(0, 60) || "file";
+    const base =
+      basename(file.originalName, ext)
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, "-")
+        .slice(0, 60) || "file";
     const key = `${safeFolder}/${base}-${Date.now()}${ext}`;
 
     await this.client.send(
@@ -89,6 +93,11 @@ export class S3StorageService implements StoragePort, OnModuleInit {
     );
 
     return { key, publicUrl: `${this.publicUrlBase}/${key}` };
+  }
+
+  /** Р3 (F-130): URL для сохранённого ключа (public-бакет). */
+  publicUrlOf(key: string | null): string | null {
+    return key ? `${this.publicUrlBase}/${key}` : null;
   }
 
   async delete(keyOrUrl: string): Promise<void> {

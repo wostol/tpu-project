@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import styles from "./Notification.module.css";
 
 /**
@@ -10,6 +11,9 @@ import styles from "./Notification.module.css";
  *   const { notifications, addNotification, removeNotification } =
  *     useNotifications();
  *   addNotification("Заголовок", "Текст", { variant: "error" });
+ *   addNotification("Добавлено", "Футболка, чёрная", {
+ *     link: { to: "/cart", label: "перейти в корзину" }, // кнопка-ссылка
+ *   });
  *
  * В разметке: <ToastContainer notifications={notifications}
  *   onClose={removeNotification} />
@@ -27,9 +31,12 @@ export function useNotifications() {
   }, []);
 
   const addNotification = useCallback(
-    (title, message, { variant = "success" } = {}) => {
+    (title, message, { variant = "success", link = null } = {}) => {
       const id = ++idRef.current;
-      setNotifications((prev) => [...prev, { id, title, message, variant }]);
+      setNotifications((prev) => [
+        ...prev,
+        { id, title, message, variant, link },
+      ]);
       return id;
     },
     [],
@@ -101,7 +108,18 @@ export const Notification = ({ notification, onClose }) => {
       </div>
       <div className={styles.notificationContent}>
         <div className={styles.notificationTitle}>{notification.title}</div>
-        <div className={styles.notificationMessage}>{notification.message}</div>
+        <div className={styles.notificationMessage}>
+          {notification.message}
+          {notification.link && (
+            <Link
+              to={notification.link.to}
+              className={styles.notificationLink}
+              onClick={dismiss}
+            >
+              {notification.link.label}
+            </Link>
+          )}
+        </div>
       </div>
       <button
         type="button"

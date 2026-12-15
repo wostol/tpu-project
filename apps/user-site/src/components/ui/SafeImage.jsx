@@ -1,10 +1,21 @@
 import { useState } from "react";
 
 /**
- * Картинка с фолбэком: 404 или пустой src → плейсхолдер с первой буквой
- * названия вместо битой иконки. Повторных запросов не создаёт.
+ * Картинка с фолбэком: 404 или пустой src → плейсхолдер вместо битой
+ * иконки. Повторных запросов не создаёт.
+ *
+ * Аудит магазина (§4): буквы-фолбэк («П», «А»…) читались как баг, поэтому
+ * в контекстах витрины через prop `fallback` передаётся глиф класса
+ * товара (ProductGlyph). Без пропа сохраняется старое поведение —
+ * заглушка с первой буквой (для не-магазинных картинок).
  */
-export default function SafeImage({ src, alt = "", className = "", style }) {
+export default function SafeImage({
+  src,
+  alt = "",
+  className = "",
+  style,
+  fallback = null,
+}) {
   const [failed, setFailed] = useState(false);
 
   // сброс состояния при смене src
@@ -24,17 +35,25 @@ export default function SafeImage({ src, alt = "", className = "", style }) {
           justifyContent: "center",
           width: "100%",
           height: "100%",
-          color: "#fafafa",
-          fontWeight: 700,
-          fontSize: 28,
-          userSelect: "none",
           ...style,
         }}
         role="img"
         aria-label={alt}
         title={alt}
       >
-        {alt ? alt[0].toUpperCase() : ""}
+        {fallback ||
+          (alt ? (
+            <span
+              style={{
+                color: "#8a94a6",
+                fontWeight: 700,
+                fontSize: 28,
+                userSelect: "none",
+              }}
+            >
+              {alt[0].toUpperCase()}
+            </span>
+          ) : null)}
       </div>
     );
   }

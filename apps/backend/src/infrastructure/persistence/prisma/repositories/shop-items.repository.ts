@@ -15,17 +15,18 @@ import type {
   ShopCategory,
   ShopItemVariant,
   Size,
+  Color,
 } from "@prisma/client";
 
 type ShopItemWithRelations = ShopItem & {
   category: ShopCategory | null;
-  variants: Array<ShopItemVariant & { size: Size }>;
+  variants: Array<ShopItemVariant & { size: Size; color: Color | null }>;
 };
 
-/** Include каталога после Э3: варианты + размеры + категория. */
+/** Include каталога после Э3: варианты + размеры + цвета + категория. */
 const includeVariants = {
   category: true,
-  variants: { include: { size: true } },
+  variants: { include: { size: true, color: true } },
 } as const;
 
 /**
@@ -120,6 +121,7 @@ export class PrismaShopItemsRepository implements ShopItemsRepositoryPort {
         variants: {
           create: (data.variants ?? []).map((v, idx) => ({
             sizeId: v.sizeId,
+            colorId: v.colorId ?? null,
             stock: v.stock ?? 0,
             sku: v.sku ?? null,
             sortOrder: v.sortOrder ?? idx,
@@ -153,6 +155,7 @@ export class PrismaShopItemsRepository implements ShopItemsRepositoryPort {
             deleteMany: {},
             create: data.variants.map((v, idx) => ({
               sizeId: v.sizeId,
+              colorId: v.colorId ?? null,
               stock: v.stock ?? 0,
               sku: v.sku ?? null,
               sortOrder: v.sortOrder ?? idx,
@@ -178,6 +181,10 @@ export class PrismaShopItemsRepository implements ShopItemsRepositoryPort {
         sizeId: v.sizeId,
         sizeCode: v.size.code,
         sizeName: v.size.name,
+        colorId: v.colorId,
+        colorCode: v.color?.code ?? null,
+        colorName: v.color?.name ?? null,
+        colorHex: v.color?.hex ?? null,
         sku: v.sku,
         stock: v.stock,
         isActive: v.isActive,

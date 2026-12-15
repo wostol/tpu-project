@@ -80,6 +80,22 @@
   color: var(--color-text-muted);
 }
 
+/* Аудит магазина (§4): кнопка-ссылка внутри тоста — «перейти в корзину».
+   Раньше подтверждение жило плашкой под сеткой, вне поля зрения. */
+.notificationLink {
+  display: inline-block;
+  margin-top: 6px;
+  margin-left: 8px;
+  color: var(--color-primary);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.notificationLink:hover {
+  color: var(--color-primary-hover);
+}
+
 .notificationClose {
   background: none;
   border: none;

@@ -1,4 +1,4 @@
-@import url('../fonts.css');
+@import url("../fonts.css");
 
 .eventCard {
   background: white;
@@ -60,7 +60,72 @@
 .eventCard:hover .deadlineIcon {
   color: #f8f9fa !important;
   fill: #f8f9fa !important;
-  transition: color 0.8s ease, fill 0.8s ease;
+  transition:
+    color 0.8s ease,
+    fill 0.8s ease;
+}
+
+/* ─── Р3 (F-130, D2): обложка события / фолбэк вида спорта ─────────── */
+
+.cover {
+  position: relative;
+  width: 100%;
+  height: 160px;
+  border-radius: 18px;
+  overflow: hidden;
+  flex-shrink: 0;
+  z-index: 0;
+}
+
+.coverImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.coverFallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.coverIcon {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.25));
+}
+
+.coverIconSvg {
+  color: rgba(255, 255, 255, 0.85);
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.25));
+}
+
+.coverSport {
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.sportBadge {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  background: rgba(0, 52, 101, 0.85);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 999px;
+  backdrop-filter: blur(4px);
 }
 
 .cardHeader {
@@ -68,7 +133,7 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: 20px;
-    white-space: normal;
+  white-space: normal;
   word-wrap: break-word;
   overflow-wrap: break-word;
   flex-wrap: wrap;
@@ -77,7 +142,7 @@
 }
 
 .eventTitle {
-  font-family: 'Kontora';
+  font-family: "Kontora";
   font-size: clamp(28px, 4vw, 36px);
   font-weight: 700;
   color: #003465;
@@ -89,8 +154,8 @@
   min-width: 250px;
   margin: 0;
   transition: color 0.8s ease;
-  max-width: 100%; 
-  word-break: break-word; 
+  max-width: 100%;
+  word-break: break-word;
 }
 
 .eventMetaTop {
@@ -104,7 +169,7 @@
 .statusBadge {
   padding: 6px 16px;
   border-radius: 20px;
-  font-family: 'Kontora';
+  font-family: "Kontora";
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
@@ -113,9 +178,18 @@
   color: #003465;
 }
 
-.statusBadge.active { background: rgba(46, 125, 50, 0.15); color: #2e7d32; }
-.statusBadge.completed { background: rgba(198, 40, 40, 0.15); color: #c62828; }
-.statusBadge.cancelled { background: rgba(239, 108, 0, 0.15); color: #ef6c00; }
+.statusBadge.active {
+  background: rgba(46, 125, 50, 0.15);
+  color: #2e7d32;
+}
+.statusBadge.completed {
+  background: rgba(198, 40, 40, 0.15);
+  color: #c62828;
+}
+.statusBadge.cancelled {
+  background: rgba(239, 108, 0, 0.15);
+  color: #ef6c00;
+}
 
 .eventMetaRow {
   display: flex;
@@ -128,7 +202,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-family: 'Kontora';
+  font-family: "Kontora";
   font-size: 15px;
   color: #003465;
   font-weight: 500;
@@ -144,7 +218,7 @@
 }
 
 .eventDescription {
-  font-family: 'Kontora';
+  font-family: "Kontora";
   color: #495057;
   line-height: 1.7;
   font-size: clamp(16px, 2vw, 18px);
@@ -180,13 +254,15 @@
   transition: background-color 0.2s ease;
 }
 
-.pointsRow:last-child { border-bottom: none; }
+.pointsRow:last-child {
+  border-bottom: none;
+}
 
 .pointsLabel {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-family: 'Kontora';
+  font-family: "Kontora";
   font-size: 14px;
   color: var(--color-primary);
   font-weight: 500;
@@ -200,11 +276,15 @@
   transition: color 0.8s ease;
 }
 
-.pointsRow:first-child .pointsIcon { color: #003465; }
-.pointsRow:last-child .pointsIcon { color: #00509e; }
+.pointsRow:first-child .pointsIcon {
+  color: #003465;
+}
+.pointsRow:last-child .pointsIcon {
+  color: #00509e;
+}
 
 .pointsValue {
-  font-family: 'Kontora';
+  font-family: "Kontora";
   font-size: clamp(16px, 2.5vw, 18px);
   font-weight: 700;
   color: #003465;
@@ -215,7 +295,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-family: 'Kontora';
+  font-family: "Kontora";
   font-size: 13px;
   color: var(--color-primary);
   font-weight: 500;
@@ -238,37 +318,71 @@
   border-color: #dee2e6;
 }
 
-.pastEvent .eventTitle { color: #6c757d; }
+.pastEvent .eventTitle {
+  color: #6c757d;
+}
 
 @media (max-width: 768px) {
-  .eventCard { padding: 25px; }
-  .cardCornerDecoration { width: 60px; height: 60px; }
-  .eventCard:hover .cardCornerDecoration { width: 100%; height: 100%; }
-  .cardHeader { 
-    flex-direction: column; 
-    align-items: flex-start; 
-    width: 100%; 
+  .eventCard {
+    padding: 25px;
   }
-  .eventMetaTop { 
-    align-items: flex-start; 
-    width: 100%; 
+  .cardCornerDecoration {
+    width: 60px;
+    height: 60px;
   }
-  .eventTitle { 
-    font-size: 24px; 
-    min-width: auto; 
-    max-width: 100%; 
-    width: 100%; 
+  .eventCard:hover .cardCornerDecoration {
+    width: 100%;
+    height: 100%;
   }
-  .metaItem { font-size: 14px; }
-  .metaItem .icon { width: 20px; height: 20px; }
+  .cardHeader {
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+  }
+  .eventMetaTop {
+    align-items: flex-start;
+    width: 100%;
+  }
+  .eventTitle {
+    font-size: 24px;
+    min-width: auto;
+    max-width: 100%;
+    width: 100%;
+  }
+  .metaItem {
+    font-size: 14px;
+  }
+  .metaItem .icon {
+    width: 20px;
+    height: 20px;
+  }
 }
 
 @media (max-width: 480px) {
-  .eventCard { padding: 20px; border-radius: 20px; }
-  .cardCornerDecoration { width: 50px; height: 50px; }
-  .eventTitle { font-size: 20px; }
-  .metaItem .icon { width: 18px; height: 18px; }
-  .pointsIcon { width: 18px; height: 18px; }
-  .deadlineIcon { width: 16px; height: 16px; }
-  .pointsValue { font-size: 16px; }
+  .eventCard {
+    padding: 20px;
+    border-radius: 20px;
+  }
+  .cardCornerDecoration {
+    width: 50px;
+    height: 50px;
+  }
+  .eventTitle {
+    font-size: 20px;
+  }
+  .metaItem .icon {
+    width: 18px;
+    height: 18px;
+  }
+  .pointsIcon {
+    width: 18px;
+    height: 18px;
+  }
+  .deadlineIcon {
+    width: 16px;
+    height: 16px;
+  }
+  .pointsValue {
+    font-size: 16px;
+  }
 }

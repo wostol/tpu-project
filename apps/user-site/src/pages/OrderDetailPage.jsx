@@ -7,14 +7,15 @@ import cap from "../image/cap.png";
 import styles from "./OrderDetailPage.module.css";
 
 const statusLabels = {
-  completed: "Завершен",
-  pending: "Ожидает оплаты",
+  completed: "Завершён",
+  // К4 (решение принято): pending = «оплачен баллами, ждёт подтверждения».
+  pending: "Ожидает подтверждения",
   processing: "В обработке",
-  preparing: "Подготовка",
+  preparing: "Готовится",
   ready: "Готов к выдаче",
-  picked_up: "Получен",
-  cancelled: "Отменен",
-  refunded: "Возврат",
+  picked_up: "Выдан",
+  cancelled: "Отменён",
+  refunded: "Возврат оформлен",
 };
 
 const pluralizePoints = (n) => {
@@ -64,7 +65,9 @@ const OrderDetailPage = () => {
 
       <header className={styles.header}>
         <div>
-          <h1 className={styles.title}>Заказ №{order.id}</h1>
+          <h1 className={styles.title}>
+            Заказ {order.number ? `№ ${order.number}` : `№${order.id}`}
+          </h1>
           <p className={styles.meta}>
             {order.date} {order.time ? `• ${order.time}` : ""}
           </p>
@@ -74,6 +77,16 @@ const OrderDetailPage = () => {
         </span>
       </header>
 
+      {order.pickupAddress && (
+        <section className={styles.pickupBlock}>
+          <span className={styles.pickupTitle}>Точка выдачи</span>
+          <p className={styles.pickupAddress}>{order.pickupAddress}</p>
+          <p className={styles.pickupHint}>
+            Возьмите с собой студенческий билет — заказ выдаётся лично.
+          </p>
+        </section>
+      )}
+
       <section className={styles.items}>
         {order.items.map((it) => (
           <article key={it.id} className={styles.item}>
@@ -82,6 +95,9 @@ const OrderDetailPage = () => {
             </div>
             <div className={styles.itemInfo}>
               <h3 className={styles.itemName}>{it.name}</h3>
+              {it.sizeLabel && it.sizeLabel !== "Без размера" && (
+                <p className={styles.itemSize}>Размер: {it.sizeLabel}</p>
+              )}
               <p className={styles.itemLine}>
                 {it.points} {pluralizePoints(it.points)} × {it.quantity} шт.
               </p>
