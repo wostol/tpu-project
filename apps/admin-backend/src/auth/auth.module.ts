@@ -6,12 +6,16 @@ import { AuthService } from './auth.service'
 import { AuthController } from './auth.controller'
 import { JwtStrategy } from './strategies/jwt.strategy'
 import { TpuOauthService } from './tpu-oauth.service'
+import { AdminEmailsModule } from '../admin-emails/admin-emails.module'
 
 /**
  * AuthModule — @Global, чтобы JwtService и AuthService были доступны
  * в любом модуле без явного импорта.
  *
  * TpuOauthService — низкоуровневые вызовы к TPU OAuth2 / TPU API.
+ *
+ * AdminEmailsModule импортируется, чтобы AuthService мог внедрить
+ * AdminEmailsService (проверка whitelist при tpuLogin).
  */
 @Global()
 @Module({
@@ -27,6 +31,7 @@ import { TpuOauthService } from './tpu-oauth.service'
         },
       }),
     }),
+    AdminEmailsModule,
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy, TpuOauthService],
