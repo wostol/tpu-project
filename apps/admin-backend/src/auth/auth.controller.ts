@@ -94,9 +94,9 @@ export class AuthController {
   @Public()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Обновить access-токен' })
-  @ApiResponse({ status: 200, description: 'Новые cookies установлены' })
+  @ApiResponse({ status: 200, description: 'Новые cookies + user в ответе' })
   @ApiResponse({ status: 401, description: 'Невалидный refresh-токен' })
-  async refresh(@Res({ passthrough: true }) res: Response): Promise<{ ok: true }> {
+  async refresh(@Res({ passthrough: true }) res: Response): Promise<{ ok: true } | { user: AuthUser }> {
     const refreshToken = res.req.cookies?.refresh_token
     if (!refreshToken) {
       return { ok: true }
@@ -104,7 +104,7 @@ export class AuthController {
     try {
       const result = await this.authService.refresh(refreshToken)
       this.setAuthCookies(res, result.accessToken, result.refreshToken)
-      return { ok: true }
+      return { user: result.user }
     } catch {
       this.clearAuthCookies(res)
       return { ok: true }

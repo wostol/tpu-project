@@ -62,6 +62,9 @@ export class AuthService {
       id: user.id,
       email: user.email,
       role: user.role as UserRole,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      middleName: user.middleName ?? undefined,
     }
 
     const accessToken = await this.generateAccessToken(authUser)
@@ -138,6 +141,9 @@ export class AuthService {
       id: user.id,
       email: user.email,
       role: user.role as UserRole,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      middleName: user.middleName ?? undefined,
     }
 
     const accessToken = await this.generateAccessToken(authUser)
@@ -151,7 +157,7 @@ export class AuthService {
 
   async refresh(
     refreshToken: string,
-  ): Promise<{ accessToken: string; refreshToken: string }> {
+  ): Promise<{ user: AuthUser; accessToken: string; refreshToken: string }> {
     try {
       const payload = await this.jwtService.verifyAsync(refreshToken, {
         secret: this.configService.get<string>('jwt.refreshSecret'),
@@ -169,9 +175,13 @@ export class AuthService {
         id: user.id,
         email: user.email,
         role: user.role as UserRole,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        middleName: user.middleName ?? undefined,
       }
 
       return {
+        user: authUser,
         accessToken: await this.generateAccessToken(authUser),
         refreshToken: await this.generateRefreshToken(authUser),
       }
@@ -246,7 +256,7 @@ export class AuthService {
 
   private async generateAccessToken(user: AuthUser): Promise<string> {
     return this.jwtService.signAsync(
-      { sub: user.id, email: user.email, role: user.role },
+      { sub: user.id, email: user.email, role: user.role, firstName: user.firstName, lastName: user.lastName, middleName: user.middleName },
       {
         secret: this.configService.get<string>('jwt.accessSecret'),
         expiresIn: this.configService.get<string>('jwt.accessTtl') as any,
@@ -256,7 +266,7 @@ export class AuthService {
 
   private async generateRefreshToken(user: AuthUser): Promise<string> {
     return this.jwtService.signAsync(
-      { sub: user.id, email: user.email, role: user.role, type: 'refresh' },
+      { sub: user.id, email: user.email, role: user.role, firstName: user.firstName, lastName: user.lastName, middleName: user.middleName, type: 'refresh' },
       {
         secret: this.configService.get<string>('jwt.refreshSecret'),
         expiresIn: this.configService.get<string>('jwt.refreshTtl') as any,

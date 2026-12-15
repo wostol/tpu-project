@@ -6,6 +6,9 @@ export interface AuthUser {
   id: number
   email: string
   role: 'USER' | 'ADMIN'
+  firstName?: string
+  lastName?: string
+  middleName?: string
 }
 
 export type UserRole = 'USER' | 'ADMIN'

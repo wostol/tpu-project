@@ -1,4 +1,4 @@
-import {
+﻿import {
   BadRequestException,
   Injectable,
   NotFoundException,
@@ -24,7 +24,7 @@ export class EventsService {
       include: { _count: { select: { registrations: true } } },
     })
     if (!event) {
-      throw new NotFoundException(`Мероприятие #${id} не найдено`)
+      throw new NotFoundException(`РњРµСЂРѕРїСЂРёСЏС‚РёРµ #${id} РЅРµ РЅР°Р№РґРµРЅРѕ`)
     }
     return event
   }
@@ -33,7 +33,7 @@ export class EventsService {
     const start = new Date(dto.startDate)
     const end = dto.endDate ? new Date(dto.endDate) : undefined
     if (end && end < start) {
-      throw new BadRequestException('endDate должен быть больше или равен startDate')
+      throw new BadRequestException('endDate РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ Р±РѕР»СЊС€Рµ РёР»Рё СЂР°РІРµРЅ startDate')
     }
 
     const event = await this.prisma.event.create({
@@ -46,7 +46,7 @@ export class EventsService {
         status: dto.status ?? 'published',
         startDate: start,
         endDate: end,
-        registrationDeadline: new Date(dto.registrationDeadline),
+        registrationDeadline: dto.registrationDeadline ? new Date(dto.registrationDeadline) : start,
         participantPoints: dto.participantPoints ?? 0,
         fanPoints: dto.fanPoints ?? 0,
         maxParticipants: dto.maxParticipants,
@@ -55,7 +55,7 @@ export class EventsService {
         organizerId: dto.organizerId,
       },
     })
-    return { id: event.id, message: 'Мероприятие создано' }
+    return { id: event.id, message: 'РњРµСЂРѕРїСЂРёСЏС‚РёРµ СЃРѕР·РґР°РЅРѕ' }
   }
 
   async update(id: number, dto: UpdateEventDto) {
@@ -97,13 +97,13 @@ export class EventsService {
   }
 
   // ===========================================================================
-  // /events/:id/persons — участники мероприятия
+  // /events/:id/persons вЂ” СѓС‡Р°СЃС‚РЅРёРєРё РјРµСЂРѕРїСЂРёСЏС‚РёСЏ
   // ===========================================================================
 
   /**
    * GET /events/:id/persons
-   * Возвращает список зарегистрированных участников с данными пользователя.
-   * Формат: { success: true, count: N, persons: [...] }
+   * Р’РѕР·РІСЂР°С‰Р°РµС‚ СЃРїРёСЃРѕРє Р·Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°РЅРЅС‹С… СѓС‡Р°СЃС‚РЅРёРєРѕРІ СЃ РґР°РЅРЅС‹РјРё РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ.
+   * Р¤РѕСЂРјР°С‚: { success: true, count: N, persons: [...] }
    */
   async getPersons(id: number) {
     const event = await this.getById(id)
@@ -146,20 +146,20 @@ export class EventsService {
   }
 
   /**
-   * POST /events/:id/persons с телом { userIds: [1, 2, 3] }
-   * Отмечает указанных пользователей как присутствовавших (status='attended')
-   * и начисляет им participantPoints.
+   * POST /events/:id/persons СЃ С‚РµР»РѕРј { userIds: [1, 2, 3] }
+   * РћС‚РјРµС‡Р°РµС‚ СѓРєР°Р·Р°РЅРЅС‹С… РїРѕР»СЊР·РѕРІР°С‚РµР»РµР№ РєР°Рє РїСЂРёСЃСѓС‚СЃС‚РІРѕРІР°РІС€РёС… (status='attended')
+   * Рё РЅР°С‡РёСЃР»СЏРµС‚ РёРј participantPoints.
    *
-   * Формат ответа: { success: true, message, results: [{userId, points, registered}] }
+   * Р¤РѕСЂРјР°С‚ РѕС‚РІРµС‚Р°: { success: true, message, results: [{userId, points, registered}] }
    */
   async awardPoints(id: number, userIds: number[]) {
     const event = await this.getById(id)
 
     if (!event.participantPoints) {
-      throw new BadRequestException('У мероприятия не настроены participantPoints')
+      throw new BadRequestException('РЈ РјРµСЂРѕРїСЂРёСЏС‚РёСЏ РЅРµ РЅР°СЃС‚СЂРѕРµРЅС‹ participantPoints')
     }
     if (userIds.length === 0) {
-      throw new BadRequestException('userIds не может быть пустым')
+      throw new BadRequestException('userIds РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РїСѓСЃС‚С‹Рј')
     }
 
     const registrations = await this.prisma.eventRegistration.findMany({
@@ -186,7 +186,7 @@ export class EventsService {
           data: {
             userId: reg.userId,
             points: event.participantPoints,
-            reason: `Посещение мероприятия: ${event.title}`,
+            reason: `РџРѕСЃРµС‰РµРЅРёРµ РјРµСЂРѕРїСЂРёСЏС‚РёСЏ: ${event.title}`,
           },
         }),
       ])
@@ -200,8 +200,9 @@ export class EventsService {
 
     return {
       success: true,
-      message: `Начислено ${event.participantPoints} баллов ${results.length} участникам`,
+      message: `РќР°С‡РёСЃР»РµРЅРѕ ${event.participantPoints} Р±Р°Р»Р»РѕРІ ${results.length} СѓС‡Р°СЃС‚РЅРёРєР°Рј`,
       results,
     }
   }
 }
+

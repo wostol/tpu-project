@@ -37,6 +37,9 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       id: payload.sub,
       email: payload.email,
       role: payload.role as AuthUser['role'],
+      firstName: payload.firstName,
+      lastName: payload.lastName,
+      middleName: payload.middleName,
     }
   }
 }
@@ -45,6 +48,9 @@ interface JwtPayload {
   sub: number
   email: string
   role: string
+  firstName?: string
+  lastName?: string
+  middleName?: string
   iat?: number
   exp?: number
 }
