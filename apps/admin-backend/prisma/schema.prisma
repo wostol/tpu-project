@@ -161,3 +161,15 @@ model PointsHistory {
 
   @@index([userId])
 }
+
+/// Whitelist email-адресов, которым разрешён вход в админку через TPU OAuth.
+/// Управляется из UI (POST/DELETE /api/admin-emails) пользователями с role=ADMIN.
+/// ADMIN_EMAILS в .env остаётся как бутстрап первого админа и fallback.
+/// Удаление из whitelist НЕ снимает уже выданную User.role='ADMIN' —
+/// для отзыва роли используйте PATCH /api/users/:id { role: 'USER' }.
+model AdminEmail {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  createdBy Int?
+  createdAt DateTime @default(now())
+}
