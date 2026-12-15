@@ -374,3 +374,31 @@
     transform: none;
   }
 }
+
+/* F33: сброс фильтров в пустом состоянии */
+.events-reset-btn {
+  margin-top: 14px;
+  padding: 11px 20px;
+  min-height: 44px;
+  border: 1.5px solid #06315e;
+  border-radius: 99px;
+  background: transparent;
+  color: #06315e;
+  font-family: "Kontora", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.18s ease-out,
+    color 0.18s ease-out;
+}
+
+.events-reset-btn:hover {
+  background: #06315e;
+  color: #ffffff;
+}
+
+.events-reset-btn:focus-visible {
+  outline: 2px solid #28be46;
+  outline-offset: 2px;
+}

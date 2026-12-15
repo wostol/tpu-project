@@ -28,11 +28,21 @@ import { error as logError } from "../../lib/logger";
  * загрузка на маунте + при открытии + опрос каждые 60с, ПОКА ПАНЕЛЬ
  * ЗАКРЫТА (открытую обновляет открытие и действия пользователя) +
  * обновление при возврате фокуса на окно (visibilitychange/focus).
+ *
+ * Прочтение при наведении: непрочитанная строка, на которой курсор
+ * задержался дольше 700 мс, отмечается прочитанной оптимистично — точка
+ * гаснет, счётчик уменьшается. Короткие «пролёты» курсора по списку
+ * ничего не помечают; уход курсора раньше таймера — отменяет пометку.
+ * Намеренно НЕ по фокусу: при открытии панели фокус программно ставится
+ * на первую строку, и она помечалась бы прочитанной без действия
+ * пользователя. Клик по строке работает как раньше: пометить (если ещё
+ * не успело наведение) и перейти по диплинку.
  */
 
 const PANEL_ITEMS = 7;
 const POLL_MS = 60_000;
 const MOBILE_QUERY = "(max-width: 768px)";
+const HOVER_READ_MS = 700;
 
 const useIsMobile = () => {
   const [mobile, setMobile] = useState(
@@ -220,6 +230,11 @@ const NotificationsBell = ({ showLabel = false }) => {
   const [error, setError] = useState(null);
   const btnRef = useRef(null);
   const panelRef = useRef(null);
+  // Таймеры «наведение = прочитано» по id уведомления.
+  const hoverTimersRef = useRef(new Map());
+  // «Последний» markOneRead для отложенных таймеров наведения — присваивается
+  // ниже, после объявления markOneRead (паттерн latest-ref).
+  const markOneReadRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
   const isMobile = useIsMobile();
@@ -277,6 +292,41 @@ const NotificationsBell = ({ showLabel = false }) => {
   useEffect(() => {
     setOpen(false);
   }, [location.pathname]);
+
+  /* ── Прочтение при наведении (700 мс) ─────────────────────────────
+   * Отменяем таймер при уходе курсора/фокуса, чистим все при закрытии
+   * панели и размонтировании — «успел уйти» не считается прочитанным. */
+  const cancelHoverRead = useCallback((id) => {
+    const timers = hoverTimersRef.current;
+    const t = timers.get(id);
+    if (t) {
+      clearTimeout(t);
+      timers.delete(id);
+    }
+  }, []);
+
+  const cancelAllHoverReads = useCallback(() => {
+    hoverTimersRef.current.forEach((t) => clearTimeout(t));
+    hoverTimersRef.current.clear();
+  }, []);
+
+  // Размонтирование — таймеры не должны «дострелить» после ухода.
+  useEffect(() => cancelAllHoverReads, [cancelAllHoverReads]);
+
+  // Закрытая панель — никаких отложенных пометок.
+  useEffect(() => {
+    if (!open) cancelAllHoverReads();
+  }, [open, cancelAllHoverReads]);
+
+  const scheduleHoverRead = useCallback((n) => {
+    if (!n || n.isRead) return;
+    if (hoverTimersRef.current.has(n.id)) return;
+    const t = setTimeout(() => {
+      hoverTimersRef.current.delete(n.id);
+      markOneReadRef.current?.(n.id);
+    }, HOVER_READ_MS);
+    hoverTimersRef.current.set(n.id, t);
+  }, []);
 
   // Клик мимо панели / Escape — закрыть. Аудит: Esc возвращает фокус на
   // колокол; при открытии фокус переносится на первую строку списка.
@@ -349,6 +399,10 @@ const NotificationsBell = ({ showLabel = false }) => {
       logError("Не отметить уведомление:", e?.message);
     });
   };
+
+  // scheduleHoverRead работает через latest-ref: прямая зависимость от
+  // markOneRead пересоздавала бы useCallback на каждую загрузку списка.
+  markOneReadRef.current = markOneRead;
 
   const openItem = (n) => {
     if (!n.isRead) markOneRead(n.id);
@@ -437,6 +491,8 @@ const NotificationsBell = ({ showLabel = false }) => {
                       key={n.id}
                       className={`notifications-panel__item${n.isRead ? "" : " is-unread"}`}
                       onClick={() => openItem(n)}
+                      onMouseEnter={() => scheduleHoverRead(n)}
+                      onMouseLeave={() => cancelHoverRead(n.id)}
                       title="Открыть"
                     >
                       {!n.isRead && (

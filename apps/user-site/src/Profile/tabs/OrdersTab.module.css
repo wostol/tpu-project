@@ -1,258 +1,258 @@
 /* OrdersTab — стили, извлечённые из ProfileTabs.module.css */
 
 .sectionHeader {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 12px;
-    margin-bottom: 12px;
-    flex-wrap: wrap;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
 }
 .sectionTitle {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 700;
-    letter-spacing: 0.2px;
-    color: var(--ink);
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: var(--ink);
 }
 .ordersTab {
-    display: flex;
-    flex-direction: column;
-    gap: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
 }
 .ordersSection {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 .ordersCount {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 20px;
-    height: 20px;
-    padding: 0 6px;
-    border-radius: 99px;
-    background: rgba(11, 31, 51, 0.08);
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    margin-left: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: rgba(11, 31, 51, 0.08);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin-left: 6px;
 }
 .receipt {
-    display: grid;
-    grid-template-areas: "header header" "left right";
-    grid-template-columns: 132px 1fr;
-    gap: 0;
-    background: var(--surface);
-    border: 1px solid var(--hairline);
-    border-radius: var(--r-card);
-    overflow: hidden;
-    position: relative;
+  display: grid;
+  grid-template-areas: "header header" "left right";
+  grid-template-columns: 132px 1fr;
+  gap: 0;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-card);
+  overflow: hidden;
+  position: relative;
 }
 .receiptHeader {
-    grid-area: header;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 12px 18px;
-    border-bottom: 1px dashed var(--hairline-strong);
-    background: rgba(11, 31, 51, 0.02);
+  grid-area: header;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px dashed var(--hairline-strong);
+  background: rgba(11, 31, 51, 0.02);
 }
 .receiptNumber {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--ink);
-    font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 .receiptNumberHash {
-    color: var(--faint);
-    font-weight: 600;
+  color: var(--faint);
+  font-weight: 600;
 }
 .receiptHeaderAmount {
-    font-size: 14px;
-    font-weight: 800;
-    color: var(--danger);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.2px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--danger);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.2px;
 }
 .receiptLeft {
-    grid-area: left;
-    padding: 16px 12px;
-    border-right: 1px dashed var(--hairline-strong);
-    position: relative;
+  grid-area: left;
+  padding: 16px 12px;
+  border-right: 1px dashed var(--hairline-strong);
+  position: relative;
 }
 .receiptLeft::before,
 .receiptLeft::after {
-    content: "";
-    position: absolute;
-    right: -7px;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--paper);
-    border: 1px solid var(--hairline);
+  content: "";
+  position: absolute;
+  right: -7px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1px solid var(--hairline);
 }
 .receiptLeft::before {
-    top: -7px;
+  top: -7px;
 }
 .receiptLeft::after {
-    bottom: -7px;
+  bottom: -7px;
 }
 .coverStack {
-    position: relative;
-    width: 100%;
-    aspect-ratio: 1 / 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .coverStackMain {
-    position: relative;
-    width: 100%;
-    height: 100%;
-    border-radius: var(--r-pill);
-    overflow: hidden;
-    background: rgba(11, 31, 51, 0.06);
-    z-index: 2;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+  background: rgba(11, 31, 51, 0.06);
+  z-index: 2;
 }
 .coverStackImg {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .coverStackExtra {
-    position: absolute;
-    inset: 0;
-    margin: auto;
-    width: 86%;
-    height: 86%;
-    border-radius: var(--r-pill);
-    background: var(--surface);
-    border: 1px solid var(--hairline);
-    z-index: 1;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 86%;
+  height: 86%;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  z-index: 1;
 }
 .coverStackExtra2 {
-    width: 72%;
-    height: 72%;
-    background: var(--surface);
-    z-index: 0;
+  width: 72%;
+  height: 72%;
+  background: var(--surface);
+  z-index: 0;
 }
 .coverPlus {
-    position: absolute;
-    right: -6px;
-    bottom: -6px;
-    z-index: 3;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 26px;
-    height: 26px;
-    padding: 0 7px;
-    border-radius: 99px;
-    background: var(--navy);
-    color: var(--on-navy-ink);
-    font-size: 12px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    box-shadow: var(--shadow-soft);
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: var(--navy);
+  color: var(--on-navy-ink);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--shadow-soft);
 }
 .receiptRight {
-    grid-area: right;
-    padding: 16px 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    min-width: 0;
+  grid-area: right;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
 }
 .receiptTitle {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 700;
-    line-height: 19px;
-    color: var(--ink);
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 19px;
+  color: var(--ink);
 }
 .receiptSubtitle {
-    margin: 2px 0 0;
-    font-size: 12px;
-    color: var(--muted);
-    line-height: 16px;
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 16px;
 }
 .receiptMeta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 16px;
-    font-size: 12px;
-    color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12px;
+  color: var(--muted);
 }
 .receiptMetaItem {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 .receiptMetaIcon {
-    display: inline-flex;
-    color: var(--steel);
+  display: inline-flex;
+  color: var(--steel);
 }
 .statusStepper {
-    display: flex;
-    align-items: stretch;
-    gap: 0;
-    padding: 10px 0 4px;
-    flex-wrap: wrap;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  padding: 10px 0 4px;
+  flex-wrap: wrap;
 }
 .statusStep {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    padding-right: 14px;
-    flex: 1;
-    min-width: 90px;
-    position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding-right: 14px;
+  flex: 1;
+  min-width: 90px;
+  position: relative;
 }
 .statusStep:not(:last-child)::after {
-    content: "";
-    position: absolute;
-    top: 8px;
-    left: 16px;
-    right: 0;
-    height: 2px;
-    background: var(--hairline-strong);
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 16px;
+  right: 0;
+  height: 2px;
+  background: var(--hairline-strong);
 }
 .statusStepDone:not(:last-child)::after {
-    background: var(--accent);
+  background: var(--accent);
 }
 .statusStepDot {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: var(--surface);
-    border: 2px solid var(--hairline-strong);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: transparent;
-    z-index: 1;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--hairline-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+  z-index: 1;
 }
 .statusStepDone .statusStepDot {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--navy-deep);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--navy-deep);
 }
 .statusStepCurrent .statusStepDot {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--navy-deep);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--navy-deep);
 }
 .statusStepCurrentReady .statusStepDot {
-    animation: readyPulse 2s ease-in-out infinite;
+  animation: readyPulse 2s ease-in-out infinite;
 }
 @keyframes readyPulse {
   0%,
@@ -264,234 +264,234 @@
   }
 }
 .statusStepLabel {
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--muted);
-    letter-spacing: 0.2px;
-    line-height: 13px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.2px;
+  line-height: 13px;
 }
 .statusStepDone .statusStepLabel,
 .statusStepCurrent .statusStepLabel {
-    color: var(--ink);
+  color: var(--ink);
 }
 .statusStepPending .statusStepLabel {
-    color: var(--faint);
+  color: var(--faint);
 }
 .pickupPoint {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 10px 12px;
-    border-radius: var(--r-pill);
-    background: rgba(18, 102, 179, 0.06);
-    border-left: 3px solid var(--steel);
-    font-size: 12px;
-    color: var(--muted);
-    line-height: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-pill);
+  background: rgba(18, 102, 179, 0.06);
+  border-left: 3px solid var(--steel);
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 16px;
 }
 .pickupPointIcon {
-    display: inline-flex;
-    color: var(--steel);
-    flex-shrink: 0;
-    margin-top: 1px;
+  display: inline-flex;
+  color: var(--steel);
+  flex-shrink: 0;
+  margin-top: 1px;
 }
 .pickupPointLabel {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.4px;
-    text-transform: uppercase;
-    color: var(--steel);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--steel);
 }
 .pickupPointAddress {
-    color: var(--ink);
-    font-weight: 600;
+  color: var(--ink);
+  font-weight: 600;
 }
 .cancelledBlock {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 12px;
-    border-radius: var(--r-pill);
-    background: rgba(214, 69, 69, 0.06);
-    border-left: 3px solid var(--danger);
-    color: var(--danger);
-    font-size: 12px;
-    font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-pill);
+  background: rgba(214, 69, 69, 0.06);
+  border-left: 3px solid var(--danger);
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 700;
 }
 .historyList {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }
 .historyRow {
-    display: grid;
-    grid-template-columns: 28px 1fr auto auto auto;
-    gap: 12px;
-    align-items: center;
-    padding: 12px 14px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--hairline);
-    cursor: pointer;
-    transition: background-color 200ms ease;
+  display: grid;
+  grid-template-columns: 28px 1fr auto auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+  cursor: pointer;
+  transition: background-color 200ms ease;
 }
 .historyRow:hover {
-    background: rgba(11, 31, 51, 0.02);
+  background: rgba(11, 31, 51, 0.02);
 }
 .historyRowCover {
-    width: 28px;
-    height: 28px;
-    border-radius: var(--r-tight);
-    overflow: hidden;
-    background: rgba(11, 31, 51, 0.06);
-    filter: saturate(0.4);
-    flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-tight);
+  overflow: hidden;
+  background: rgba(11, 31, 51, 0.06);
+  filter: saturate(0.4);
+  flex-shrink: 0;
 }
 .historyRowCoverImg {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .historyRowTitle {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 .historyRowName {
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--ink);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .historyRowDate {
-    font-size: 11px;
-    color: var(--label);
-    font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--label);
+  font-variant-numeric: tabular-nums;
 }
 .historyRowStatus {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
 }
 .historyRowStatusClosed {
-    color: var(--faint);
+  color: var(--faint);
 }
 .historyRowStatusReady {
-    color: var(--accent);
+  color: var(--accent);
 }
 .historyRowStatusWaiting {
-    color: var(--steel);
+  color: var(--steel);
 }
 .historyRowStatusCancelled {
-    color: var(--danger);
+  color: var(--danger);
 }
 .historyRowAmount {
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .historyRowAmountNegative {
-    color: var(--danger);
+  color: var(--danger);
 }
 .historyRowAmountRefund {
-    color: var(--accent);
+  color: var(--accent);
 }
 .historyExpandIcon {
-    display: inline-flex;
-    color: var(--faint);
-    transition:
+  display: inline-flex;
+  color: var(--faint);
+  transition:
     transform 200ms ease,
     color 200ms ease;
 }
 .historyExpandIconOpen {
-    transform: rotate(180deg);
-    color: var(--ink);
+  transform: rotate(180deg);
+  color: var(--ink);
 }
 .historyDetail {
-    padding: 12px 14px 14px 54px;
-    background: rgba(11, 31, 51, 0.02);
-    border-bottom: 1px solid var(--hairline);
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px 18px;
+  padding: 12px 14px 14px 54px;
+  background: rgba(11, 31, 51, 0.02);
+  border-bottom: 1px solid var(--hairline);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 18px;
 }
 .historyDetailCell {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .historyDetailLabel {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.4px;
-    text-transform: uppercase;
-    color: var(--label);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--label);
 }
 .historyDetailValue {
-    font-size: 12px;
-    color: var(--ink);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .ordersEmpty {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 32px 18px;
-    text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 32px 18px;
+  text-align: center;
 }
 .ordersEmptyTitle {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--ink);
-    letter-spacing: -0.1px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.1px;
 }
 .ordersEmptyText {
-    margin: 0;
-    font-size: 13px;
-    color: var(--muted);
-    line-height: 18px;
-    max-width: 460px;
-    margin: 0 auto;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 18px;
+  max-width: 460px;
+  margin: 0 auto;
 }
 .ordersEmptyCta {
-    display: inline-flex;
-    align-self: center;
-    align-items: center;
-    gap: 6px;
-    padding: 10px 18px;
-    border-radius: var(--r-pill);
-    background: var(--accent);
-    color: var(--navy-deep);
-    font-size: 13px;
-    font-weight: 700;
-    text-decoration: none;
-    margin-top: 8px;
-    transition:
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 18px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--navy-deep);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  margin-top: 8px;
+  transition:
     background-color 200ms ease,
     transform 200ms ease;
 }
 .ordersEmptyCta:hover {
-    background: var(--accent-bright);
-    transform: translateY(-1px);
+  background: var(--accent-bright);
+  transform: translateY(-1px);
 }
 .ordersHint {
-    margin: 0;
-    padding: 12px 14px;
-    border-radius: var(--r-panel);
-    background: var(--surface);
-    border: 1px dashed var(--hairline-strong);
-    font-size: 13px;
-    color: var(--muted);
-    line-height: 18px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  border: 1px dashed var(--hairline-strong);
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 18px;
 }
 @media (max-width: 900px) {
   .receipt {
@@ -570,4 +570,154 @@
 }
 
 /* ── общие примитивы (см. common.module.css) ── */
-.panelLink { composes: panelLink from "./common.module.css"; }
+.panelLink {
+  composes: panelLink from "./common.module.css";
+}
+
+/* ═══ Ревизия вкладки заказов (спека раздел 4 + F2) ═══ */
+
+.ordersSkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.skeleton {
+  display: block;
+  border-radius: var(--r-card, 12px);
+  background: linear-gradient(
+    100deg,
+    rgba(11, 31, 51, 0.06) 40%,
+    rgba(11, 31, 51, 0.12) 50%,
+    rgba(11, 31, 51, 0.06) 60%
+  );
+  background-size: 200% 100%;
+  animation: orderSkeletonWave 1.4s ease-in-out infinite;
+}
+
+.skeletonOrderCard {
+  height: 172px;
+}
+
+@keyframes orderSkeletonWave {
+  0%,
+  100% {
+    background-position: 100% 0;
+  }
+  50% {
+    background-position: 0 0;
+  }
+}
+
+/* F2: ошибка загрузки — честный стейт с повтором */
+.ordersError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 18px 20px;
+  border-radius: var(--r-card, 12px);
+  background: var(--surface, #ffffff);
+  border: 1px solid rgba(214, 69, 69, 0.35);
+}
+
+.ordersErrorText {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--danger, #d64545);
+}
+
+.ordersErrorRetry {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  min-height: 42px;
+  border: 1.5px solid var(--navy, #003465);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--navy, #003465);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ordersErrorRetry:hover {
+  background: var(--navy, #003465);
+  color: #ffffff;
+}
+
+/* Отмена заказа из pending (D8) */
+.cancelBtn {
+  margin-top: 10px;
+  align-self: flex-start;
+  padding: 9px 16px;
+  min-height: 40px;
+  border: 1px solid rgba(214, 69, 69, 0.4);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--danger, #d64545);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+
+.cancelBtn:hover {
+  background: var(--danger, #d64545);
+  color: #ffffff;
+}
+
+.cancelBtn:focus-visible {
+  outline: 2px solid var(--accent, #28be46);
+  outline-offset: 2px;
+}
+
+/* Причина отмены внутри диалога */
+.cancelDialogText {
+  margin: 0 0 10px;
+}
+
+.cancelReasonLabel {
+  display: block;
+  margin: 4px 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(0, 29, 58, 0.74);
+}
+
+.cancelReasonInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  min-height: 42px;
+  border: 1px solid rgba(11, 31, 51, 0.22);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13.5px;
+  color: #001d3a;
+  background: #ffffff;
+}
+
+.cancelReasonInput:focus-visible {
+  outline: 2px solid #28be46;
+  outline-offset: 1px;
+}
+
+.cancelErrorText {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: #d64545;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}

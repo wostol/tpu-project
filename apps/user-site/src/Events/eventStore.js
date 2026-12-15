@@ -188,21 +188,21 @@ const useEventStore = create((set, get) => ({
     }));
   },
 
+  // Багфикс «верстка скачет при записи»: регистрация больше НЕ трогает
+  // глобальные loading/error. Раньше set({loading:true}) подменял всю
+  // страницу скелетоном, а ошибка 409 («вы уже в команде») попадала в
+  // error → EventDetail рисовал «Мероприятие не найдено». Теперь:
+  //   • локальный статус — забота вызывающего (кнопка в EventDetail);
+  //   • после успеха событие перезагружается ТИХО (skipLoadingState),
+  //     обновляется только блок регистрации;
+  //   • ошибка ПРОБРАСЫВАЕТСЯ и показывается инлайн в карточке записи.
   registerForEvent: async (eventId, registrationType) => {
-    set({ loading: true, error: null });
-    try {
-      const result = await apiRequest(`/events/${eventId}/register`, {
-        method: "POST",
-        body: JSON.stringify({ eventId, registrationType }),
-      });
-      await get().fetchEventById(eventId);
-      set({ loading: false });
-      return result;
-    } catch (error) {
-      logError(`❌ Ошибка регистрации на событие #${eventId}:`, error);
-      set({ error: error.message, loading: false });
-      throw error;
-    }
+    const result = await apiRequest(`/events/${eventId}/register`, {
+      method: "POST",
+      body: JSON.stringify({ eventId, registrationType }),
+    });
+    await get().fetchEventById(eventId, true);
+    return result;
   },
 
   unsubscribeFromEvent: async (eventId) => {

@@ -17,9 +17,14 @@ import styles from "./TeamPanel.module.css";
  *   - капитану — бонус +30 баллов при начислении за событие
  *     (фиксируется через TeamMember.isCaptain).
  *
- * props: eventId — ID мероприятия.
+ * props:
+ *   eventId — ID мероприятия;
+ *   onTeamsChanged — колбэк EventDetail: после любого изменения состава
+ *     тихо перезагрузить событие (myTeam/isRegistered в карточке записи
+ *     актуальны сразу — без этого кнопка «Записаться» оставалась активной
+ *     после создания команды, багфикс).
  */
-const TeamPanel = ({ eventId }) => {
+const TeamPanel = ({ eventId, onTeamsChanged }) => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [teams, setTeams] = useState([]);
@@ -31,7 +36,9 @@ const TeamPanel = ({ eventId }) => {
 
   const refresh = useCallback(async () => {
     try {
-      const data = await apiRequest(`/events/${eventId}/teams`, { method: "GET" });
+      const data = await apiRequest(`/events/${eventId}/teams`, {
+        method: "GET",
+      });
       setTeams(Array.isArray(data) ? data : []);
       setError(null);
     } catch (e) {
@@ -59,6 +66,9 @@ const TeamPanel = ({ eventId }) => {
       });
       setNewName("");
       await refresh();
+      // Карточка записи должна сразу увидеть myTeam капитана —
+      // иначе кнопка «Записаться» остаётся активной (багфикс).
+      onTeamsChanged?.();
     } catch (e) {
       setError(e.message || "Не удалось создать команду");
     } finally {
@@ -71,6 +81,8 @@ const TeamPanel = ({ eventId }) => {
     try {
       await apiRequest(`/teams/${teamId}/join`, { method: "POST" });
       await refresh();
+      // myTeam появилось — карточка записи переключается на статус заявки.
+      onTeamsChanged?.();
     } catch (e) {
       setError(e.message);
     } finally {
@@ -81,8 +93,11 @@ const TeamPanel = ({ eventId }) => {
   const approveMember = async (teamId, userId) => {
     setBusy(`approve:${teamId}:${userId}`);
     try {
-      await apiRequest(`/teams/${teamId}/members/${userId}/approve`, { method: "POST" });
+      await apiRequest(`/teams/${teamId}/members/${userId}/approve`, {
+        method: "POST",
+      });
       await refresh();
+      onTeamsChanged?.();
     } catch (e) {
       setError(e.message);
     } finally {
@@ -93,7 +108,9 @@ const TeamPanel = ({ eventId }) => {
   const rejectMember = async (teamId, userId) => {
     setBusy(`reject:${teamId}:${userId}`);
     try {
-      await apiRequest(`/teams/${teamId}/members/${userId}/reject`, { method: "POST" });
+      await apiRequest(`/teams/${teamId}/members/${userId}/reject`, {
+        method: "POST",
+      });
       await refresh();
     } catch (e) {
       setError(e.message);
@@ -107,6 +124,9 @@ const TeamPanel = ({ eventId }) => {
     try {
       await apiRequest(`/teams/${teamId}/leave`, { method: "DELETE" });
       await refresh();
+      // После выхода myTeam пропадает — карточка записи возвращает форму
+      // (или статус другой команды), составы и счётчики — актуальны.
+      onTeamsChanged?.();
     } catch (e) {
       setError(e.message);
     } finally {
@@ -151,7 +171,10 @@ const TeamPanel = ({ eventId }) => {
       ) : (
         <div className={styles.loginGate}>
           <span>Войдите, чтобы создать команду или подать заявку.</span>
-          <button className={styles.loginBtn} onClick={() => navigate("/dev-login")}>
+          <button
+            className={styles.loginBtn}
+            onClick={() => navigate("/dev-login")}
+          >
             Войти
           </button>
         </div>
@@ -169,8 +192,12 @@ const TeamPanel = ({ eventId }) => {
           {teams.map((t) => {
             const mine = t.myMembership;
             const captain = iAmCaptain(t);
-            const pending = (t.members || []).filter((m) => m.status === "pending");
-            const approved = (t.members || []).filter((m) => m.status === "approved");
+            const pending = (t.members || []).filter(
+              (m) => m.status === "pending",
+            );
+            const approved = (t.members || []).filter(
+              (m) => m.status === "approved",
+            );
             return (
               <div key={t.id} className={styles.teamCard}>
                 <div className={styles.teamHead}>
@@ -178,7 +205,9 @@ const TeamPanel = ({ eventId }) => {
                     <div className={styles.teamName}>{t.name}</div>
                     <div className={styles.teamMeta}>
                       Капитан: {t.captainName} · {approved.length} участн.
-                      {pending.length > 0 && captain ? ` · ${pending.length} заявок` : ""}
+                      {pending.length > 0 && captain
+                        ? ` · ${pending.length} заявок`
+                        : ""}
                     </div>
                   </div>
                   <div className={styles.teamActions}>
@@ -197,7 +226,7 @@ const TeamPanel = ({ eventId }) => {
                           ? "Заявка рассматривается"
                           : mine.status === "approved"
                             ? "Вы в команде"
-                            : "Заявка отклонена"}
+                            : "Можно подать заявку повторно"}
                       </span>
                     )}
                     {mine && !mine.isCaptain && mine.status === "approved" && (
@@ -235,7 +264,9 @@ const TeamPanel = ({ eventId }) => {
 
                 {captain && pending.length > 0 && (
                   <div className={styles.requests}>
-                    <div className={styles.requestsTitle}>Заявки на вступление:</div>
+                    <div className={styles.requestsTitle}>
+                      Заявки на вступление:
+                    </div>
                     {pending.map((m) => (
                       <div key={m.id} className={styles.requestRow}>
                         <span>{m.userName}</span>
@@ -245,14 +276,18 @@ const TeamPanel = ({ eventId }) => {
                             onClick={() => approveMember(t.id, m.userId)}
                             disabled={busy !== null}
                           >
-                            {busy === `approve:${t.id}:${m.userId}` ? "…" : "Одобрить"}
+                            {busy === `approve:${t.id}:${m.userId}`
+                              ? "…"
+                              : "Одобрить"}
                           </button>
                           <button
                             className={styles.btnGhost}
                             onClick={() => rejectMember(t.id, m.userId)}
                             disabled={busy !== null}
                           >
-                            {busy === `reject:${t.id}:${m.userId}` ? "…" : "Отклонить"}
+                            {busy === `reject:${t.id}:${m.userId}`
+                              ? "…"
+                              : "Отклонить"}
                           </button>
                         </div>
                       </div>

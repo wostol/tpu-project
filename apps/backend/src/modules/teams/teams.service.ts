@@ -80,7 +80,16 @@ export class TeamsService {
 
   private toResponse(team: any, currentUserId: string | null): TeamResponseDto {
     // 3НФ: isCaptain выводим из Team.captainId (в TeamMember поля больше нет).
+    // Багфикс «после выхода из команды нельзя вернуться»: rejected/left —
+    // ИСТОРИЯ (строки остаются в БД), но клиенту они не нужны. Раньше
+    // myMembership цеплял и историческую строку: после выхода из команды
+    // фронт показывал «Заявка отклонена» и прятал кнопку «Вступить»,
+    // хотя повторная заявка бэкендом разрешена (новая строка, D6).
+    // Теперь наружу уходят ТОЛЬКО активные строки (pending/approved) —
+    // myMembership=null после выхода/отклонения, кнопка «Вступить»
+    // возвращается, резкая смена команд дважды работает.
     const members: TeamMemberResponseDto[] = (team.members || [])
+      .filter((m: any) => ACTIVE_MEMBER.includes(m.status))
       .map((m: any) => ({
         id: m.id,
         userId: m.userId,
@@ -133,7 +142,8 @@ export class TeamsService {
     currentUser: AuthUser,
   ): Promise<(TeamResponseDto & { eventTitle: string })[]> {
     // К2: активные членства — по (eventId, userId); left/rejected не мешают
-    // вступлению в другую команду того же события.
+    // вступлению в другую команду того же события (и не показываются —
+    // это история, D6).
     const memberships = await this.prisma.teamMember.findMany({
       where: {
         userId: currentUser.id,
@@ -302,30 +312,14 @@ export class TeamsService {
 
     // Э4 (D6): rejected/left строки — история; заявка — НОВАЯ строка
     // (частичная уникальность (eventId,userId) активных её пропустит).
-    //
-    // B-204: проверки выше — БЫСТРЫЙ ОТКАЗ (без лишнего round-trip);
-    // ГОНКУ двух запросов держат частичные индексы К2 (миграция
-    // 20261215120000) — переводим P2002 в понятный 409, а не 500.
-    try {
-      await this.prisma.teamMember.create({
-        data: {
-          teamId,
-          eventId: team.eventId, // К2: eventId обязателен
-          userId: user.id,
-          status: "pending",
-        },
-      });
-    } catch (err) {
-      if (
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        err.code === "P2002"
-      ) {
-        throw new ConflictException(
-          "Вы уже подали заявку или состоите в команде на этом мероприятии",
-        );
-      }
-      throw err;
-    }
+    await this.prisma.teamMember.create({
+      data: {
+        teamId,
+        eventId: team.eventId, // К2: eventId обязателен
+        userId: user.id,
+        status: "pending",
+      },
+    });
 
     const fresh = await this.prisma.team.findUnique({
       where: { id: teamId },
@@ -361,62 +355,46 @@ export class TeamsService {
     if (status === "approved" && member.status === "approved")
       throw new BadRequestException("Участник уже одобрен");
 
-    // B-204: одобрение — транзакция (обновление заявки + авто-регистрация
-    // на событие). Гонку «капитан одобрил, а пользователь в этот момент
-    // записался индивидуально» ловит частичный индекс К1 (P2002) —
-    // вся транзакция откатывается, отвечаем 409, а не 500.
-    try {
-      await this.prisma.$transaction(async (tx) => {
-        // Э4 (§3.4): фиксируем решение — кем и когда.
-        await tx.teamMember.update({
-          where: { id: member.id },
-          data: {
-            status,
-            decidedAt: new Date(),
-            decidedById: captain.id,
+    await this.prisma.$transaction(async (tx) => {
+      // Э4 (§3.4): фиксируем решение — кем и когда.
+      await tx.teamMember.update({
+        where: { id: member.id },
+        data: {
+          status,
+          decidedAt: new Date(),
+          decidedById: captain.id,
+        },
+      });
+      if (status === "approved") {
+        // Авто-регистрация одобренного на событие (К1: только АКТИВНАЯ
+        // строка считается; отменённая — история, создаём новую).
+        const activeReg = await tx.eventRegistration.findFirst({
+          where: {
+            userId: targetUserId,
+            eventId: team.eventId,
+            status: { in: [...ACTIVE_REG] },
           },
         });
-        if (status === "approved") {
-          // Авто-регистрация одобренного на событие (К1: только АКТИВНАЯ
-          // строка считается; отменённая — история, создаём новую).
-          const activeReg = await tx.eventRegistration.findFirst({
-            where: {
-              userId: targetUserId,
-              eventId: team.eventId,
-              status: { in: [...ACTIVE_REG] },
+        if (activeReg) {
+          await tx.eventRegistration.update({
+            where: { id: activeReg.id },
+            data: {
+              registrationType: "participant",
+              status: "registered",
             },
           });
-          if (activeReg) {
-            await tx.eventRegistration.update({
-              where: { id: activeReg.id },
-              data: {
-                registrationType: "participant",
-                status: "registered",
-              },
-            });
-          } else {
-            await tx.eventRegistration.create({
-              data: {
-                userId: targetUserId,
-                eventId: team.eventId,
-                registrationType: "participant",
-                status: "registered",
-              },
-            });
-          }
+        } else {
+          await tx.eventRegistration.create({
+            data: {
+              userId: targetUserId,
+              eventId: team.eventId,
+              registrationType: "participant",
+              status: "registered",
+            },
+          });
         }
-      });
-    } catch (err) {
-      if (
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        err.code === "P2002"
-      ) {
-        throw new ConflictException(
-          "Конфликт уникальности: участник уже записан на это мероприятие",
-        );
       }
-      throw err;
-    }
+    });
 
     const fresh = await this.prisma.team.findUnique({
       where: { id: teamId },

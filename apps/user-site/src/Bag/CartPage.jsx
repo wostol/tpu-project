@@ -80,6 +80,7 @@ const isServiceRow = (row) => row.product.categoryName === FOC_SERVICES;
 function CartPage() {
   const cartItems = useCartStore((s) => s.items);
   const setQuantity = useCartStore((s) => s.setQuantity);
+  const addItem = useCartStore((s) => s.add);
   const removeItem = useCartStore((s) => s.remove);
   const changeVariant = useCartStore((s) => s.changeVariant);
   const clearCart = useCartStore((s) => s.clear);
@@ -95,10 +96,6 @@ function CartPage() {
   // F-023: toast из общего хука (раньше локальные state+компонент).
   const { notifications, addNotification, removeNotification } =
     useNotifications();
-  const [deleteDialog, setDeleteDialog] = useState({
-    isOpen: false,
-    variantId: null,
-  });
   const [checkoutDialog, setCheckoutDialog] = useState({
     isOpen: false,
     totalPointsCost: 0,
@@ -273,12 +270,35 @@ function CartPage() {
     }
   };
 
-  /* ─── Количество / удаление ────────────────────────────────────────── */
+  /* ─── Количество / удаление — ЕДИНАЯ политика (F9) ──────────────────
+   * Удаление строки (крестик или минус из 1) мгновенное и отменяемое:
+   * undo-тост на 7 секунд возвращает строку с прежним количеством.
+   * Подтверждение-диалог остаётся только у необратимого (оформление). */
+  const removeWithUndo = (variantId) => {
+    const row = cartItems.find((i) => i.variantId === variantId);
+    if (!row) return;
+    removeItem(variantId);
+    addNotification("Удалено из корзины", rowTitleById(variantId) || "Товар", {
+      variant: "info",
+      duration: 7000,
+      action: {
+        label: "Вернуть",
+        onClick: () => addItem(row.productId, variantId, row.quantity),
+      },
+    });
+  };
+
+  /* Название строки для тоста — до удаления (после строки уже нет). */
+  const rowTitleById = (variantId) => {
+    const row = rows.find((r) => r.variantId === variantId);
+    return row ? rowTitle(row) : null;
+  };
+
   const handleDecreaseQuantity = (variantId) => {
     const row = cartItems.find((i) => i.variantId === variantId);
     if (!row) return;
     if (row.quantity <= 1) {
-      setDeleteDialog({ isOpen: true, variantId });
+      removeWithUndo(variantId);
       return;
     }
     setQuantity(variantId, row.quantity - 1);
@@ -296,17 +316,6 @@ function CartPage() {
       return;
     }
     setQuantity(variantId, row.quantity + 1);
-  };
-
-  const confirmDeleteItem = () => {
-    if (deleteDialog.variantId !== null) {
-      removeItem(deleteDialog.variantId);
-    }
-    setDeleteDialog({ isOpen: false, variantId: null });
-  };
-
-  const cancelDeleteItem = () => {
-    setDeleteDialog({ isOpen: false, variantId: null });
   };
 
   /* ─── Checkout (хотфикс Р0 + идемпотентность §6) ───────────────────── */
@@ -646,7 +655,7 @@ function CartPage() {
                         требует тревоги (аудит). */}
                     <button
                       className={styles.removeBtn}
-                      onClick={() => removeItem(row.variantId)}
+                      onClick={() => removeWithUndo(row.variantId)}
                       aria-label={`Убрать: ${rowTitle(row)}`}
                       title="Убрать из корзины"
                     >
@@ -702,11 +711,10 @@ function CartPage() {
             )}
 
             <div className={styles.cartSummaryItem}>
-              <span className={styles.summaryLabel}>Выдача</span>
-              {/* «Бесплатно» лжёт: денег нет, баллы — единственная валюта. */}
-              <span className={styles.summaryValue}>
-                0 {pluralizePoints(0)}
-              </span>
+              <span className={styles.summaryLabel}>Самовывоз</span>
+              {/* F8: «Доставка: Бесплатно» лгала про курьера — выдача
+                  клубная; деньги не участвуют, баллы — единственная валюта. */}
+              <span className={styles.summaryValue}>включено</span>
             </div>
 
             <div className={styles.totalDivider} aria-hidden="true" />
@@ -856,15 +864,6 @@ function CartPage() {
         </div>
       )}
 
-      <ConfirmDialog
-        isOpen={deleteDialog.isOpen}
-        title="Удаление товара"
-        message="Удалить выбранный товар? Отменить действие будет невозможно."
-        onConfirm={confirmDeleteItem}
-        onCancel={cancelDeleteItem}
-        confirmText="Удалить"
-        cancelText="Отмена"
-      />
       <ConfirmDialog
         isOpen={checkoutDialog.isOpen}
         title="Подтверждение оплаты"

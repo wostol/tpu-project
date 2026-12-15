@@ -398,22 +398,16 @@ const PointsHistory = ({
                       {isPositive ? "+" : ""}
                       {formatPoints(points)}
                     </span>
-                    <button
-                      type="button"
+                    {/* F16: один интерактивный элемент на строку —
+                        сама строка (li role=button); шеврон — индикатор */}
+                    <span
                       className={`${styles.opExpandBtn} ${
                         isOpen ? styles.opExpandBtnOpen : ""
                       }`}
-                      aria-label={
-                        isOpen ? "Свернуть детали" : "Показать детали"
-                      }
-                      tabIndex={-1}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleExpand(item.id);
-                      }}
+                      aria-hidden="true"
                     >
                       <ChevronDown size={14} />
-                    </button>
+                    </span>
                   </li>
                   {isOpen && (
                     <li id={`op-detail-${item.id}`} className={styles.opDetail}>

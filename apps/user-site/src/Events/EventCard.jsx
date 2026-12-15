@@ -1,5 +1,5 @@
 import styles from "./EventCard.module.css";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 // Аудит «Мероприятия» (P0, фото-политика): обложка либо занимает медиа-зону
 // целиком (object-fit: cover + scrim снизу), либо отсутствует и уступает
 // место плакатному фолбэку — градиент вида спорта + крупный глиф в углу.
@@ -61,13 +61,7 @@ const EventCard = ({ event, isPast = false }) => {
     sport,
   } = event;
 
-  const navigate = useNavigate();
   const cover = eventCover(event);
-
-  const handleCardClick = (e) => {
-    if (e.target.closest("button")) return;
-    navigate(`/event/${id}`);
-  };
 
   // Единый формат мета-строки: «18 дек · 19:00 · 3 ч · Спорткомплекс…».
   const date = shortDate(startDate);
@@ -114,17 +108,9 @@ const EventCard = ({ event, isPast = false }) => {
   const sportName = sport?.name ?? "Клубное мероприятие";
 
   return (
-    <article
+    <Link
+      to={`/event/${id}`}
       className={`${styles.card} ${isPast ? styles.cardPast : ""}`}
-      onClick={handleCardClick}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          navigate(`/event/${id}`);
-        }
-      }}
-      tabIndex={0}
-      role="link"
       aria-label={`Мероприятие: ${title}`}
     >
       {/* Медиа-зона 16:9: обложка на всю зону либо плакатный фолбэк
@@ -217,7 +203,7 @@ const EventCard = ({ event, isPast = false }) => {
           </svg>
         </div>
       </div>
-    </article>
+    </Link>
   );
 };
 

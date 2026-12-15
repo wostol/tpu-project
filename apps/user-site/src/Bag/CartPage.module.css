@@ -159,8 +159,9 @@
 }
 
 .quantityBtn {
-  width: 32px;
-  height: 32px;
+  /* Цель касания ≥44px (спека, правило 6; было 32/28px) */
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 2px solid var(--color-primary);
   background: var(--color-bg-white);
@@ -485,8 +486,8 @@
     gap: var(--spacing-sm);
   }
   .quantityBtn {
-    width: 28px;
-    height: 28px;
+    width: 44px;
+    height: 44px;
     font-size: var(--font-size-md);
   }
 }
@@ -712,5 +713,29 @@
   .cartSummary {
     position: sticky;
     top: calc(var(--header-h, 80px) + 24px);
+  }
+}
+
+/* F38: видимый focus-ring и уважение reduced-motion */
+.cartItemActions button:focus-visible,
+.checkoutBtn:focus-visible,
+.earnBtn:focus-visible,
+.continueShopping:focus-visible,
+.variantChip:focus-visible,
+.staleClearBtn:focus-visible {
+  outline: 2px solid #28be46;
+  outline-offset: 2px;
+}
+
+.checkoutBtn:focus-visible {
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quantityBtn,
+  .checkoutBtn,
+  .removeBtn,
+  .variantChip {
+    transition: none !important;
   }
 }

@@ -85,6 +85,50 @@ export const ProfileHero = ({
   semesterLabel,
   bonusPercent,
 }) => {
+  /* Багфикс «пропали бонусы для физ-ры»: проп может не прийти, если
+     ProfilePage/ProfileHero разного поколения (дизайн героя — владельца,
+     обвязка данных — другая ревизия). Поэтому значения берём с фолбэками:
+     сначала проп, затем одноимённые поля объекта пользователя (их отдают
+     и GET /users, и GET /profile/me), у процента — ещё и поля уровня
+     (camelCase и snake_case). Итог: блок «Бонус к зачёту по физ-ре»
+     заполняется при любом раскладе обвязки.
+     Проверки на null/undefined (а не || 0) позволяют отличить «0 баллов»
+     от «данных нет». */
+  const pickNum = (prop, ...candidates) => {
+    const sources = [prop, ...candidates];
+    for (const s of sources) {
+      if (
+        s !== undefined &&
+        s !== null &&
+        s !== "" &&
+        Number.isFinite(Number(s))
+      ) {
+        return Number(s);
+      }
+    }
+    return 0;
+  };
+
+  const physEdBonusValue = pickNum(
+    physEdBonus,
+    user?.physEdBonus,
+    user?.phys_ed_bonus,
+  );
+  const physEdBonusSemesterValue = pickNum(
+    physEdBonusSemester,
+    user?.physEdBonusSemester,
+    user?.phys_ed_bonus_semester,
+  );
+  const semesterLabelValue =
+    semesterLabel ?? user?.semesterLabel ?? user?.semester_label ?? null;
+  const bonusPercentValue = pickNum(
+    bonusPercent,
+    user?.physEdBonusPercent,
+    user?.phys_ed_bonus_percent,
+    currentLevel?.bonusPercent,
+    currentLevel?.bonus_percent,
+  );
+
   const levelColor = currentLevel?.color || "#003465";
   const tier = getLevelTier(currentLevel, allLevels);
   const isMax = !nextLevel;
@@ -294,18 +338,20 @@ export const ProfileHero = ({
               <div className={styles.coinBonus}>
                 <p className={styles.coinLabel}>
                   Бонус к зачёту по физ-ре
-                  <span className={styles.percentChip}>+{bonusPercent}%</span>
+                  <span className={styles.percentChip}>
+                    +{bonusPercentValue}%
+                  </span>
                 </p>
                 <p className={styles.coinValue}>
-                  {formatBonus(physEdBonus)}
+                  {formatBonus(physEdBonusValue)}
                   <span className={styles.coinUnit}>
-                    {pluralizePoints(Math.round(physEdBonus))}
+                    {pluralizePoints(Math.round(physEdBonusValue))}
                   </span>
                 </p>
                 <p className={styles.coinSub}>
-                  {semesterLabel || "текущий семестр"}
-                  {physEdBonusSemester > 0
-                    ? ` · за семестр +${formatBonus(physEdBonusSemester)}`
+                  {semesterLabelValue || "текущий семестр"}
+                  {physEdBonusSemesterValue > 0
+                    ? ` · за семестр +${formatBonus(physEdBonusSemesterValue)}`
                     : ""}
                 </p>
               </div>

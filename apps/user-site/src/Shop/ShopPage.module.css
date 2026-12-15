@@ -1643,3 +1643,23 @@
     bottom: 8px;
   }
 }
+
+/* F38: focus-ring для действий витрины + reduced-motion */
+.addToCartBtn:focus-visible,
+.filterTab:focus-visible,
+.sizeTableLink:focus-visible,
+.notEnoughLink:focus-visible,
+.howToLink:focus-visible,
+.lowBalanceCta:focus-visible {
+  outline: 2px solid #28be46;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .addToCartBtn,
+  .filterTab,
+  .colorDot,
+  .productCard {
+    transition: none !important;
+  }
+}

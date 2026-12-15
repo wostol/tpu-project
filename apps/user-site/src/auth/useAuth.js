@@ -1,5 +1,5 @@
 // hooks/useAuth.js
-import useAuthStore from './authStore';
+import useAuthStore from "./authStore";
 
 // Задача 1: добавлен isLoading — для скелетона во время checkAuth.
 const useAuth = () => {
@@ -11,6 +11,9 @@ const useAuth = () => {
   const logout = useAuthStore((state) => state.logout);
   const clearError = useAuthStore((state) => state.clearError);
   const updateUser = useAuthStore((state) => state.updateUser);
+  // Багфикс «шапка не обновляется после входа/покупки»: лёгкое обновление
+  // профиля без скелетона — доступно компонентам (Header, CartPage, DevLogin).
+  const refreshUser = useAuthStore((state) => state.refreshUser);
 
   return {
     isAuthenticated,
@@ -22,6 +25,7 @@ const useAuth = () => {
     logout,
     clearError,
     updateUser,
+    refreshUser,
   };
 };
 

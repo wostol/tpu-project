@@ -2,13 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import styles from "./LevelsPage.module.css";
 import { apiRequest } from "../auth/apiClient";
-import {
-  LEVELS_FALLBACK,
-  normalizeLevels,
-  POINTS_MATRIX,
-  EXTRA_BONUSES,
-  PE_RULES,
-} from "./levelsData";
+import { normalizeLevels, EXTRA_BONUSES, PE_RULES } from "./levelsData";
+import { eventTierLabel, scoringResultLabel } from "../lib/statuses";
 import { pluralizePoints } from "../Profile/tabs/pointsUtils.js";
 
 /*
@@ -27,7 +22,9 @@ import { pluralizePoints } from "../Profile/tabs/pointsUtils.js";
  *    на узких экранах шкала превращается в вертикальную лестницу.
  *
  * Якоря для ссылок футера сохранены: #levels-table, #how-to, #reglament-title.
- * Данные уровней — из GET /levels с фолбэком LEVELS_FALLBACK, страница
+ * Данные уровней — из GET /levels, матрица начислений — из публичного
+ * GET /levels/scoring-rules (хардкод-каталоги удалены, slop-аудит);
+ * при ошибке API страница показывает честную заглушку. Страница
  * работает и без бэкенда.
  */
 
@@ -55,56 +52,52 @@ const LEVEL_THUMBS = [
   prizeHoodieImg,
 ];
 
-/* Карточки калькулятора: три масштаба события из POINTS_MATRIX. */
-const CALC_TYPES = POINTS_MATRIX.rows.map((row) => ({
-  key: row.key,
-  title: row.label.toUpperCase().replace(/СВОИ$/, "").trim(),
-  hint: row.hint,
-}));
-
-/* Вкладки «За что дают баллы». */
-const EARN_TABS = [
-  {
-    key: "trainings",
-    icon: "dumbbell",
-    title: "ТРЕНИРОВКИ",
-    text: "Каждая тренировка и открытое событие спортклуба приносит баллы за участие — 20 баллов. Посещение отмечает организатор или тренер.",
-    primary: "Записаться",
-    secondary: "Расписание",
-  },
-  {
-    key: "matches",
-    icon: "whistle",
-    title: "МАТЧИ И ТУРНИРЫ",
-    text: "Университетские турниры между факультетами и институтами ценятся выше клубных: участие — 45, призёр — 65, победитель — 90 баллов.",
-    primary: "Записаться",
-    secondary: "Расписание",
-  },
-  {
-    key: "events",
-    icon: "city",
-    title: "СОБЫТИЯ",
-    text: "Городские и региональные старты дают максимум: участие — 90, призёр — 130, победитель — 170 баллов. Посещение события зрителем идёт в зачёт физ-ры (п. 1).",
-    primary: "Записаться",
-    secondary: "Расписание",
-  },
-  {
-    key: "prizes",
-    icon: "medal",
-    title: "ПРИЗОВЫЕ МЕСТА",
-    text: "Призёры и победители получают повышенные баллы по матрице начислений, а индивидуальные номинации — MVP, лучший бомбардир, «открытие турнира» — добавляют +70 сверху.",
-    primary: "Матрица баллов",
-    secondary: "Уровни",
-  },
-  {
-    key: "extra",
-    icon: "plus",
-    title: "ДОПОЛНИТЕЛЬНО",
-    text: "Надбавки к любой строке матрицы: капитан команды +30 за событие, номинация +70, разовый бонус за вхождение в сборную ТПУ +100. Баллы приходят в течение 48 часов после события.",
-    primary: "Все надбавки",
-    secondary: "Уровни",
-  },
-];
+/*
+ * Вкладки «За что дают баллы» — строятся из РЕАЛЬНОЙ матрицы начислений
+ * (GET /levels/scoring-rules): числа в текстах больше не хардкодятся и не
+ * расходятся с БД. F30: у панели одно действие, а не пара дублей.
+ */
+const buildEarnTabs = (rules) => {
+  const byPoints = (tier, result) =>
+    rules.find((r) => r.tier === tier && r.result === result)?.basePoints;
+  return [
+    {
+      key: "trainings",
+      icon: "dumbbell",
+      title: "ТРЕНИРОВКИ И КЛУБНЫЕ СТАРТЫ",
+      text: `Каждое событие спортклуба приносит баллы за участие — ${byPoints("dorm", "participation")} баллов. Посещение отмечает организатор или тренер.`,
+      cta: { to: "/events", label: "Записаться" },
+    },
+    {
+      key: "inst",
+      icon: "whistle",
+      title: "ТУРНИРЫ МЕЖДУ ИНСТИТУТАМИ",
+      text: `Турниры между институтами ценятся выше клубных: участие — ${byPoints("inst", "participation")}, призёр — ${byPoints("inst", "prize")}, победитель — ${byPoints("inst", "winner")} баллов.`,
+      cta: { to: "/events", label: "Записаться" },
+    },
+    {
+      key: "univ",
+      icon: "whistle",
+      title: "УНИВЕРСИТЕТСКИЕ СОБЫТИЯ",
+      text: `Университетские турниры и спартакиады: участие — ${byPoints("univ", "participation")}, призёр — ${byPoints("univ", "prize")}, победитель — ${byPoints("univ", "winner")} баллов.`,
+      cta: { to: "/events", label: "Записаться" },
+    },
+    {
+      key: "top",
+      icon: "city",
+      title: "ТОП-МЕРОПРИЯТИЯ СЕЗОНА",
+      text: `Городские и межвузовские старты дают максимум: участие — ${byPoints("top", "participation")}, призёр — ${byPoints("top", "prize")}, победитель — ${byPoints("top", "winner")} баллов. Призовые места идут в зачёт физ-ры.`,
+      cta: { to: "/events", label: "Записаться" },
+    },
+    {
+      key: "extra",
+      icon: "plus",
+      title: "НАДБАВКИ",
+      text: "Надбавки к любой строке матрицы: капитан команды +30 за событие, номинация +70, разовый бонус за вхождение в сборную ТПУ +100. Баллы приходят в течение 48 часов после события.",
+      cta: { to: "/profile", label: "Мой профиль" },
+    },
+  ];
+};
 
 /* FAQ-аккордеон. */
 const FAQ_ITEMS = [
@@ -151,7 +144,11 @@ const SectionKicker = ({ children }) => (
 );
 
 const LevelsPage = () => {
-  const [levels, setLevels] = useState(LEVELS_FALLBACK);
+  const [levels, setLevels] = useState(null);
+  /* Матрица начислений — из публичного GET /levels/scoring-rules
+   * (slop-7: единственный источник — БД; хардкод POINTS_MATRIX удалён). */
+  const [scoringRules, setScoringRules] = useState(null);
+  const [scoringError, setScoringError] = useState(false);
 
   /* Калькулятор: масштаб события × результат + надбавки. */
   const [calcType, setCalcType] = useState(0);
@@ -178,7 +175,17 @@ const LevelsPage = () => {
         if (normalized.length > 0) setLevels(normalized);
       })
       .catch(() => {
-        /* публичные правила всегда заполнены — остаёмся на фолбэке */
+        /* ошибка = честная заглушка ниже, фолбэк-каталога больше нет */
+      });
+    apiRequest("/levels/scoring-rules")
+      .then((data) => {
+        if (!alive) return;
+        const rules = Array.isArray(data) ? data : [];
+        if (rules.length > 0) setScoringRules(rules);
+        else setScoringError(true);
+      })
+      .catch(() => {
+        if (alive) setScoringError(true);
       });
     return () => {
       alive = false;
@@ -186,7 +193,10 @@ const LevelsPage = () => {
   }, []);
 
   const sorted = useMemo(
-    () => [...levels].sort((a, b) => Number(a.minPoints) - Number(b.minPoints)),
+    () =>
+      [...(levels ?? [])].sort(
+        (a, b) => Number(a.minPoints) - Number(b.minPoints),
+      ),
     [levels],
   );
 
@@ -196,14 +206,44 @@ const LevelsPage = () => {
     ...sorted.map((l) => Number(l?.bonusPercent ?? 0)),
   );
 
+  /*
+   * Матрица → строки калькулятора: реальные масштабы из БД
+   * (4 масштаба; раньше хардкод имел только 3 и пропускал inst).
+   */
+  const matrixTiers = useMemo(() => {
+    if (!scoringRules) return [];
+    const byTier = new Map();
+    for (const r of scoringRules) {
+      if (!byTier.has(r.tier)) byTier.set(r.tier, []);
+      byTier.get(r.tier).push(r);
+    }
+    return [...byTier.entries()].map(([tier, rules]) => ({
+      key: tier,
+      title: eventTierLabel(tier).toUpperCase(),
+      values: {
+        participation: rules.find((r) => r.result === "participation")
+          ?.basePoints,
+        prize: rules.find((r) => r.result === "prize")?.basePoints,
+        winner: rules.find((r) => r.result === "winner")?.basePoints,
+      },
+    }));
+  }, [scoringRules]);
+
+  const CALC_RESULTS = ["participation", "prize", "winner"];
+
   /* Итог калькулятора: базовые баллы + включённые надбавки. */
   const calcBase =
-    Number(POINTS_MATRIX.rows[calcType]?.values[calcResult]) || 0;
+    Number(matrixTiers[calcType]?.values[CALC_RESULTS[calcResult]]) || 0;
   const calcBonusSum = EXTRA_BONUSES.reduce(
     (sum, b) => sum + (bonuses[b.key] ? b.points : 0),
     0,
   );
   const calcTotal = calcBase + calcBonusSum;
+
+  const earnTabs = useMemo(
+    () => buildEarnTabs(scoringRules ?? []),
+    [scoringRules],
+  );
 
   /* Подпись ступени шкалы: короткий текст из данных уровня. */
   const scaleNote = (level) => {
@@ -258,49 +298,6 @@ const LevelsPage = () => {
           </div>
         </div>
       </header>
-
-      {/* ========== ПРОГРАММА В ЧЕТЫРЁХ ЧИСЛАХ ========== */}
-      <section className={styles.numbers} aria-labelledby="numbers-title">
-        <div className={styles.inner}>
-          <div className={styles.numbersGrid}>
-            <div className={styles.numbersHead}>
-              <SectionKicker>Цифры</SectionKicker>
-              <h2 id="numbers-title" className={styles.sectionTitle}>
-                Программа в четырёх числах
-              </h2>
-              <p className={styles.sectionLead}>
-                Здесь всё просто. Четыре раздела. Верхний порог — пять тысяч
-                баллов. Двадцать процентов бонуса к физ-ре. И никаких барьеров
-                для входа.
-              </p>
-            </div>
-            <ul className={styles.numbersCards}>
-              <li className={styles.numbersCard}>
-                <span className={styles.numbersValue}>4</span>
-                <span className={styles.numbersLabel}>
-                  раздела в регламенте
-                </span>
-              </li>
-              <li className={styles.numbersCard}>
-                <span className={styles.numbersValue}>{fmt(topThreshold)}</span>
-                <span className={styles.numbersLabel}>
-                  верхний порог баллов
-                </span>
-              </li>
-              <li className={styles.numbersCard}>
-                <span className={styles.numbersValue}>+{topBonus}%</span>
-                <span className={styles.numbersLabel}>
-                  максимальный бонус к&nbsp;физ-ре
-                </span>
-              </li>
-              <li className={styles.numbersCard}>
-                <span className={styles.numbersValue}>0</span>
-                <span className={styles.numbersLabel}>барьеров для входа</span>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </section>
 
       {/* ========== ШКАЛА УРОВНЕЙ (якорь #levels-table) ==========
           Серый фон во всю ширину окна. Точки стоят ровно на границах
@@ -443,7 +440,7 @@ const LevelsPage = () => {
           <div className={styles.matrixHead}>
             <SectionKicker>Матрица</SectionKicker>
             <h2 id="matrix-title" className={styles.sectionTitle}>
-              Три на три
+              Матрица начислений
             </h2>
             <p className={styles.sectionLead}>
               Выберите масштаб события и результат — калькулятор посчитает
@@ -458,7 +455,7 @@ const LevelsPage = () => {
                 role="radiogroup"
                 aria-label="Масштаб события"
               >
-                {CALC_TYPES.map((type, index) => (
+                {matrixTiers.map((type, index) => (
                   <button
                     key={type.key}
                     type="button"
@@ -470,27 +467,36 @@ const LevelsPage = () => {
                     onClick={() => setCalcType(index)}
                   >
                     <span className={styles.typeTitle}>{type.title}</span>
-                    <span className={styles.typeHint}>{type.hint}</span>
+                    <span className={styles.typeHint}>
+                      Участие {type.values.participation} · призёр{" "}
+                      {type.values.prize} · победитель {type.values.winner}
+                    </span>
                     <span className={styles.typeChoose}>Выбрать ›</span>
                   </button>
                 ))}
+                {scoringError && (
+                  <p className={styles.matrixError} role="alert">
+                    Матрица начислений не загрузилась — калькулятор временно
+                    недоступен. Обновите страницу.
+                  </p>
+                )}
               </div>
             </div>
 
             <div className={styles.calcCard}>
               <p className={styles.calcKicker}>Пример</p>
               <h3 className={styles.calcTitle}>
-                {POINTS_MATRIX.columns[calcResult].label.toUpperCase()} ·{" "}
-                {CALC_TYPES[calcType].title}
+                {scoringResultLabel(CALC_RESULTS[calcResult]).toUpperCase()} ·{" "}
+                {matrixTiers[calcType]?.title ?? "—"}
               </h3>
               <div
                 className={styles.calcResults}
                 role="radiogroup"
                 aria-label="Результат"
               >
-                {POINTS_MATRIX.columns.map((col, index) => (
+                {CALC_RESULTS.map((result, index) => (
                   <button
-                    key={col.key}
+                    key={result}
                     type="button"
                     role="radio"
                     aria-checked={calcResult === index}
@@ -499,7 +505,7 @@ const LevelsPage = () => {
                     }`}
                     onClick={() => setCalcResult(index)}
                   >
-                    {col.label}
+                    {scoringResultLabel(result)}
                   </button>
                 ))}
               </div>
@@ -604,24 +610,20 @@ const LevelsPage = () => {
               aria-labelledby={`earn-tab-${earnTab}`}
             >
               <span className={styles.earnIcon} aria-hidden="true">
-                <EarnIcon name={EARN_TABS[earnTab].icon} />
+                <EarnIcon name={earnTabs[earnTab]?.icon ?? "plus"} />
               </span>
               <h3 className={styles.earnPanelTitle}>
-                {EARN_TABS[earnTab].title}
+                {earnTabs[earnTab]?.title}
               </h3>
-              <p className={styles.earnPanelText}>{EARN_TABS[earnTab].text}</p>
+              <p className={styles.earnPanelText}>{earnTabs[earnTab]?.text}</p>
+              {/* F30: одно действие у панели, а не пара почти одинаковых */}
               <div className={styles.earnPanelActions}>
-                <Link to="/events" className={styles.earnBtnPrimary}>
-                  {EARN_TABS[earnTab].primary}
-                </Link>
-                <a
-                  href={
-                    earnTab === 3 || earnTab === 4 ? "#how-to" : "#levels-table"
-                  }
-                  className={styles.earnLink}
+                <Link
+                  to={earnTabs[earnTab]?.cta?.to ?? "/events"}
+                  className={styles.earnBtnPrimary}
                 >
-                  {EARN_TABS[earnTab].secondary} ›
-                </a>
+                  {earnTabs[earnTab]?.cta?.label ?? "Записаться"}
+                </Link>
               </div>
             </div>
             <ul
@@ -630,7 +632,7 @@ const LevelsPage = () => {
               aria-label="Виды активности"
               aria-orientation="vertical"
             >
-              {EARN_TABS.map((tab, index) => (
+              {earnTabs.map((tab, index) => (
                 <li key={tab.key} role="presentation">
                   <button
                     type="button"
@@ -648,7 +650,7 @@ const LevelsPage = () => {
                         e.preventDefault();
                         const dir = e.key === "ArrowDown" ? 1 : -1;
                         const next =
-                          (earnTab + dir + EARN_TABS.length) % EARN_TABS.length;
+                          (earnTab + dir + earnTabs.length) % earnTabs.length;
                         setEarnTab(next);
                         e.currentTarget.parentNode?.parentNode
                           ?.querySelectorAll('[role="tab"]')

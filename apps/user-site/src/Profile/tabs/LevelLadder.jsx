@@ -98,11 +98,22 @@ const smoothPathThrough = (pts) => {
 
 /* ── режим отображения ──────────────────────────────────────────────── */
 
+/*
+ * F46: брейкпоинты тропы — константы одного источника. CSS-файл
+ * (LevelLadder.module.css) использует те же значения в media-запросах;
+ * меняются только здесь парой.
+ */
+export const LADDER_BREAKPOINTS = { serp: 1100, rail: 640 };
+
 const useLayoutMode = () => {
   const [mode, setMode] = useState("curve");
   useEffect(() => {
-    const mqWide = window.matchMedia("(max-width: 1100px)");
-    const mqRail = window.matchMedia("(max-width: 640px)");
+    const mqWide = window.matchMedia(
+      `(max-width: ${LADDER_BREAKPOINTS.serp}px)`,
+    );
+    const mqRail = window.matchMedia(
+      `(max-width: ${LADDER_BREAKPOINTS.rail}px)`,
+    );
     const update = () =>
       setMode(mqRail.matches ? "rail" : mqWide.matches ? "serp" : "curve");
     update();
@@ -246,8 +257,13 @@ const SERP_GEO = {
 };
 
 const LevelLadder = () => {
-  const { allLevels, lifetimePoints, currentLevel, levelHistory } =
-    useProfileData();
+  const {
+    allLevels,
+    lifetimePoints,
+    currentLevel,
+    levelHistory,
+    awardedPrizes,
+  } = useProfileData();
   const mode = useLayoutMode();
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const trailGradId = `trail-grad-${uid}`;
@@ -286,6 +302,48 @@ const LevelLadder = () => {
     });
     return idx;
   }, [sorted, currentLevel, lifetimePoints]);
+
+  /* Спека, раздел 3: лента переходов «дата: А → Б» и призы за уровни —
+   * только реальные факты (LevelHistory / AwardedPrize из /profile/me). */
+  const levelNameById = useMemo(() => {
+    const map = new Map();
+    sorted.forEach((l) => map.set(Number(l.id), l.name));
+    return map;
+  }, [sorted]);
+
+  const stepDate = (iso) => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return d
+      .toLocaleDateString("ru-RU", { day: "numeric", month: "short" })
+      .replace(/\.$/, "");
+  };
+
+  const levelTransitions = useMemo(
+    () =>
+      (Array.isArray(levelHistory) ? levelHistory : [])
+        .filter((h) => h.toLevel !== undefined && h.toLevel !== null)
+        .map((h) => ({
+          id: h.id,
+          dateText: stepDate(h.createdAt),
+          fromName: h.fromLevel
+            ? levelNameById.get(Number(h.fromLevel)) || null
+            : null,
+          toName: levelNameById.get(Number(h.toLevel)) || "новый уровень",
+        })),
+    [levelHistory, levelNameById],
+  );
+
+  const awardedPrizesFacts = useMemo(
+    () =>
+      (Array.isArray(awardedPrizes) ? awardedPrizes : []).map((p) => ({
+        id: p.id,
+        prize: p.prize,
+        levelName: levelNameById.get(Number(p.levelId)) || "уровень",
+        dateText: stepDate(p.createdAt),
+      })),
+    [awardedPrizes, levelNameById],
+  );
 
   if (n === 0 || currentIdx < 0) return null;
 
@@ -469,7 +527,12 @@ const LevelLadder = () => {
         <div className={styles.cardRow}>
           <p className={styles.routeSummary}>
             {done > 0
-              ? `Пройдено ${done} ${pluralizeStepsairs(done)} · до «${sorted[n - 1]?.name}» — ${fmt(
+              ? `Пройдено ${done} ${pluralizeSteps(done)} · до «${sorted[n - 1]?.name}» — ${fmt(
+                  Math.max(
+                    0,
+                    Number(sorted[n - 1]?.minPoints) - lifetimePoints,
+                  ),
+                )} ${pluralizePoints(
                   Math.max(
                     0,
                     Number(sorted[n - 1]?.minPoints) - lifetimePoints,
@@ -615,6 +678,49 @@ const LevelLadder = () => {
           </ol>
         )}
 
+        {/* Спека, раздел 3: под тропой — лента переходов по уровням
+            (LevelHistory: «12 ноя: Бронзовый лев → Серебряный лев») и
+            призы, реально выданные за уровни (AwardedPrize: один приз
+            на уровень, один раз). Никаких privileges[0] — только факты. */}
+        {(levelTransitions.length > 0 || awardedPrizes.length > 0) && (
+          <div className={styles.trailFacts}>
+            {levelTransitions.length > 0 && (
+              <div className={styles.trailFactGroup}>
+                <p className={styles.trailFactLabel}>Переходы</p>
+                <ul className={styles.trailFactList}>
+                  {levelTransitions.map((t) => (
+                    <li key={`tr-${t.id}`} className={styles.trailFactItem}>
+                      <span className={styles.trailFactDate}>{t.dateText}</span>
+                      {t.fromName ? `${t.fromName} → ` : ""}
+                      <span className={styles.trailFactTo}>{t.toName}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {awardedPrizesFacts.length > 0 && (
+              <div className={styles.trailFactGroup}>
+                <p className={styles.trailFactLabel}>Призы за уровни</p>
+                <ul className={styles.trailFactList}>
+                  {awardedPrizesFacts.map((p) => (
+                    <li key={`pr-${p.id}`} className={styles.trailFactItem}>
+                      <Gift
+                        size={13}
+                        className={styles.trailFactGift}
+                        aria-hidden="true"
+                      />
+                      <span className={styles.trailFactTo}>{p.prize}</span>
+                      <span className={styles.trailFactDate}>
+                        за «{p.levelName}» · {p.dateText}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* подвал карточки: правило накопления + мост к правилам баллов */}
         <div className={styles.cardFooter}>
           <p className={styles.legend}>
@@ -631,7 +737,7 @@ const LevelLadder = () => {
 };
 
 /* «3 ступени» — для сводки пути в шапке карточки. */
-const pluralizeStepsairs = (num) => {
+const pluralizeSteps = (num) => {
   const m10 = num % 10;
   const m100 = num % 100;
   if (m100 >= 11 && m100 <= 14) return "ступеней";

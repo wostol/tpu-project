@@ -752,3 +752,49 @@
     order: 3;
   }
 }
+
+/* ═══ F3: честная ошибка полки вместо выдуманного каталога ═══ */
+.shelfError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 18px 20px;
+  border-radius: var(--r-card, 12px);
+  background: var(--surface, #ffffff);
+  border: 1px solid rgba(214, 69, 69, 0.35);
+}
+
+.shelfErrorText {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--danger, #d64545);
+}
+
+.shelfErrorRetry {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  min-height: 42px;
+  border: 1.5px solid var(--navy, #003465);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--navy, #003465);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.shelfErrorRetry:hover {
+  background: var(--navy, #003465);
+  color: #ffffff;
+}
+
+.shelfErrorRetry:focus-visible {
+  outline: 2px solid var(--accent, #28be46);
+  outline-offset: 2px;
+}

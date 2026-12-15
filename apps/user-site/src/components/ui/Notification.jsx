@@ -3,23 +3,28 @@ import { Link } from "react-router-dom";
 import styles from "./Notification.module.css";
 
 /**
- * F-023 / B-010 (фазы 0 и 6): общий toast-компонент.
- * Раньше копия <Notification/> жила и в ShopPage.jsx, и в CartPage.jsx
- * (вместе с CSS в двух module.css). Теперь один источник.
+ * F-023 / B-010: общий toast-компонент (один источник вместо локальных копий).
+ *
+ * F39 (P2, дизайн-аудит): раньше ВСЕ тосты жили 3 секунды с role="status" —
+ * ошибку с текстом диагностики нельзя было прочитать. Теперь:
+ *   - error  → role="alert", живёт 8 секунд (или закрыт руками);
+ *   - success/info → role="status", 4,5 секунды;
+ *   - у тоста может быть КНОПКА ДЕЙСТВИЯ (action) — undo удаления строки
+ *     корзины (F9: одна политика удаления + отменяемый тост).
  *
  * API:
- *   const { notifications, addNotification, removeNotification } =
- *     useNotifications();
- *   addNotification("Заголовок", "Текст", { variant: "error" });
- *   addNotification("Добавлено", "Футболка, чёрная", {
- *     link: { to: "/cart", label: "перейти в корзину" }, // кнопка-ссылка
+ *   addNotification("Добавлено", "Футболка · M", {
+ *     link: { to: "/cart", label: "перейти в корзину" },
  *   });
- *
- * В разметке: <ToastContainer notifications={notifications}
- *   onClose={removeNotification} />
+ *   addNotification("Удалено", "Бутылка", {
+ *     variant: "info",
+ *     duration: 7000,
+ *     action: { label: "Вернуть", onClick: restoreRow },
+ *   });
  */
 
-const AUTO_HIDE_MS = 3000;
+const SUCCESS_HIDE_MS = 4500;
+const ERROR_HIDE_MS = 8000;
 const EXIT_MS = 300;
 
 export function useNotifications() {
@@ -31,11 +36,15 @@ export function useNotifications() {
   }, []);
 
   const addNotification = useCallback(
-    (title, message, { variant = "success", link = null } = {}) => {
+    (
+      title,
+      message,
+      { variant = "success", link = null, action = null, duration = null } = {},
+    ) => {
       const id = ++idRef.current;
       setNotifications((prev) => [
         ...prev,
-        { id, title, message, variant, link },
+        { id, title, message, variant, link, action, duration },
       ]);
       return id;
     },
@@ -77,24 +86,26 @@ const ErrorIcon = () => (
 export const Notification = ({ notification, onClose }) => {
   const [exiting, setExiting] = useState(false);
 
+  const isError = notification.variant === "error";
+
   const dismiss = useCallback(() => {
     setExiting(true);
     setTimeout(() => onClose(notification.id), EXIT_MS);
   }, [notification.id, onClose]);
 
-  // Автоскрытие. Таймер снимается при размонтировании (race: тост уже
-  // закрыт руками и выехал — таймер не должен дёргать onClose повторно).
+  /* Автоскрытие: ошибки живут дольше, успех — короче; тост с действием
+   * (undo) живёт по своему duration (7 с), иначе его не успеть нажать. */
   useEffect(() => {
-    const timer = setTimeout(dismiss, AUTO_HIDE_MS);
+    const autoMs =
+      notification.duration ?? (isError ? ERROR_HIDE_MS : SUCCESS_HIDE_MS);
+    const timer = setTimeout(dismiss, autoMs);
     return () => clearTimeout(timer);
-  }, [dismiss]);
-
-  const isError = notification.variant === "error";
+  }, [dismiss, isError, notification.duration]);
 
   return (
     <div
-      role="status"
-      aria-live="polite"
+      role={isError ? "alert" : "status"}
+      aria-live={isError ? "assertive" : "polite"}
       className={[
         styles.notification,
         isError ? styles.notificationError : "",
@@ -121,6 +132,18 @@ export const Notification = ({ notification, onClose }) => {
           )}
         </div>
       </div>
+      {notification.action && (
+        <button
+          type="button"
+          className={styles.notificationAction}
+          onClick={() => {
+            notification.action.onClick?.();
+            dismiss();
+          }}
+        >
+          {notification.action.label}
+        </button>
+      )}
       <button
         type="button"
         className={styles.notificationClose}
@@ -142,7 +165,15 @@ export const Notification = ({ notification, onClose }) => {
           <line x1="6" y1="6" x2="18" y2="18"></line>
         </svg>
       </button>
-      <div className={styles.notificationProgress}></div>
+      <div
+        className={styles.notificationProgress}
+        style={{
+          "--toast-duration": `${
+            (notification.duration ??
+              (isError ? ERROR_HIDE_MS : SUCCESS_HIDE_MS)) / 1000
+          }s`,
+        }}
+      ></div>
     </div>
   );
 };

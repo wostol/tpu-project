@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import styles from "./AchievementsTab.module.css";
 import LevelLadder from "./LevelLadder";
 import { useProfileData } from "../ProfileDataContext";
 import { apiRequest } from "../../auth/apiClient";
-import { ArrowUpRight, Check, ChevronDown, X } from "./icons";
+import { ArrowUpRight, Check, ChevronDown, Retry, X } from "./icons";
 import { TrophyForm } from "./TrophyForms";
 import {
   currentSeason,
@@ -166,150 +166,11 @@ export const academicYearOfSeason = (season) => {
   };
 };
 
-/* ── Фронтовый фолбэк-каталог (зеркало сида бэкенда; без прогресса) ───────
- * §1.4: лестница целей — старты первый → 10 → 20, победы первая → 5 →
- * 10, вершина — Кубок турнира; числа цифрами. */
-const FALLBACK_CATALOG = [
-  {
-    code: "club_open",
-    title: "Клуб открыт",
-    description:
-      "Регистрация в программе «Сибирские Львы» — полка начинается с этой грамоты.",
-    tagline: "Полка началась в день регистрации",
-    form: "plaque",
-    color: "#003465",
-    seasonal: false,
-    rule: "REACHED_LEVEL",
-    category: "activity",
-  },
-  {
-    code: "activity_first_finish",
-    title: "Первый финиш",
-    description: "Финишируй в любом старте клуба — с этого начинается полка.",
-    tagline: "Первый старт в карьере",
-    form: "badge",
-    color: "#c07a00",
-    seasonal: false,
-    rule: "ATTENDED_EVENTS",
-    category: "activity",
-  },
-  {
-    code: "activity_first_podium",
-    title: "Первый подиум",
-    description:
-      "Попади в тройку призёров любого турнира — первое призовое место.",
-    tagline: "Первое призовое место",
-    form: "medal",
-    color: "#c07a00",
-    seasonal: false,
-    rule: "PODIUM_COUNT",
-    category: "activity",
-  },
-  {
-    code: "activity_first_win",
-    title: "Первая победа",
-    description: "Финишируй первым в любом турнире клуба.",
-    tagline: "Первая победа в карьере",
-    form: "medal",
-    color: "#d4a017",
-    seasonal: false,
-    rule: "WINNER_COUNT",
-    category: "activity",
-  },
-  {
-    code: "activity_starts_10",
-    title: "10 стартов",
-    description: "Десять финишированных стартов за всё время — набор хода.",
-    tagline: "Серия: 10 стартов",
-    form: "badge",
-    color: "#c07a00",
-    seasonal: false,
-    rule: "ATTENDED_EVENTS",
-    category: "activity",
-  },
-  {
-    code: "activity_starts_20",
-    title: "20 стартов",
-    description:
-      "Двадцать финишированных стартов за всё время — железная регулярность.",
-    tagline: "Серия: 20 стартов",
-    form: "badge",
-    color: "#c07a00",
-    seasonal: false,
-    rule: "ATTENDED_EVENTS",
-    category: "activity",
-  },
-  {
-    code: "activity_wins_5",
-    title: "5 побед",
-    description: "Пять первых мест в протоколах за всё время.",
-    tagline: "5 первых мест",
-    form: "medal",
-    color: "#d4a017",
-    seasonal: false,
-    rule: "WINNER_COUNT",
-    category: "activity",
-  },
-  {
-    code: "activity_wins_10",
-    title: "10 побед",
-    description: "Десять первых мест за всё время — путь чемпиона клуба.",
-    tagline: "10 первых мест",
-    form: "medal",
-    color: "#d4a017",
-    seasonal: false,
-    rule: "WINNER_COUNT",
-    category: "activity",
-  },
-  {
-    code: "activity_cup_major",
-    title: "Кубок турнира",
-    description:
-      "Победи в топ-турнире клуба — межуниверситетском чемпионате или спартакиаде.",
-    tagline: "Победа в топ-турнире",
-    form: "cup",
-    color: "#003466",
-    seasonal: false,
-    rule: "TOP_WINNER_COUNT",
-    category: "activity",
-  },
-  {
-    code: "season_champion",
-    title: "Чемпион сезона",
-    description:
-      "Лучший по очкам зачёта семестра. Кубок вручается по итогам сезона.",
-    tagline: "Лучший зачёт сезона",
-    form: "cup",
-    color: "#003466",
-    seasonal: true,
-    rule: "MANUAL",
-    category: "activity",
-  },
-  {
-    code: "season_series_6",
-    title: "Серия: 6 стартов в сезоне",
-    description:
-      "Сделай шесть стартов за один семестр — значок сгорит с концом сезона.",
-    tagline: "6 стартов за семестр",
-    form: "badge",
-    color: "#c07a00",
-    seasonal: true,
-    rule: "SEASON_ATTENDED",
-    category: "activity",
-  },
-  {
-    code: "season_grit",
-    title: "Волевой приз",
-    description:
-      "Займи призовое место в старте, следующем за проигранным, — награда за характер.",
-    tagline: "Возврат на подиум",
-    form: "medal",
-    color: "#c07a00",
-    seasonal: true,
-    rule: "MANUAL",
-    category: "activity",
-  },
-];
+/* ── Витрина достижений — ТОЛЬКО из GET /profile/achievements ─────────
+ * F3 (P1, дизайн-аудит) + slop-скан: фронтового фолбэк-каталога больше
+ * НЕТ — при сбое сети полка не рисует выдуманные трофеи, а честно
+ * показывает ошибку с повтором. Справочник живёт в БД (админ-CRUD),
+ * фронтовое зеркало гарантированно расходилось с ним. */
 
 /* Фильтры коллекции: порядок сегментов контрола. */
 const FILTERS = [
@@ -524,23 +385,41 @@ const AchievementsTab = () => {
   const { achievements: profileFacts } = useProfileData();
 
   /* Витрина достижений (GET /profile/achievements, B-031) — лениво:
-   * грузится только при открытой вкладке. Пустой ответ/сбой сети — ниже
-   * сработает фолбэк на фронтовый каталог (§1.1: без кубков уровней). */
+   * грузится только при открытой вкладке. Сбой сети → честная ошибка
+   * с кнопкой повторить (F3); выдуманный каталог не подставляется. */
   const [showcase, setShowcase] = useState(null);
   const [showcaseLoading, setShowcaseLoading] = useState(true);
+  const [showcaseError, setShowcaseError] = useState(null);
   const [filter, setFilter] = useState("all"); // all | earned | goals
-  const [year, setYear] = useState("all"); // 'all' | 'ay_2026' (уч. год)
   const [selected, setSelected] = useState(null);
 
-  useEffect(() => {
+  /* Правило 8 спеки (deep-link): год полки восстанавливается из ?season=. */
+  const [searchParams, setSearchParams] = useSearchParams();
+  const year = searchParams.get("season") || "all";
+
+  const setYear = (next) => {
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        if (next === "all") params.delete("season");
+        else params.set("season", next);
+        return params;
+      },
+      { replace: true },
+    );
+  };
+
+  const loadShowcase = () => {
+    setShowcaseLoading(true);
+    setShowcaseError(null);
     let cancelled = false;
     (async () => {
       try {
         const data = await apiRequest("/profile/achievements");
+        if (!cancelled) setShowcase(Array.isArray(data) ? data : []);
+      } catch (err) {
         if (!cancelled)
-          setShowcase(Array.isArray(data) && data.length > 0 ? data : null);
-      } catch {
-        if (!cancelled) setShowcase(null);
+          setShowcaseError(err?.message || "Не удалось загрузить полку");
       } finally {
         if (!cancelled) setShowcaseLoading(false);
       }
@@ -548,17 +427,21 @@ const AchievementsTab = () => {
     return () => {
       cancelled = true;
     };
+  };
+
+  useEffect(() => {
+    const cleanup = loadShowcase();
+    return cleanup;
   }, []);
 
-  const hasShowcase = showcase !== null;
+  const hasShowcase = showcase !== null && showcase.length > 0;
 
-  /* Справочник по кодам: витрина или фронтовый фолбэк (зеркало сида). */
+  /* Справочник по кодам — только витрина (фолбэка больше нет). */
   const catalogByCode = useMemo(() => {
     const map = new Map();
-    const list = hasShowcase ? showcase : FALLBACK_CATALOG;
-    list.forEach((a) => map.set(a.code, a));
+    (showcase ?? []).forEach((a) => map.set(a.code, a));
     return map;
-  }, [hasShowcase, showcase]);
+  }, [showcase]);
 
   /* Факты ачивок (тело предмета): /profile/me список + справочник. */
   const earnedAchievementItems = useMemo(() => {
@@ -648,33 +531,9 @@ const AchievementsTab = () => {
    * ряда два (факт — в своей весне). */
   const contourItems = useMemo(() => {
     const season = currentSeason();
-    if (!hasShowcase) {
-      /* Фолбэк: без счётчиков активности — контуры без близости. */
-      const earnedCodes = new Set(
-        (Array.isArray(profileFacts) ? profileFacts : []).map((f) => f.code),
-      );
-      return FALLBACK_CATALOG.filter((a) => {
-        if (a.code === "club_open") return false;
-        return !earnedCodes.has(a.code);
-      }).map((a) => ({
-        key: `contour-${a.code}`,
-        code: a.code,
-        title: a.title,
-        taglineText: a.tagline || "",
-        description: a.description,
-        form: a.form,
-        category: a.category,
-        color: a.color,
-        earned: false,
-        seasonal: !!a.seasonal,
-        semester: null,
-        awardedAt: null,
-        dateText: "",
-        inviteText: a.description,
-        leftText: "",
-        seasonTitle: season.title,
-      }));
-    }
+    /* Без витрины (пустой справочник/сбой) контуров нет — полка честно
+     * пустая или в ошибке, выдуманных целей не рисуем. */
+    if (!hasShowcase) return [];
     const facts = Array.isArray(profileFacts) ? profileFacts : [];
     const earnedCodes = new Set(facts.map((f) => f.code));
     const contours = [];
@@ -939,6 +798,8 @@ const AchievementsTab = () => {
           <p className={styles.subtitle}>
             {showcaseLoading ? (
               "Загружаем полку…"
+            ) : showcaseError ? (
+              "Полка не загрузилась — проверьте соединение и повторите"
             ) : (
               <>
                 Летопись сезонов и цели · получено{" "}
@@ -1007,6 +868,19 @@ const AchievementsTab = () => {
 
       {showcaseLoading ? (
         <ShelfSkeleton />
+      ) : showcaseError ? (
+        <div className={styles.shelfError}>
+          <p className={styles.shelfErrorText}>
+            Не удалось загрузить полку трофеев: {showcaseError}
+          </p>
+          <button
+            type="button"
+            className={styles.shelfErrorRetry}
+            onClick={loadShowcase}
+          >
+            <Retry size={13} /> Повторить
+          </button>
+        </div>
       ) : nothingVisible === 0 ? (
         <p className={styles.empty}>{emptyText}</p>
       ) : (

@@ -215,3 +215,68 @@ export async function apiRequest(endpoint, options = {}) {
 
   return response.json();
 }
+
+/*
+ * apiList — единый контракт списков: { items, total, page, limit, totalPages }.
+ *
+ * Slop-аудит («фолбэк вместо контракта»): компоненты угадывали форму ответа
+ * цепочками `data?.data ?? data?.items ?? []`. Реальный бэкенд отдаёт ровно
+ * две формы: постраничную ({items,total,page,limit,totalPages} — /profile/points)
+ * и голый массив (events, orders, teams, notifications, news, shop). Обе
+ * нормализуются здесь, один раз; компоненты получают один контракт.
+ */
+export async function apiList(endpoint, options = {}) {
+  const data = await apiRequest(endpoint, options);
+  if (Array.isArray(data)) {
+    return {
+      items: data,
+      total: data.length,
+      page: 1,
+      limit: data.length,
+      totalPages: 1,
+    };
+  }
+  if (data && typeof data === "object" && Array.isArray(data.items)) {
+    return {
+      items: data.items,
+      total: Number(data.total ?? data.items.length),
+      page: Number(data.page ?? 1),
+      limit: Number(data.limit ?? data.items.length),
+      totalPages: Number(data.totalPages ?? 1),
+    };
+  }
+  return { items: [], total: 0, page: 1, limit: 0, totalPages: 1 };
+}
+
+/*
+ * apiDownload — скачивание файла (отчёты: CSV/XLSX) с куками сессии.
+ * fetch + blob + имя из Content-Disposition; 403/4xx пробрасываются как
+ * Error с серверным сообщением (кнопка «Скачать справку» показывает его).
+ */
+export async function apiDownload(endpoint, { fallbackName = "report" } = {}) {
+  const url = endpoint.startsWith("http") ? endpoint : `${BASE_URL}${endpoint}`;
+  const response = await fetchWithTimeout(url, { credentials: "include" });
+
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    const serverMessage = Array.isArray(errData.message)
+      ? errData.message.join("; ")
+      : errData.message;
+    throw new Error(serverMessage || `HTTP ${response.status}`);
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get("Content-Disposition") || "";
+  const match = disposition.match(/filename="?([^";]+)"?/i);
+  const name = match?.[1] || fallbackName;
+
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
+  return name;
+}

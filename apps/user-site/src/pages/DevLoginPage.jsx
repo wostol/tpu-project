@@ -77,6 +77,12 @@ export default function DevLoginPage() {
         error: null,
       });
 
+      // Багфикс «аватар и уведомления не обновляются после входа»: ответ
+      // test-login содержит только {id, email, role} — без имени/фамилии,
+      // поэтому инициалы аватара пусты. Тянем полный профиль сразу
+      // (GET /users), не дожидаясь перезагрузки страницы.
+      await useAuthStore.getState().refreshUser();
+
       // Редирект на главную (без reload — store change уже триггерит re-render)
       navigate("/", { replace: true });
     } catch (err) {

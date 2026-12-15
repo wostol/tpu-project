@@ -1,337 +1,337 @@
 /* OverviewTab — стили, извлечённые из ProfileTabs.module.css */
 
 .overviewTab {
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
 }
 .factsRibbon {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px 18px;
-    padding: 12px 16px;
-    border-radius: var(--r-panel);
-    background: var(--surface);
-    border: 1px solid var(--hairline);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 12px 16px;
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
 }
 .factsRibbonLabel {
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.6px;
-    text-transform: uppercase;
-    color: var(--label);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--label);
 }
 .factItem {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 13px;
-    color: var(--muted);
-    line-height: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 18px;
 }
 .factItemIcon {
-    display: inline-flex;
-    color: var(--accent);
+  display: inline-flex;
+  color: var(--accent);
 }
 .factItemIconSteel {
-    color: var(--steel);
+  color: var(--steel);
 }
 .factItemValue {
-    font-weight: 700;
-    color: var(--ink);
-    font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 .factItemValuePositive {
-    color: var(--accent);
+  color: var(--accent);
 }
 .factItemValueDanger {
-    color: var(--danger);
+  color: var(--danger);
 }
 .factDot {
-    width: 3px;
-    height: 3px;
-    border-radius: 50%;
-    background: var(--hairline-strong);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--hairline-strong);
 }
 .ticketCard {
-    display: grid;
-    grid-template-columns: 96px 1px 1fr auto;
-    gap: 0;
-    background: var(--surface);
-    border-radius: var(--r-card);
-    border: 1px solid var(--hairline);
-    overflow: hidden;
-    position: relative;
+  display: grid;
+  grid-template-columns: 96px 1px 1fr auto;
+  gap: 0;
+  background: var(--surface);
+  border-radius: var(--r-card);
+  border: 1px solid var(--hairline);
+  overflow: hidden;
+  position: relative;
 }
 .ticketDate {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    padding: 18px 12px;
-    background: var(--navy);
-    color: var(--on-navy-ink);
-    text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 18px 12px;
+  background: var(--navy);
+  color: var(--on-navy-ink);
+  text-align: center;
 }
 .ticketDateDay {
-    font-size: 30px;
-    font-weight: 800;
-    line-height: 30px;
-    letter-spacing: -1px;
-    font-variant-numeric: tabular-nums;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 30px;
+  letter-spacing: -1px;
+  font-variant-numeric: tabular-nums;
 }
 .ticketDateMonth {
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-    color: var(--on-navy-dim);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--on-navy-dim);
 }
 .ticketDateYear {
-    font-size: 10px;
-    color: var(--on-navy-label);
-    font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  color: var(--on-navy-label);
+  font-variant-numeric: tabular-nums;
 }
 .ticketPerf {
-    position: relative;
-    background: transparent;
-    border-left: 2px dashed var(--hairline-strong);
+  position: relative;
+  background: transparent;
+  border-left: 2px dashed var(--hairline-strong);
 }
 .ticketPerf::before,
 .ticketPerf::after {
-    content: "";
-    position: absolute;
-    left: -7px;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--paper);
-    border: 1px solid var(--hairline);
+  content: "";
+  position: absolute;
+  left: -7px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1px solid var(--hairline);
 }
 .ticketPerf::before {
-    top: -7px;
+  top: -7px;
 }
 .ticketPerf::after {
-    bottom: -7px;
+  bottom: -7px;
 }
 .ticketBody {
-    padding: 16px 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 .ticketTitle {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 700;
-    line-height: 20px;
-    color: var(--ink);
-    letter-spacing: -0.1px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 20px;
+  color: var(--ink);
+  letter-spacing: -0.1px;
 }
 .ticketMeta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 14px;
-    font-size: 12px;
-    color: var(--muted);
-    line-height: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 16px;
 }
 .ticketMetaItem {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 .ticketMetaIcon {
-    display: inline-flex;
-    color: var(--steel);
+  display: inline-flex;
+  color: var(--steel);
 }
 .ticketRole {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 9px;
-    border-radius: 99px;
-    background: rgba(18, 102, 179, 0.1);
-    color: var(--steel);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.3px;
-    text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(18, 102, 179, 0.1);
+  color: var(--steel);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
 }
 .ticketRoleParticipant {
-    background: rgba(40, 190, 70, 0.1);
-    color: var(--accent);
+  background: rgba(40, 190, 70, 0.1);
+  color: var(--accent);
 }
 .ticketCountdown {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 9px;
-    border-radius: 99px;
-    background: var(--navy);
-    color: var(--on-navy-ink);
-    font-size: 11px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: var(--navy);
+  color: var(--on-navy-ink);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3px;
 }
 .ticketCtaWrap {
-    display: flex;
-    align-items: center;
-    padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  padding: 16px 18px;
 }
 .ticketCta {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 9px 14px;
-    border-radius: var(--r-pill);
-    background: var(--accent);
-    color: var(--navy-deep);
-    font-size: 13px;
-    font-weight: 700;
-    text-decoration: none;
-    border: 0;
-    cursor: pointer;
-    transition:
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--navy-deep);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  border: 0;
+  cursor: pointer;
+  transition:
     background-color 200ms ease,
     transform 200ms ease;
 }
 .ticketCta:hover {
-    background: var(--accent-bright);
-    transform: translateX(2px);
+  background: var(--accent-bright);
+  transform: translateX(2px);
 }
 .recentList {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 .recentItem {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 12px 18px;
-    border-bottom: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--hairline);
 }
 .recentItem:last-child {
-    border-bottom: 0;
+  border-bottom: 0;
 }
 .recentGlyph {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background: rgba(11, 31, 51, 0.06);
-    color: var(--muted);
-    flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(11, 31, 51, 0.06);
+  color: var(--muted);
+  flex-shrink: 0;
 }
 .recentGlyphIncome {
-    background: rgba(40, 190, 70, 0.1);
-    color: var(--accent);
+  background: rgba(40, 190, 70, 0.1);
+  color: var(--accent);
 }
 .recentGlyphExpense {
-    background: rgba(214, 69, 69, 0.08);
-    color: var(--danger);
+  background: rgba(214, 69, 69, 0.08);
+  color: var(--danger);
 }
 .recentBody {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 .recentType {
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--ink);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .recentMeta {
-    font-size: 11px;
-    color: var(--label);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--label);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .recentAmount {
-    font-size: 14px;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.2px;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.2px;
 }
 .recentAmountPositive {
-    color: var(--accent);
+  color: var(--accent);
 }
 .recentAmountNegative {
-    color: var(--danger);
+  color: var(--danger);
 }
 .recentAmountZero {
-    color: var(--muted);
+  color: var(--muted);
 }
 .quickLinks {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 .quickLink {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 14px;
-    border-radius: var(--r-pill);
-    background: var(--surface);
-    border: 1px solid var(--hairline);
-    color: var(--ink);
-    text-decoration: none;
-    font-size: 13px;
-    font-weight: 700;
-    transition:
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+  transition:
     border-color 200ms ease,
     background-color 200ms ease,
     transform 200ms ease;
 }
 .quickLink:hover {
-    border-color: var(--accent);
-    background: rgba(40, 190, 70, 0.04);
-    transform: translateY(-1px);
+  border-color: var(--accent);
+  background: rgba(40, 190, 70, 0.04);
+  transform: translateY(-1px);
 }
 .quickLinkIcon {
-    display: inline-flex;
-    color: var(--accent);
+  display: inline-flex;
+  color: var(--accent);
 }
 .quickLinkSub {
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--muted);
-    letter-spacing: 0.1px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  letter-spacing: 0.1px;
 }
 .nextLevelHint {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 16px;
-    border-radius: var(--r-panel);
-    background: var(--surface);
-    border: 1px solid var(--hairline);
-    font-size: 13px;
-    color: var(--muted);
-    line-height: 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 18px;
 }
 .nextLevelHintIcon {
-    display: inline-flex;
-    color: var(--steel);
+  display: inline-flex;
+  color: var(--steel);
 }
 .nextLevelHintStrong {
-    color: var(--ink);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 768px) {
   .ticketCard {
@@ -357,17 +357,281 @@
 }
 
 /* ── общие примитивы (см. common.module.css) ── */
-.panelCard { composes: panelCard from "./common.module.css"; }
-.panelHead { composes: panelHead from "./common.module.css"; }
-.panelTitle { composes: panelTitle from "./common.module.css"; }
-.panelLink { composes: panelLink from "./common.module.css"; }
-.emptyText { composes: emptyText from "./common.module.css"; }
-.retryBar { composes: retryBar from "./common.module.css"; }
-.retryBarIcon { composes: retryBarIcon from "./common.module.css"; }
-.retryBtn { composes: retryBtn from "./common.module.css"; }
-.skeleton { composes: skeleton from "./common.module.css"; }
-.skeletonLine { composes: skeletonLine from "./common.module.css"; }
-.skeletonLineMedium { composes: skeletonLineMedium from "./common.module.css"; }
-.skeletonLineShort { composes: skeletonLineShort from "./common.module.css"; }
-.skeletonBlock { composes: skeletonBlock from "./common.module.css"; }
-.skeletonRowTail { composes: skeletonRowTail from "./common.module.css"; }
+.panelCard {
+  composes: panelCard from "./common.module.css";
+}
+.panelHead {
+  composes: panelHead from "./common.module.css";
+}
+.panelTitle {
+  composes: panelTitle from "./common.module.css";
+}
+.panelLink {
+  composes: panelLink from "./common.module.css";
+}
+.emptyText {
+  composes: emptyText from "./common.module.css";
+}
+.retryBar {
+  composes: retryBar from "./common.module.css";
+}
+.retryBarIcon {
+  composes: retryBarIcon from "./common.module.css";
+}
+.retryBtn {
+  composes: retryBtn from "./common.module.css";
+}
+.skeleton {
+  composes: skeleton from "./common.module.css";
+}
+.skeletonLine {
+  composes: skeletonLine from "./common.module.css";
+}
+.skeletonLineMedium {
+  composes: skeletonLineMedium from "./common.module.css";
+}
+.skeletonLineShort {
+  composes: skeletonLineShort from "./common.module.css";
+}
+.skeletonBlock {
+  composes: skeletonBlock from "./common.module.css";
+}
+.skeletonRowTail {
+  composes: skeletonRowTail from "./common.module.css";
+}
+
+/* ═══ Ревизия аудитов: сетка обзора + rail уведомлений + действия билета ═══ */
+
+/* ≥1024: контент + правый rail (спека, раздел 1.6); ниже — одна колонка */
+.overviewGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--gap-section, 24px);
+  align-items: start;
+}
+
+.overviewMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-section, 24px);
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .overviewGrid {
+    grid-template-columns: minmax(0, 1fr) 296px;
+  }
+}
+
+/* Действия билета: [Открыть событие] — основная, [Отменить запись] —
+   вторичная тихая; отмена записи обратима новой записью, поэтому без
+   confirm-диалога (единая политика: подтверждение только для необратимого). */
+.ticketActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 12px;
+}
+
+.ticketCancel {
+  border: 0;
+  background: transparent;
+  padding: 8px 10px;
+  min-height: 40px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted, rgba(0, 29, 58, 0.74));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.ticketCancel:hover {
+  color: var(--danger, #d64545);
+}
+
+.ticketCancel:focus-visible {
+  outline: 2px solid var(--accent, #28be46);
+  outline-offset: 2px;
+}
+
+.ticketCancel:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* Быстрые ссылки — РАЗНЫЕ по весу (спека: «не три одинаковые карточки»):
+ * первые две — крупные (main), остальные — компактнее. */
+.quickLinkMain {
+  padding: 16px 18px;
+}
+
+.quickLinkMain .quickLinkIcon {
+  width: 40px;
+  height: 40px;
+}
+
+.quickLinkMain .quickLinkSub {
+  font-size: 12.5px;
+}
+
+/* ── Rail уведомлений ────────────────────────────────────────────────── */
+
+.rail {
+  position: sticky;
+  top: 132px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--r-card, 12px);
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--hairline, rgba(11, 31, 51, 0.12));
+  box-shadow: var(--shadow-soft, 0 2px 8px rgba(11, 31, 51, 0.06));
+}
+
+/* на <1024 rail уезжает вниз одной колонкой (см. .overviewGrid) */
+@media (max-width: 1023px) {
+  .rail {
+    position: static;
+  }
+}
+
+.railHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.railTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--label, rgba(0, 29, 58, 0.62));
+}
+
+.railUnreadBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--accent, #28be46);
+  color: #001d3a;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.railBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.railHint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted, rgba(0, 29, 58, 0.74));
+}
+
+.railSkeletonRow {
+  display: block;
+  height: 44px;
+  border-radius: 8px;
+}
+
+.railList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.railItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 10px 10px 10px 12px;
+  border-radius: 8px;
+  border-left: 3px solid transparent;
+}
+
+.railItemUnread {
+  border-left-color: var(--accent, #28be46);
+  background: rgba(40, 190, 70, 0.06);
+}
+
+.railItemTitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink, #001d3a);
+}
+
+.railItemReadIcon {
+  grid-row: 1 / span 3;
+  align-self: center;
+  color: var(--accent, #28be46);
+}
+
+.railItemMessage {
+  grid-column: 1;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted, rgba(0, 29, 58, 0.74));
+  overflow-wrap: anywhere;
+}
+
+.railItemDate {
+  grid-column: 1;
+  font-size: 11px;
+  color: var(--faint, rgba(0, 29, 58, 0.64));
+  font-variant-numeric: tabular-nums;
+}
+
+.railReadAll {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--hairline-strong, rgba(11, 31, 51, 0.22));
+  background: transparent;
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-height: 38px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink, #001d3a);
+  cursor: pointer;
+}
+
+.railReadAll:hover {
+  background: rgba(11, 31, 51, 0.05);
+}
+
+.railReadAll:focus-visible {
+  outline: 2px solid var(--accent, #28be46);
+  outline-offset: 2px;
+}
+
+/* Вспомогательные отступы (раньше инлайн-стили) */
+.padBlock {
+  padding: 12px 18px;
+}
+
+.padBlockWide {
+  padding: 14px 18px;
+}

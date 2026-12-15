@@ -50,6 +50,7 @@ const EventDetail = () => {
   const [registrationType, setRegistrationType] = useState("participant");
   const [registrationSuccess, setRegistrationSuccess] = useState(false);
   const [registrationError, setRegistrationError] = useState(null);
+  const [registerLoading, setRegisterLoading] = useState(false);
   const [isCheckingRegistration, setIsCheckingRegistration] = useState(true);
 
   const { loaded: logoLoaded } = useImageLoading([logo]);
@@ -189,6 +190,11 @@ const EventDetail = () => {
     return `${size} в команде — ${source}${teamsLimit}`;
   }, [event?.teamConfig]);
 
+  // Багфикс «перерисовывается вся страница»: статус записи — локальный,
+  // событие перезагружается ТИХО (fetchEventById(id, true)) — обновляется
+  // только блок регистрации, остальная страница не мигает скелетоном.
+  // Ошибка (например, 409 «вы уже в команде») показывается ИНЛАЙН в
+  // карточке записи, а не страницей «Мероприятие не найдено».
   const handleRegister = async () => {
     if (!isAuthenticated) {
       // Багфикс #1: маршрута /login нет (App.jsx использует /dev-login).
@@ -196,12 +202,15 @@ const EventDetail = () => {
       return;
     }
     try {
+      setRegisterLoading(true);
       setRegistrationError(null);
       await registerForEvent(id, registrationType);
       setRegistrationSuccess(true);
       setTimeout(() => setRegistrationSuccess(false), 3000);
     } catch (err) {
       setRegistrationError(err.message || "Произошла ошибка при регистрации");
+    } finally {
+      setRegisterLoading(false);
     }
   };
 
@@ -210,13 +219,22 @@ const EventDetail = () => {
     setUnregisterLoading(true);
     try {
       await apiRequest(`/events/${id}/unregister`, { method: "DELETE" });
-      await fetchEventById(id);
+      // Тихое обновление: без скелетона на всю страницу.
+      await fetchEventById(id, true);
       setRegistrationSuccess(false);
+      setRegistrationError(null);
     } catch (err) {
       setRegistrationError(err.message || "Ошибка при отписке");
     } finally {
       setUnregisterLoading(false);
     }
+  };
+
+  // Команды изменились (создание/вступление/выход/решение капитана) —
+  // тихо перезагружаем событие, чтобы карточка записи узнала про myTeam
+  // и isRegistered без перерисовки всей страницы.
+  const handleTeamsChanged = () => {
+    fetchEventById(id, true);
   };
 
   if (eventLoading) {
@@ -610,14 +628,18 @@ const EventDetail = () => {
                   <button
                     onClick={handleRegister}
                     className={`register-btn ${!isAuthenticated ? "disabled-login" : ""}`}
-                    disabled={!isAuthenticated}
+                    disabled={!isAuthenticated || registerLoading}
                     title={
                       !isAuthenticated
                         ? "Необходимо войти в систему для регистрации"
                         : ""
                     }
                   >
-                    {isAuthenticated ? "Записаться" : "Войдите для записи"}
+                    {registerLoading
+                      ? "Записываем…"
+                      : isAuthenticated
+                        ? "Записаться"
+                        : "Войдите для записи"}
                   </button>
                   {registrationSuccess && (
                     <div className="success-message">
@@ -632,8 +654,12 @@ const EventDetail = () => {
             </div>
           </div>
           {/* Команды — только на будущих мероприятиях: на прошедших регистрация
-              команд закрыта (бэкенд тоже отклоняет — доменная проверка). */}
-          {!isPastEvent && <TeamPanel eventId={event.id} />}
+              команд закрыта (бэкенд тоже отклоняет — доменная проверка).
+              onTeamsChanged: после любого изменения состава тихо обновляем
+              событие — карточка записи сразу видит myTeam/isRegistered. */}
+          {!isPastEvent && (
+            <TeamPanel eventId={event.id} onTeamsChanged={handleTeamsChanged} />
+          )}
         </div>
       </div>
     </div>

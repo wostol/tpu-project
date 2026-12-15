@@ -18,9 +18,17 @@ const AuthInitializer = ({ children }) => {
     useAuthStore();
   const processedRef = useRef(false);
 
+  // Багфикс «после входа шапка не обновляется»: на странице OAuth-колбэка
+  // (?code=…) checkAuth НЕ запускаем. Куки доступа ещё нет (код не обменян),
+  // чек гарантированно получает 401 и работает параллельно с
+  // handleAuthCallback — отсюда гонка за состояние. Сессию на этой
+  // странице устанавливает сам колбэк; checkAuth вернётся на следующих
+  // загрузках (или в fallback внутри handleAuthCallback).
+  const hasOAuthCode = location.search.includes("code=");
+
   useEffect(() => {
-    checkAuth();
-  }, [checkAuth]);
+    if (!hasOAuthCode) checkAuth();
+  }, [checkAuth, hasOAuthCode]);
 
   // B-005: сброс processedRef после логаута — иначе в той же SPA-сессии
   // (без reload) повторный OAuth-callback (?code=) не обработается.
@@ -59,10 +67,10 @@ const AuthInitializer = ({ children }) => {
       }
     };
 
-    if (!loading) {
+    if (hasOAuthCode || !loading) {
       processCallback();
     }
-  }, [location, handleAuthCallback, navigate, loading]);
+  }, [location, handleAuthCallback, navigate, loading, hasOAuthCode]);
 
   if (loading) {
     return <ProfileSkeleton />;

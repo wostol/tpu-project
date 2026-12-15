@@ -171,3 +171,192 @@
   color: var(--color-text-secondary);
   font-weight: var(--font-weight-medium);
 }
+
+/* ═══ Таймлайн статусов (спека 4, Э5 §3.6) + отмена + ошибки ═══ */
+
+.timelineBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.timelineTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--color-text-primary, #003466);
+}
+
+.timelineHint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-muted, #6c757d);
+}
+
+.timelineError {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.timelineRow {
+  display: grid;
+  grid-template-columns: 14px auto auto;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 9px 0 9px 4px;
+  position: relative;
+}
+
+.timelineRow:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 8.5px;
+  top: 22px;
+  bottom: -8px;
+  width: 2px;
+  background: rgba(11, 31, 51, 0.12);
+  border-radius: 2px;
+}
+
+.timelineDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-primary, #003466);
+  box-shadow: 0 0 0 3px rgba(0, 52, 102, 0.12);
+  align-self: center;
+}
+
+.timelineDate {
+  font-size: 12px;
+  color: var(--color-text-muted, #6c757d);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.timelineStatus {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--color-text-primary, #003466);
+}
+
+.timelineReason {
+  grid-column: 2 / -1;
+  font-size: 12.5px;
+  color: var(--color-text-muted, #6c757d);
+}
+
+.cancelBtn {
+  align-self: flex-start;
+  padding: 11px 18px;
+  min-height: 44px;
+  border: 1.5px solid rgba(214, 69, 69, 0.45);
+  border-radius: 99px;
+  background: transparent;
+  color: #d64545;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+
+.cancelBtn:hover {
+  background: #d64545;
+  color: #ffffff;
+}
+
+.cancelBtn:focus-visible {
+  outline: 2px solid #28be46;
+  outline-offset: 2px;
+}
+
+.cancelReasonLabel {
+  display: block;
+  margin: 4px 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(0, 29, 58, 0.74);
+}
+
+.cancelReasonInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  min-height: 42px;
+  border: 1px solid rgba(11, 31, 51, 0.22);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13.5px;
+  color: #001d3a;
+  background: #ffffff;
+}
+
+.cancelErrorText {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: #d64545;
+}
+
+.errorBlock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid rgba(214, 69, 69, 0.35);
+}
+
+.errorText {
+  margin: 0;
+  font-size: 13.5px;
+  color: #d64545;
+}
+
+.errorRetry {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  min-height: 42px;
+  border: 1.5px solid #003465;
+  border-radius: 99px;
+  background: transparent;
+  color: #003465;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.errorRetry:hover {
+  background: #003465;
+  color: #ffffff;
+}
+
+.ordersLink {
+  margin: 0;
+  font-size: 13px;
+}
+
+.ordersLink a {
+  color: var(--color-primary, #003466);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -504,12 +504,16 @@ const ShopPage = () => {
           <div className={styles.shopEmpty}>Товары скоро появятся</div>
         ) : (
           <>
-            <div className={styles.filterBar} role="tablist">
+            <div
+              className={styles.filterBar}
+              role="group"
+              aria-label="Фильтр по категориям"
+            >
               {categories.map((c) => (
                 <button
                   key={c.key}
-                  role="tab"
-                  aria-selected={activeCategory === c.key}
+                  type="button"
+                  aria-pressed={activeCategory === c.key}
                   className={`${styles.filterTab} ${
                     activeCategory === c.key ? styles.filterTabActive : ""
                   }`}

@@ -1,63 +1,99 @@
-@import url('./fonts.css'); 
+@import url("./fonts.css");
+
+/*
+ * Базовые токены user-site — ОДНА палитра бренда.
+ *
+ * F37 (P2, дизайн-аудит): раньше рядом с брендовыми цветами жили
+ * Bootstrap-алерты дефолтными hex-ами (#856404, #721c24, #004085,
+ * #d4edda…) и мёртвый блок «тёмной темы» (переменные без потребителей).
+ * Семантические состояния (успех/внимание/ошибка/инфо) теперь выведены
+ * из брендовых navy #003465 / green #29BE46, мёртвые переменные удалены.
+ */
 
 body {
   margin: 0;
-  /* font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif; */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+  font-family:
+    source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
 }
-:root {
-  /* Цвета */
-  --color-primary: #003466;
-  --color-primary-hover: #0056b3;
-  --color-primary-light: #e3f2fd;
-  --color-grad-sec: #0056b3;
-  --color-success:  #29BE46;
-  --color-grad-first: #207431;
 
-;
-  --color-success-bg: #d4edda;
-  
-  --color-warning: #856404;
-  --color-warning-bg: #fff3cd;
-  
-  --color-danger: #721c24;
-  --color-danger-bg: #f8d7da;
-  
-  --color-info: #004085;
-  --color-info-bg: #cce5ff;
-  
-  --color-gray: #383d41;
-  --color-gray-bg: #e2e3e5;
-  
+/* F25 (P2): глобальные стили главной страницы жили в inline <style>
+   внутри компонента — перенесены в базовый css. Плавный скролл по
+   якорям + входная анимация hero (отключается при reduced-motion). */
+html {
+  scroll-behavior: smooth;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tpu-enter {
+  animation: rise-in 0.7s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.tpu-enter-delay {
+  animation-delay: 0.12s;
+}
+
+.tpu-enter-delay-2 {
+  animation-delay: 0.22s;
+}
+
+:root {
+  /* ── Палитра бренда ──────────────────────────────────────────────── */
+  --color-primary: #003466;
+  --color-primary-hover: #002a52;
+  --color-primary-light: #e3eefc;
+
+  /* Семантика от бренда: успех — клубный зелёный,
+     ошибка — красный из токенов профиля, инфо — steel-синий. */
+  --color-success: #29be46;
+  --color-success-bg: rgba(41, 190, 70, 0.12);
+
+  --color-warning: #8a6116;
+  --color-warning-bg: #faf0d7;
+
+  --color-danger: #d64545;
+  --color-danger-bg: #fbe7e7;
+
+  --color-info: #1266b3;
+  --color-info-bg: #e3eefc;
+
+  --color-gray: #33404d;
+  --color-gray-bg: #e9edf2;
+
   --color-text-primary: #003466;
-  --color-text-secondary: #495057;
-  --color-text-muted: #6c757d;
-  
+  --color-text-secondary: #33404d;
+  --color-text-muted: #5c6b7a;
+
   --color-bg-white: #ffffff;
-  --color-bg-light: #f8f9fa;
+  --color-bg-light: #f5f7fa;
   --color-bg-card: #ffffff;
-  
-  /* Границы и тени */
+
+  /* ── Границы и тени ─────────────────────────────────────────────── */
   --border-radius-sm: 8px;
   --border-radius-md: 16px;
   --border-radius-lg: 20px;
   --border-radius-pill: 30px;
   --border-radius-badge: 20px;
-  
+
   --shadow-sm: 0px 0px 4px 0px rgba(0, 0, 0, 0.1);
   --shadow-md: 0px 4px 12px rgba(0, 52, 102, 0.08);
   --shadow-hover: 0px 2px 8px rgba(0, 52, 102, 0.1);
-  --shadow-active: 0px 0px 4px 2px #003466;
-  
-  /* Отступы */
+
+  /* ── Отступы ────────────────────────────────────────────────────── */
   --spacing-xs: 4px;
   --spacing-sm: 8px;
   --spacing-md: 12px;
@@ -65,9 +101,10 @@ code {
   --spacing-ti: 17px;
   --spacing-xl: 20px;
   --spacing-xxl: 30px;
-  
-  /* Шрифты */
-  --font-family-base: 'Kontora', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* ── Шрифты ─────────────────────────────────────────────────────── */
+  --font-family-base:
+    "Kontora", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-size-xs: 12px;
   --font-size-sm: 13px;
   --font-size-base: 14px;
@@ -76,13 +113,13 @@ code {
   --font-size-xl: 24px;
   --font-size-xxl: 36px;
   --font-size-title: 55px;
-  
+
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
-  
-  /* Анимации */
+
+  /* ── Анимации ───────────────────────────────────────────────────── */
   --transition-fast: 0.2s ease;
   --transition-normal: 0.3s ease;
 }
@@ -91,39 +128,13 @@ code {
    Базовые стили страницы
    ======================================== */
 
-
-/* Темная тема (опционально) */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg-primary: #1a202c;
-    --bg-secondary: #2d3748;
-    --bg-tertiary: #4a5568;
-    --text-primary: #f7fafc;
-    --text-secondary: #e2e8f0;
-    --text-tertiary: #cbd5e0;
-    --text-muted: #a0aec0;
-    --border-light: #4a5568;
-    --border-medium: #718096;
+/* Плавный скролл и входные анимации отключаются при reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
   }
-}
 
-
-/* Адаптивность */
-@media (max-width: 640px) {
-  :root {
-    --border-radius-sm: 12px;
-    --border-radius-md: 16px;
-    --border-radius-lg: 20px;
-    --border-radius-xl: 24px;
-    
-    --spacing-xl: 16px;
-    --spacing-2xl: 20px;
-    --spacing-3xl: 24px;
-    --spacing-4xl: 32px;
-    
-    --font-size-2xl: 20px;
-    --font-size-3xl: 24px;
-    --font-size-4xl: 28px;
-    --font-size-5xl: 32px;
+  .tpu-enter {
+    animation: none;
   }
 }

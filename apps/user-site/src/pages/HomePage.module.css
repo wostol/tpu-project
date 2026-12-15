@@ -228,47 +228,6 @@
 .heroLoginIcon {
   color: var(--green-soft);
 }
-.seasonStats {
-  margin-top: 48px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  border-top: 1px solid rgba(255, 255, 255, 0.35);
-  padding-top: 20px;
-}
-.seasonStat {
-  padding: 0 12px;
-  border-right: 1px solid rgba(255, 255, 255, 0.25);
-}
-.seasonStat:first-child {
-  padding-left: 0;
-}
-.seasonStat:last-child {
-  border-right: none;
-}
-.seasonValue {
-  font-family: var(--serif);
-  font-size: 30px;
-  font-weight: 700;
-  color: #fff;
-}
-@media (min-width: 768px) {
-  .seasonValue {
-    font-size: 38px;
-  }
-}
-.seasonLabel {
-  margin-top: 4px;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: rgba(255, 255, 255, 0.7);
-}
-@media (min-width: 768px) {
-  .seasonLabel {
-    font-size: 11px;
-  }
-}
-
 /* ---------- BENEFITS ---------- */
 .benefitsGrid {
   display: grid;
@@ -341,28 +300,6 @@
   background: var(--green);
   color: var(--blue);
 }
-.benefitNum {
-  font-family: var(--mono);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.15em;
-  color: var(--link);
-}
-.cardTitleSerif {
-  font-family: var(--serif);
-  font-size: 23px;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--blue);
-  margin: 0;
-}
-.benefitCopy {
-  margin-top: 12px;
-  font-size: 13px;
-  line-height: 24px;
-  color: var(--muted);
-}
-
 /* ---------- HOW ---------- */
 .howSection {
   background: var(--mint);
@@ -408,31 +345,6 @@
   align-items: center;
   justify-content: space-between;
 }
-.stepNum {
-  font-family: var(--mono);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.15em;
-  color: var(--link);
-}
-.stepIcon {
-  color: var(--blue);
-}
-.stepTitle {
-  margin-top: 32px;
-  font-family: var(--serif);
-  font-size: 25px;
-  font-weight: 700;
-  color: var(--blue);
-}
-.stepCopy {
-  margin-top: 12px;
-  max-width: 330px;
-  font-size: 13px;
-  line-height: 24px;
-  color: var(--muted);
-}
-
 /* ---------- EVENTS ---------- */
 .eventsGrid {
   margin-top: 40px;
@@ -621,23 +533,6 @@
     gap: 20px;
     padding: 20px 0;
   }
-}
-.levelNum {
-  display: flex;
-  width: 36px;
-  height: 36px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 50%;
-  color: #fff;
-  font-size: 10px;
-  font-weight: 900;
-}
-.levelNumLast {
-  border-color: var(--green);
-  background: var(--green);
-  color: var(--blue);
 }
 .levelThreshold {
   margin: 0;
@@ -914,4 +809,70 @@
 }
 .ctaBtn:hover {
   background: var(--blue-2);
+}
+
+/* ═══ Ревизия главной (slop + F21–F28): классы вместо инлайн-стилей ═══ */
+
+.eventsError {
+  grid-column: 1 / -1;
+  padding: 28px 24px;
+  border-radius: 14px;
+  border: 1px dashed rgba(255, 255, 255, 0.25);
+  background: rgba(6, 26, 46, 0.35);
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+
+.eventPointsLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.86);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Уровень в списке: порог · название · бонус (номер-кружок удалён) */
+.levelNameText {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.merchImg {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.merchPoints {
+  font-size: 12px;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.eventsNote a,
+.merchNote a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.eventsNote a:focus-visible,
+.merchNote a:focus-visible,
+.eyebrowLink:focus-visible,
+.levelsCtaLink:focus-visible,
+.ctaBtn:focus-visible,
+.heroLogin:focus-visible,
+.btnPrimary:focus-visible,
+.btnGhost:focus-visible,
+.eventBtn:focus-visible,
+.faqQuestion:focus-visible {
+  outline: 2px solid var(--green, #28be46);
+  outline-offset: 2px;
+  border-radius: 4px;
 }

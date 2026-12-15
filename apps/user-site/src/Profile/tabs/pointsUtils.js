@@ -90,22 +90,9 @@ export const formatDate = (iso) => {
   };
 };
 
-// Дата мероприятия: «15 мая, 15:00» (+ год, если не текущий)
-export const formatEventDate = (iso) => {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const date = d.toLocaleString("ru-RU", {
-    day: "numeric",
-    month: "long",
-  });
-  const time = d.toLocaleTimeString("ru-RU", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const year = d.getFullYear();
-  const nowYear = new Date().getFullYear();
-  return year !== nowYear ? `${date} ${year}, ${time}` : `${date}, ${time}`;
-};
+// Дата мероприятия «15 мая, 15:00» — общий форматтер в lib/format.js;
+// здесь только переэкспорт для существующих импортёров вкладок.
+export { formatEventDate } from "../../lib/format";
 
 /*
  * Родительный падеж названия уровня — для строки

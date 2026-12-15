@@ -333,3 +333,10 @@
     width: 48%;
   }
 }
+
+/* F11: карточка — настоящая ссылка: видимый focus-ring на клавиатуре */
+.card:focus-visible {
+  outline: 3px solid #28be46;
+  outline-offset: 3px;
+  border-radius: 14px;
+}

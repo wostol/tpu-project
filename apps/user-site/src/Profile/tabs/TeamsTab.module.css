@@ -1,0 +1,509 @@
+/* TeamsTab — «Команды» личного кабинета (UX-спека, раздел 5).
+   Токены наследуются с .profilePage (ProfileShell.module.css). */
+
+.teamsTab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-section, 24px);
+}
+
+.teamsSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+}
+
+.sectionTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 800;
+  color: var(--ink, #001d3a);
+}
+
+.pendingBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--accent, #28be46);
+  color: #001d3a;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.teamList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.teamCard {
+  padding: 16px 18px;
+  border-radius: var(--r-card, 12px);
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--hairline, rgba(11, 31, 51, 0.12));
+  box-shadow: var(--shadow-soft, 0 2px 8px rgba(11, 31, 51, 0.06));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.teamCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.teamCardTitles {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.teamName {
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 21px;
+  font-weight: 800;
+  color: var(--ink, #001d3a);
+}
+
+.teamEvent {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--steel, #1266b3);
+  text-decoration: none;
+}
+
+.teamEvent:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.teamSize {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 99px;
+  background: rgba(11, 31, 51, 0.05);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted, rgba(0, 29, 58, 0.74));
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Заявки капитану ─────────────────────────────────────────────────── */
+
+.pendingBlock {
+  padding: 12px 14px;
+  border-radius: var(--r-panel, 8px);
+  background: rgba(40, 190, 70, 0.06);
+  border: 1px solid rgba(40, 190, 70, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pendingLabel {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #1f7a38;
+}
+
+.pendingList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pendingRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.pendingName {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink, #001d3a);
+}
+
+.pendingDate {
+  font-size: 11.5px;
+  color: var(--faint, rgba(0, 29, 58, 0.64));
+  font-variant-numeric: tabular-nums;
+}
+
+.pendingActions {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.approveBtn,
+.rejectBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 13px;
+  min-height: 38px;
+  border-radius: 99px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.approveBtn {
+  border: 1.5px solid #1f9c46;
+  background: transparent;
+  color: #1f7a38;
+}
+
+.approveBtn:hover {
+  background: #1f9c46;
+  color: #ffffff;
+}
+
+.rejectBtn {
+  border: 1.5px solid rgba(214, 69, 69, 0.45);
+  background: transparent;
+  color: #d64545;
+}
+
+.rejectBtn:hover {
+  background: #d64545;
+  color: #ffffff;
+}
+
+.approveBtn:focus-visible,
+.rejectBtn:focus-visible {
+  outline: 2px solid var(--accent, #28be46);
+  outline-offset: 2px;
+}
+
+.approveBtn:disabled,
+.rejectBtn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+/* ── Состав ──────────────────────────────────────────────────────────── */
+
+.memberList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.memberRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.memberName {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink, #001d3a);
+}
+
+.captainChip {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--navy, #003465);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.memberDate {
+  font-size: 11.5px;
+  color: var(--faint, rgba(0, 29, 58, 0.64));
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Членства ────────────────────────────────────────────────────────── */
+
+.membershipStatus {
+  padding: 5px 12px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status_pending {
+  background: rgba(18, 102, 179, 0.1);
+  color: #1266b3;
+}
+
+.status_approved {
+  background: rgba(40, 190, 70, 0.12);
+  color: #1f7a38;
+}
+
+.status_rejected {
+  background: rgba(214, 69, 69, 0.1);
+  color: #d64545;
+}
+
+.status_left {
+  background: rgba(11, 31, 51, 0.06);
+  color: var(--muted, rgba(0, 29, 58, 0.74));
+}
+
+.membershipMeta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12.5px;
+  color: var(--muted, rgba(0, 29, 58, 0.74));
+}
+
+.membershipCaptain {
+  font-weight: 600;
+}
+
+.membershipDecided {
+  color: var(--faint, rgba(0, 29, 58, 0.64));
+  font-variant-numeric: tabular-nums;
+}
+
+.leaveBtn {
+  align-self: flex-start;
+  padding: 9px 16px;
+  min-height: 40px;
+  border: 1px solid var(--hairline-strong, rgba(11, 31, 51, 0.22));
+  border-radius: 99px;
+  background: transparent;
+  color: var(--muted, rgba(0, 29, 58, 0.74));
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.leaveBtn:hover {
+  border-color: rgba(214, 69, 69, 0.45);
+  color: #d64545;
+}
+
+.leaveBtn:focus-visible {
+  outline: 2px solid var(--accent, #28be46);
+  outline-offset: 2px;
+}
+
+/* ── Создание команды ────────────────────────────────────────────────── */
+
+.createHint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 14px 18px;
+  border-radius: var(--r-card, 12px);
+  border: 1px dashed var(--hairline-strong, rgba(11, 31, 51, 0.22));
+}
+
+.createHintText {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted, rgba(0, 29, 58, 0.74));
+}
+
+.createHintLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  min-height: 40px;
+  border-radius: 99px;
+  background: var(--navy, #003465);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.createHintLink:hover {
+  background: var(--navy-mid, #002a52);
+}
+
+.createHintLink:focus-visible {
+  outline: 2px solid var(--accent, #28be46);
+  outline-offset: 2px;
+}
+
+/* ── Пусто / ошибка / скелетон ───────────────────────────────────────── */
+
+.teamsEmpty {
+  padding: 34px 24px;
+  border-radius: var(--r-card, 12px);
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--hairline, rgba(11, 31, 51, 0.12));
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.teamsEmptyTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ink, #001d3a);
+}
+
+.teamsEmptyText {
+  margin: 0;
+  max-width: 52ch;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted, rgba(0, 29, 58, 0.74));
+}
+
+.teamsEmptyCta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 11px 20px;
+  min-height: 44px;
+  border-radius: 99px;
+  background: var(--navy, #003465);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.teamsEmptyCta:hover {
+  background: var(--navy-mid, #002a52);
+}
+
+.teamsError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 18px 20px;
+  border-radius: var(--r-card, 12px);
+  background: var(--surface, #ffffff);
+  border: 1px solid rgba(214, 69, 69, 0.35);
+}
+
+.teamsErrorText {
+  margin: 0;
+  font-size: 13.5px;
+  color: #d64545;
+}
+
+.teamsErrorRetry {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  min-height: 42px;
+  border: 1.5px solid var(--navy, #003465);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--navy, #003465);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.teamsErrorRetry:hover {
+  background: var(--navy, #003465);
+  color: #ffffff;
+}
+
+.actionError {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--r-panel, 8px);
+  background: rgba(214, 69, 69, 0.08);
+  border: 1px solid rgba(214, 69, 69, 0.3);
+  font-size: 13px;
+  color: #d64545;
+}
+
+.skeleton {
+  display: block;
+  border-radius: var(--r-card, 12px);
+  background: linear-gradient(
+    100deg,
+    rgba(11, 31, 51, 0.06) 40%,
+    rgba(11, 31, 51, 0.12) 50%,
+    rgba(11, 31, 51, 0.06) 60%
+  );
+  background-size: 200% 100%;
+  animation: teamsSkeletonWave 1.4s ease-in-out infinite;
+}
+
+.skeletonCard {
+  height: 148px;
+}
+
+@keyframes teamsSkeletonWave {
+  0%,
+  100% {
+    background-position: 100% 0;
+  }
+  50% {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}

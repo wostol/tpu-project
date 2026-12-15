@@ -2,7 +2,9 @@ import React, { useCallback, useState } from "react";
 import styles from "./PointsTab.module.css";
 import PointsHistory from "./PointsHistory";
 import { useProfileData } from "../ProfileDataContext";
-import { pluralizePoints } from "./pointsUtils";
+import { pluralizePoints, formatBonus } from "./pointsUtils";
+import { apiDownload } from "../../auth/apiClient";
+import { Info, ArrowDown } from "./icons";
 
 const FILTERS = [
   { key: "all", label: "Все" },
@@ -11,22 +13,35 @@ const FILTERS = [
 ];
 
 /*
- * Вкладка «Баллы» — лента операций по дням с бегущим балансом.
+ * Вкладка «Баллы» — валюта клуба (UX-спека, раздел 2).
  *
- * Что осталось от прежней версии: сводная полоса (баланс / накопленный
- * итог / уровень / бонус к физ-ре) и делегирование пагинации в PointsHistory.
+ * Сводная полоса (доступно · накоплено итог · уровень · % физ-ры),
+ * сегмент-контроль со счётчиками + селект месяца, лента операций
+ * по дням с бегущим балансом (PointsHistory).
  *
- * Что новое: сегмент-контроль со счётчиками и селект месяца лежат здесь,
- * а сам фильтр применяется к загруженным операциям внутри PointsHistory.
- * Счётчики и список месяцев PointsHistory отдаёт наверх через onStats —
- * чтобы сегмент-контроль показывал реальные числа без повторного запроса.
- *
- * Поля уровня читаются в camelCase (bonusPercent), как в модели Prisma.
+ * Блок физ-ре — справка: «за семестр +N» (physEdBonusSemester) и
+ * «за всё время +M» (physEdBonus) из /profile/me; кнопка «Скачать
+ * справку (xlsx)» видна только ролям, которым разрешён отчёт
+ * (GET /reports/phys-ed-bonus — ADMIN/PF); студенту — честная строка,
+ * где брать справку, без фейковой кнопки.
  */
+
+const REPORT_ROLES = ["ADMIN", "PF"];
+
 const PointsTab = () => {
-  const { totalPoints, lifetimePoints, currentLevel, user } = useProfileData();
+  const {
+    totalPoints,
+    lifetimePoints,
+    currentLevel,
+    user,
+    profile,
+    physEdBonus,
+    physEdBonusSemester,
+  } = useProfileData();
   const [filter, setFilter] = useState("all");
   const [month, setMonth] = useState("all");
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportError, setReportError] = useState(null);
   const [stats, setStats] = useState({
     all: 0,
     income: 0,
@@ -38,8 +53,27 @@ const PointsTab = () => {
   // (physEdBonusPercent фиксируется LevelUpHandler'ом при переходе уровня);
   // 0 = уровень не зафиксирован — динамический расчёт, как раньше.
   const bonusPercent =
-    Number(user?.physEdBonusPercent) || Number(currentLevel?.bonusPercent) || 0;
+    Number(profile?.physEdBonusPercent) ||
+    Number(user?.physEdBonusPercent) ||
+    Number(currentLevel?.bonusPercent) ||
+    0;
   const levelColor = currentLevel?.color || "#003465";
+
+  const canDownloadReport = REPORT_ROLES.includes(user?.role);
+
+  const downloadReport = async () => {
+    setReportBusy(true);
+    setReportError(null);
+    try {
+      await apiDownload("/reports/phys-ed-bonus?format=xlsx", {
+        fallbackName: "phys-ed-bonus.xlsx",
+      });
+    } catch (e) {
+      setReportError(e?.message || "Не удалось скачать отчёт");
+    } finally {
+      setReportBusy(false);
+    }
+  };
 
   const handleStats = useCallback((next) => {
     setStats((prev) =>
@@ -95,6 +129,50 @@ const PointsTab = () => {
           <span className={styles.pointsStatsValue}>+{bonusPercent}%</span>
         </span>
       </div>
+
+      {/* Блок физ-ре — справка (спека, раздел 2.4) */}
+      <section
+        className={styles.physEdBlock}
+        aria-label="Зачёт по физическому воспитанию"
+      >
+        <div className={styles.physEdMain}>
+          <p className={styles.physEdLabel}>
+            Зачёт по физическому воспитанию
+            {bonusPercent > 0 && (
+              <span className={styles.physEdPercent}>+{bonusPercent}%</span>
+            )}
+          </p>
+          <p className={styles.physEdValue}>
+            За семестр +{formatBonus(physEdBonusSemester)}
+            <span className={styles.physEdSub}>
+              {" "}
+              · за всё время +{formatBonus(physEdBonus)}
+            </span>
+          </p>
+        </div>
+        {canDownloadReport ? (
+          <button
+            type="button"
+            className={styles.physEdDownload}
+            onClick={downloadReport}
+            disabled={reportBusy}
+          >
+            <ArrowDown size={14} />
+            {reportBusy ? "Готовим…" : "Скачать справку (xlsx)"}
+          </button>
+        ) : (
+          <p className={styles.physEdNote}>
+            <Info size={13} />
+            Справку для кафедры готовит спортклуб — обратитесь к куратору
+            программы.
+          </p>
+        )}
+        {reportError && (
+          <p className={styles.physEdError} role="alert">
+            {reportError}
+          </p>
+        )}
+      </section>
 
       {/* Тулбар: сегмент-контроль + селект месяца */}
       <div className={styles.pointsToolbar}>
@@ -160,7 +238,7 @@ const PointsTab = () => {
       </span>
 
       <PointsHistory
-        pageSize={10}
+        pageSize={20}
         filter={filter}
         month={month}
         onStats={handleStats}
