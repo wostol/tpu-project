@@ -883,7 +883,10 @@ async function main(): Promise<void> {
       data: {
         name: "Кепка с логотипом",
         description: "Классическая кепка с вышивкой, размер регулируется",
-        image: "/uploads/shop/cap.webp",
+        // Аудит ассетов: файл cap.webp на самом деле содержит ФОТО КРУЖКИ
+        // (кепка «носила» чужую картинку). Фото кепки появится после
+        // съёмки — до тех пор честный глиф (козырёк, вид сбоку).
+        image: null,
         price: 1450,
         points: 850,
         categoryId: accessories.id,
@@ -893,7 +896,9 @@ async function main(): Promise<void> {
       data: {
         name: "Кружка «Львы»",
         description: "Фирменная кружка 350 мл",
-        image: "/uploads/shop/mug.webp",
+        // Настоящее фото кружки лежит в исторически названном cap.webp
+        // (файл проверен визуально) — отдаём его законному владельцу.
+        image: "/uploads/shop/cap.webp",
         price: 700,
         points: 400,
         categoryId: accessories.id,
@@ -1964,8 +1969,10 @@ async function main(): Promise<void> {
         message:
           "Команда «Томичи» на стритбольный марафон создана. Ждите заявок от участников.",
         type: "success",
+        // linkId — id МЕРОПРИЯТИЯ: диплинк открывает страницу события,
+        // где живёт команда (раньше вёл в личный кабинет).
         linkType: "team",
-        linkId: tomichi.id,
+        linkId: e2.id,
         createdAt: daysFromNow(-4),
       },
       {
@@ -1975,7 +1982,7 @@ async function main(): Promise<void> {
           "Дмитрий Сидоров подал заявку на вступление в «Томичи». Рассмотрите её на странице мероприятия.",
         type: "team_request",
         linkType: "team",
-        linkId: tomichi.id,
+        linkId: e2.id,
         dedupeKey: `team_${tomichi.id}_request_${fan.id}`,
         createdAt: daysFromNow(-2),
       },
@@ -2017,8 +2024,10 @@ async function main(): Promise<void> {
         message:
           "Игорь Волков подал заявку в «Снежные барсы». Рассмотрите её на странице мероприятия.",
         type: "team_request",
+        // linkId — id мероприятия e3 (волейбол): диплинк открывает
+        // страницу события, где капитан рассматривает заявку.
         linkType: "team",
-        linkId: barss.id,
+        linkId: e3.id,
         dedupeKey: `team_${barss.id}_request_${igor.id}`,
         createdAt: daysFromNow(-2),
       },

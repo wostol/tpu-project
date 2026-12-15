@@ -26,3 +26,14 @@ export const pluralizeGoods = (n) => {
   if (m10 >= 2 && m10 <= 4) return "товара";
   return "товаров";
 };
+
+/** 1 позиция / 2 позиции / 5 позиций (аудит корзины: позиции ≠ штуки). */
+export const pluralizePositions = (n) => {
+  const abs = Math.abs(n);
+  const m10 = abs % 10;
+  const m100 = abs % 100;
+  if (m100 >= 11 && m100 <= 14) return "позиций";
+  if (m10 === 1) return "позиция";
+  if (m10 >= 2 && m10 <= 4) return "позиции";
+  return "позиций";
+};

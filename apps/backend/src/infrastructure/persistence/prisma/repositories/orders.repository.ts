@@ -68,6 +68,15 @@ export class PrismaOrdersRepository implements OrdersRepositoryPort {
     return orders.map(this.toRow);
   }
 
+  /** Аудит корзины §6: заказ по ключу идемпотентности checkout. */
+  async findOrderByIdempotencyKey(key: string): Promise<OrderRow | null> {
+    const order = await this.db.order.findUnique({
+      where: { idempotencyKey: key },
+      include: this.includeFull,
+    });
+    return order ? this.toRow(order) : null;
+  }
+
   async createOrder(input: CreateOrderInput): Promise<OrderRow> {
     const statusId = await this.statusIdByCode(input.status);
 
@@ -90,6 +99,7 @@ export class PrismaOrdersRepository implements OrdersRepositoryPort {
         number,
         pickupPointId: point.id,
         pickupAddress: point.address,
+        idempotencyKey: input.idempotencyKey ?? null,
         items: {
           create: input.items.map((i) => ({
             productId: i.productId,

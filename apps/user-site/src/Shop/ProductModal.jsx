@@ -3,17 +3,24 @@ import { Link } from "react-router-dom";
 import styles from "./ShopPage.module.css";
 import SafeImage from "../components/ui/SafeImage";
 import ProductGlyph from "./ProductGlyph";
-import { imageUrl } from "../config";
+import { mediaForColor } from "./productMedia";
 import { formatPoints } from "../lib/plural";
 
 /**
- * ProductModal — детальная карточка товара «крупнее» (новый дизайн, Р1).
- * Слева — крупное фото, справа: описание, наличие, цена в баллах (≈ ₽),
- * выбор цвета и размера (варианты с остатками), количество, «Таблица
- * размеров» для одежды, точка выдачи, состояние «не хватает баллов».
+ * ProductModal — детальная карточка товара «крупнее».
+ *
+ * Аудит (мобильная ревизия + P0):
+ *   • всё содержимое — на одном экране, без прокрутки: окно шире
+ *     (до 960px), медиа — в рамке, покупки (степпер + кнопка) — одной
+ *     строкой, компактные отступы;
+ *   • изображение СЛЕДУЕТ за выбранным цветом (mediaForColor): у
+ *     мультицветных товаров без фото по цветам — силуэт в цвете;
+ *   • размер — одна модель: склад на варианте (размер × цвет), чипы
+ *     дизейблят нулевые, начальный цвет приходит с карточки.
  */
 const ProductModal = ({
   product,
+  initialColorId = null,
   userPoints,
   onClose,
   onAdd,
@@ -40,14 +47,26 @@ const ProductModal = ({
   }, [variants]);
   const hasRealSizes = sizes.some((v) => v.sizeCode !== "none");
 
-  const [selectedColorId, setSelectedColorId] = useState(
-    hasColors ? colors[0].colorId : null,
-  );
+  // Начальный цвет — с карточки (та же непрерывность выбора), иначе
+  // первый цвет с остатком.
+  const [selectedColorId, setSelectedColorId] = useState(() => {
+    if (!hasColors) return null;
+    if (
+      initialColorId != null &&
+      colors.some((c) => c.colorId === initialColorId)
+    ) {
+      return initialColorId;
+    }
+    const withStock = colors.find((c) =>
+      variants.some((v) => v.colorId === c.colorId && v.stock > 0),
+    );
+    return withStock?.colorId ?? colors[0].colorId;
+  });
   // Начальный размер: единственный «без размера» — он; для одежды —
-  // первый размер с остатком (пользователь может сменить кликом).
+  // первый размер с остатком выбранного цвета (пользователь может сменить).
   const initialVariant =
     variants.find(
-      (v) => (!hasColors || v.colorId === colors[0]?.colorId) && v.stock > 0,
+      (v) => (!hasColors || v.colorId === selectedColorId) && v.stock > 0,
     ) ?? null;
   const [selectedSizeId, setSelectedSizeId] = useState(
     !hasRealSizes && sizes.length === 1
@@ -101,6 +120,7 @@ const ProductModal = ({
   }, [selectedColorId, selectedSizeId]);
 
   const stock = selectedVariant ? selectedVariant.stock : 0;
+  const selectedColor = colors.find((c) => c.colorId === selectedColorId);
   const notEnough = userPoints != null ? product.points - userPoints : null;
 
   const canAdd =
@@ -113,6 +133,16 @@ const ProductModal = ({
     onAdd(product, selectedVariant, Math.min(quantity, stock));
     onClose();
   };
+
+  /* Наличие — только новости (аудит §2.4): «Осталось N» и «Нет».
+     Константное «В наличии» не несло информации. */
+  const availability = !selectedVariant
+    ? null
+    : stock > 0 && stock <= 5
+      ? `Осталось ${stock} ${stock === 1 ? "штука" : "шт."}`
+      : stock === 0
+        ? "Нет в наличии"
+        : null;
 
   return (
     <div className={styles.modalOverlay} onClick={onClose} role="dialog">
@@ -129,44 +159,30 @@ const ProductModal = ({
           ×
         </button>
 
+        {/* Медиа: светлый фон + РАМКА вокруг фото/глифа (запрос владельца:
+            «рамку на контейнер с фотографией»). Изображение следует за
+            выбранным цветом. */}
         <div className={styles.modalMedia}>
-          <SafeImage
-            src={imageUrl(product.image)}
-            alt={product.name}
-            className={styles.modalImage}
-            fallback={
-              <ProductGlyph
-                name={product.name}
-                colorHex={
-                  variants.find((v) => v.colorId === selectedColorId)
-                    ?.colorHex ?? null
-                }
-                size={200}
-                className={styles.modalGlyph}
-              />
-            }
-          />
+          <div className={styles.modalMediaFrame}>
+            <SafeImage
+              src={mediaForColor(product, selectedColorId)}
+              alt={product.name}
+              className={styles.modalImage}
+              fallback={
+                <ProductGlyph
+                  name={product.name}
+                  colorHex={selectedColor?.colorHex ?? null}
+                  size={180}
+                  className={styles.modalGlyph}
+                />
+              }
+            />
+          </div>
         </div>
 
         <div className={styles.modalBody}>
           <h2 className={styles.modalTitle}>{product.name}</h2>
           <p className={styles.modalDescription}>{product.description}</p>
-
-          <div className={styles.modalAvailability}>
-            {selectedVariant == null ? (
-              <span className={styles.outOfStock}>
-                Выберите размер, чтобы увидеть наличие
-              </span>
-            ) : stock > 5 ? (
-              <span className={styles.inStock}>В наличии</span>
-            ) : stock > 0 ? (
-              <span className={styles.lowStock}>
-                Осталось {stock} {stock === 1 ? "штука" : "штук"}
-              </span>
-            ) : (
-              <span className={styles.outOfStock}>Нет в наличии</span>
-            )}
-          </div>
 
           <div className={styles.modalPrice}>
             <span className={styles.modalPricePoints}>
@@ -177,6 +193,13 @@ const ProductModal = ({
                 розница ≈ {product.price.toLocaleString("ru-RU")} ₽
               </span>
             ) : null}
+            {availability && (
+              <span
+                className={stock === 0 ? styles.outOfStock : styles.lowStock}
+              >
+                {availability}
+              </span>
+            )}
           </div>
 
           {hasColors && (
@@ -208,12 +231,10 @@ const ProductModal = ({
 
           {hasRealSizes && (
             <div className={styles.optionGroup}>
-              <span className={styles.optionLabel}>
-                Размер{" "}
-                {selectedVariant?.colorName
-                  ? `(${selectedVariant.colorName.toLowerCase()})`
-                  : ""}
-              </span>
+              {/* Размер — единая модель: склад на варианте (цвет × размер),
+                  чипы показывают наличие выбранного цвета и дизейблят
+                  нулевые — без второй модели «пожелание». */}
+              <span className={styles.optionLabel}>Размер</span>
               <div className={styles.sizeChips}>
                 {sizesForColor.map((v) => (
                   <button
@@ -231,19 +252,20 @@ const ProductModal = ({
                     {v.sizeName}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  className={styles.sizeTableButton}
+                  onClick={onOpenSizeTable}
+                >
+                  Таблица размеров
+                </button>
               </div>
-              <button
-                type="button"
-                className={styles.sizeTableButton}
-                onClick={onOpenSizeTable}
-              >
-                Таблица размеров
-              </button>
             </div>
           )}
 
-          <div className={styles.optionGroup}>
-            <span className={styles.optionLabel}>Количество</span>
+          {/* Покупка одной строкой: степпер (с честным лимитом остатка)
+              + кнопка с ценой. */}
+          <div className={styles.modalBuyRow}>
             <div className={styles.qtyStepper}>
               <button
                 type="button"
@@ -264,41 +286,45 @@ const ProductModal = ({
               >
                 +
               </button>
+              {stock > 0 && stock <= 99 && (
+                <span className={styles.qtyMax}>из {stock}</span>
+              )}
             </div>
+            <button
+              type="button"
+              className={`${styles.modalAddBtn} ${!canAdd ? styles.modalAddBtnDisabled : ""}`}
+              onClick={handleAdd}
+              disabled={!canAdd}
+            >
+              {canAdd
+                ? `В корзину · ${formatPoints(product.points * quantity)}`
+                : selectedVariant != null
+                  ? "Нет в наличии"
+                  : hasRealSizes
+                    ? "Выберите размер"
+                    : "Нет в наличии"}
+            </button>
           </div>
 
           <div className={styles.modalPickup}>
             <span className={styles.modalPickupTitle}>Самовывоз</span>
             <p>
-              Забрать заказ можно в спортклубе ТПУ (пр. Ленина, 30) или в ФОЦ
-              (ул. Карпова, 4), г. Томск. Точка выдачи выбирается при оформлении
-              заказа.
+              Спортклуб ТПУ (пр. Ленина, 30) или ФОЦ (ул. Карпова, 4), Томск.
+              Точка выбирается при оформлении заказа.
             </p>
           </div>
 
           {notEnough != null && notEnough > 0 && (
             <div className={styles.notEnough}>
-              <span>Не хватает {formatPoints(notEnough)}</span>
+              <span className={styles.notEnoughText}>
+                Не хватает {formatPoints(notEnough)} — заказ можно оформить,
+                когда баллы появятся
+              </span>
               <Link to="/events" className={styles.earnLink}>
-                Пойти на мероприятие и заработать баллы →
+                Пойти на мероприятие и заработать баллы
               </Link>
             </div>
           )}
-
-          <button
-            type="button"
-            className={`${styles.modalAddBtn} ${!canAdd ? styles.modalAddBtnDisabled : ""}`}
-            onClick={handleAdd}
-            disabled={!canAdd}
-          >
-            {canAdd
-              ? `В корзину · ${formatPoints(product.points * quantity)}`
-              : selectedVariant != null
-                ? "Нет в наличии"
-                : hasRealSizes
-                  ? "Выберите размер"
-                  : "Нет в наличии"}
-          </button>
 
           <p className={styles.modalHint}>
             Размер и цвет можно изменить в корзине перед оформлением. Оплата —

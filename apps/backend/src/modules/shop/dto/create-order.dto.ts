@@ -3,6 +3,8 @@ import {
   IsArray,
   ArrayNotEmpty,
   IsInt,
+  IsUUID,
+  MaxLength,
   Min,
   ValidateNested,
   IsOptional,
@@ -33,6 +35,14 @@ export class CreateOrderDto {
   /** Э5 (D17): активная точка выдачи (список — GET /api/shop/pickup-points). */
   @IsInt()
   pickupPointId!: number;
+
+  /** Аудит корзины (§6): ключ идемпотентности. Повтор запроса с тем же
+   *  ключом не создаёт второй заказ и не списывает баллы повторно —
+   *  сервер возвращает уже оформленный. UUID генерирует клиент. */
+  @IsOptional()
+  @IsUUID()
+  @MaxLength(64)
+  idempotencyKey?: string;
 }
 
 /** Отклик GET /api/shop/pickup-points (Э5, D17). */

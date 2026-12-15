@@ -49,6 +49,9 @@ export interface CreateOrderInput {
   status: string;
   /** D17: обязательная активная точка выдачи. */
   pickupPointId: number;
+  /** Аудит корзины §6: ключ идемпотентности checkout от клиента.
+   *  Повтор запроса с тем же ключом не создаёт второй заказ. */
+  idempotencyKey?: string | null;
   items: Array<{
     productId: number | null;
     variantId: number | null;
@@ -87,6 +90,9 @@ export interface OrdersRepositoryPort {
    * репозиторий (advisory-lock по году внутри транзакции UoW).
    */
   createOrder(input: CreateOrderInput): Promise<OrderRow>;
+
+  /** Аудит корзины §6: заказ по ключу идемпотентности checkout. */
+  findOrderByIdempotencyKey(key: string): Promise<OrderRow | null>;
   /**
    * Э5: перевод статуса + строка таймлайна + cancelReason при отмене.
    */

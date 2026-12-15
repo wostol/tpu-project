@@ -154,6 +154,10 @@ export class ProfileService {
         ? {
             id: currentLevel.id,
             name: currentLevel.name,
+            // Аудит корзины (§6): машинный код уровня — фронту нужен для
+            // превью скидки «Платинового льва» (B-021) на экране корзины;
+            // решение о скидке всё равно остаётся за сервером на checkout.
+            code: currentLevel.code,
             min_points: currentLevel.minPoints,
             color: currentLevel.color,
             bonus_percent: currentLevel.bonusPercent,

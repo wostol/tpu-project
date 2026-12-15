@@ -82,6 +82,7 @@ export class ShopController {
       userId,
       dto.items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
       dto.pickupPointId,
+      dto.idempotencyKey,
     );
     return this.orderMapper.toDetail(order);
   }

@@ -137,13 +137,15 @@ const AvatarMenu = ({ user, onLogout }) => {
                 className="avatar-menu__item"
                 onClick={() => go("/favorites")}
               >
+                {/* Календарь, а не сердце: «Мои мероприятия» — расписание
+                    событий, сердце — словарь избранного (аудит P1). */}
                 <svg
                   className="avatar-menu__icon"
-                  viewBox="0 0 32 30"
+                  viewBox="0 0 24 24"
                   aria-hidden="true"
                   focusable="false"
                 >
-                  <use href="#icon-heart" />
+                  <use href="#icon-calendar" />
                 </svg>
                 Мои мероприятия
               </button>

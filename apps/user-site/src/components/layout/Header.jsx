@@ -117,6 +117,7 @@ const Header = () => {
   const actionsIndicatorRef = useRef(null);
   const overlayRef = useRef(null);
   const burgerRef = useRef(null);
+  const quickRef = useRef(null);
 
   const syncRef = useRef(null);
   const isFirstRun = useRef(true);
@@ -244,15 +245,20 @@ const Header = () => {
   }, [isMobile, isMenuOpen]);
 
   /* ---------- inert: drawer вне a11y-дерева, когда закрыт; ----------
-     когда открыт — бренд в панели «за диалогом» не фокусируется. */
+     когда открыт — бренд и быстрый кластер в баре «за диалогом»
+     не фокусируются (панель с overlay их перекрывает). */
   useEffect(() => {
     const nav = navRef.current;
     const brand = brandRef.current;
+    const quick = quickRef.current;
+    const hidden = isMobile && isMenuOpen;
     if (nav) nav.inert = isMobile && !isMenuOpen;
-    if (brand) brand.inert = isMobile && isMenuOpen;
+    if (brand) brand.inert = hidden;
+    if (quick) quick.inert = hidden;
     return () => {
       if (nav) nav.inert = false;
       if (brand) brand.inert = false;
+      if (quick) quick.inert = false;
     };
   }, [isMobile, isMenuOpen]);
 
@@ -575,42 +581,74 @@ const Header = () => {
         разрыва (margin-inline:auto через flex:1) — осмысленная пауза
         вместо линии, прилипшей к правому кластеру. В drawer скрыт. */}
       <span className="nav-divider" aria-hidden="true" />
-      {/* Личные действия (аудит §3): иконки без текста — [колокол][корзина][аватар].
-          «Мои мероприятия» и «Профиль» свёрнуты в меню аватара на десктопе
-          и развёрнуты отдельной группой в drawer (ниже). Баланс в шапку
-          сайта не выносим — он живёт на страницах магазина/корзины. */}
-      <ul className="nav-group nav-group--actions" ref={actionsGroupRef}>
-        <li
-          className="nav-indicator"
-          ref={actionsIndicatorRef}
-          aria-hidden="true"
-        />
-        <li className="nav-group__item">
-          {/* Р3 (F-132): колокольчик — только для авторизованных.
-              Подпись — только в мобильном drawer. */}
-          {isAuthenticated && <NotificationsBell showLabel={isMobile} />}
-        </li>
-        <li className="nav-group__item">
-          <Pill
-            to="/cart"
-            icon="icon-cart"
-            label="Корзина"
-            active={location.pathname === "/cart"}
-            badge={cartCount}
-            onClick={closeMenu}
+      {/* Личные действия — ТОЛЬКО ДЕСКТОП (аудит §3): иконки без текста —
+          [колокол][корзина][аватар]. На мобиле колокол и корзина живут
+          в самом баре шапки (header-quick), чтобы бейджи были видны без
+          открытия drawer; «Мои мероприятия»/«Профиль» — в личной группе
+          drawer. Баланс в шапку сайта не выносим — он живёт на страницах
+          магазина/корзины (решение владельца). */}
+      {!isMobile && (
+        <ul className="nav-group nav-group--actions" ref={actionsGroupRef}>
+          <li
+            className="nav-indicator"
+            ref={actionsIndicatorRef}
+            aria-hidden="true"
           />
-        </li>
-        <li className="nav-group__item">
-          {isAuthenticated ? (
-            <AvatarMenu user={user} onLogout={handleLogoutClick} />
-          ) : (
+          <li className="nav-group__item">
+            {/* Р3 (F-132): колокольчик — только для авторизованных. */}
+            {isAuthenticated && <NotificationsBell />}
+          </li>
+          <li className="nav-group__item">
+            <Pill
+              to="/cart"
+              icon="icon-cart"
+              label="Корзина"
+              active={location.pathname === "/cart"}
+              badge={cartCount}
+              onClick={closeMenu}
+            />
+          </li>
+          <li className="nav-group__item">
+            {isAuthenticated ? (
+              <AvatarMenu user={user} onLogout={handleLogoutClick} />
+            ) : (
+              <button
+                type="button"
+                data-pill=""
+                className="pill pill--cta"
+                onClick={handleLoginClick}
+                aria-label="Войти"
+                data-tip="Войти"
+              >
+                <span className="pill__icon" aria-hidden="true">
+                  <svg
+                    className="pill__svg"
+                    width={22}
+                    height={22}
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <use href="#icon-login" />
+                  </svg>
+                </span>
+                <span className="pill__label">Войти</span>
+              </button>
+            )}
+          </li>
+        </ul>
+      )}
+
+      {/* Гость на мобиле: колокола и корзины в drawer нет (они в баре
+          шапки), но нужен вход — CTA внизу панели. */}
+      {isMobile && !isAuthenticated && (
+        <ul className="nav-group nav-group--actions">
+          <li className="nav-group__item">
             <button
               type="button"
               data-pill=""
               className="pill pill--cta"
               onClick={handleLoginClick}
-              aria-label="Войти"
-              data-tip="Войти"
             >
               <span className="pill__icon" aria-hidden="true">
                 <svg
@@ -626,19 +664,20 @@ const Header = () => {
               </span>
               <span className="pill__label">Войти</span>
             </button>
-          )}
-        </li>
-      </ul>
+          </li>
+        </ul>
+      )}
 
       {/* Личное меню в drawer (мобильный): на десктопе это меню аватара,
           здесь разворачиваем его списком — вложенный дропдаун в drawer
-          не нужен. Активность профиля — с учётом ?tab=. */}
+          не нужен. Активность профиля — с учётом ?tab=. Иконка «Мои
+          мероприятия» — календарь (аудит: сердце — словарь избранного). */}
       {isMobile && isAuthenticated && (
         <ul className="nav-group nav-group--personal">
           <li className="nav-group__item">
             <Pill
               to="/favorites"
-              icon="icon-heart"
+              icon="icon-calendar"
               label="Мои мероприятия"
               active={location.pathname === "/favorites"}
               onClick={closeMenu}
@@ -736,6 +775,25 @@ const Header = () => {
       <div className="header__container">
         <div className="header__inner">
           {brand}
+
+          {/* Мобильный быстрый кластер (ревизия): колокол с бейджем и
+              корзина живут прямо в баре шапки — раньше они были внутри
+              drawer, из-за чего бейдж уведомлений не был виден и не
+              обновлялся до открытия меню. Иконки 44px, бейджи на углу
+              целей; при открытом drawer кластер гасится через inert. */}
+          {isMobile && (
+            <div className="header-quick" ref={quickRef}>
+              {isAuthenticated && <NotificationsBell />}
+              <Pill
+                to="/cart"
+                icon="icon-cart"
+                label="Корзина"
+                active={location.pathname === "/cart"}
+                badge={cartCount}
+                onClick={closeMenu}
+              />
+            </div>
+          )}
 
           <button
             type="button"

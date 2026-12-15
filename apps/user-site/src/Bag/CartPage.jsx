@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import styles from "./CartPage.module.css";
@@ -17,20 +17,66 @@ import {
   useNotifications,
 } from "../components/ui/Notification";
 import { error as logError } from "../lib/logger";
-import { formatPoints, pluralizePoints } from "../lib/plural";
+import {
+  formatPoints,
+  pluralizePoints,
+  pluralizePositions,
+} from "../lib/plural";
 import {
   useCartStore,
   migrateLegacyCart,
   cartTotalCount,
 } from "../Shop/cartStore";
 
-/* ─── Страница корзины (Э3/Р1 + хотфикс оплаты Р0) ───────────────────── */
-// Хотфикс Р0 (причина «заказ нельзя оплатить — пишет ошибку»): бэкенд после
-// обновления БД ждёт на POST /shop/checkout корзину ВАРИАНТОВ и точку
-// выдачи: { items: [{ variantId, quantity }], pickupPointId }. Старый фронт
-// слал { items: [{ productId, quantity }] } без точки выдачи — валидация
-// DTO отклоняла запрос. Теперь корзина хранит варианты (размер × цвет),
-// точка выдачи (Ленина 30 / Карпова 4) выбирается до подтверждения.
+/* ─── Страница корзины (аудит: экран подтверждения сделки, не «панель
+   управления»). Правила аудита:
+   • один факт — одно место: цена строки один раз (справа), баланс
+     один раз (выводимая строка «Баланс после»), дублей нет;
+   • «К оплате» — первое после состава, точка выдачи — компактный
+     селект ПОСЛЕ суммы, без обещаний будущей карты;
+   • при нехватке баллов — активная кнопка-путь «Заработать баллы»,
+     а не disabled-кнопка с диагнозом (диагноз — в алерте);
+   • скидка платины видимой строкой (превью; решение остаётся за
+     сервером на checkout — B-021/FA.02.01);
+   • услуга (ФОЦ): qty = 1 без степпера, «доступно» без «шт.»;
+     мерч: степпер + «В наличии: N шт.»;
+   • идемпотентность checkout: UUID-ключ — двойной клик не списывает
+     баллы дважды (аудит §6). ───────────────────────────────────────── */
+
+const FOC_SERVICES = "foc_services";
+const FOC_DISCOUNT_PERCENT = 10; // зеркало create-order.use-case (B-021)
+
+/** UUID ключа идемпотентности (IsUUID на DTO — фолбэк формата v4). */
+const uuid4 = () =>
+  typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0;
+        return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+      });
+
+/** Титул строки: название + цвет/размер для мерча (аудит §3). */
+const rowTitle = (row) => {
+  const bits = [];
+  if (row.variant.colorName) bits.push(row.variant.colorName);
+  if (row.variant.sizeCode && row.variant.sizeCode !== "none") {
+    bits.push(`размер ${row.variant.sizeName}`);
+  }
+  return bits.length
+    ? `${row.product.name} · ${bits.join(", ")}`
+    : row.product.name;
+};
+
+/** Мета услуги из названия: «(10 посещений)» → «10 посещений». */
+const serviceMeta = (row) => {
+  const m = row.product.name.match(/\(([^)]+)\)/);
+  if (!m) return null;
+  const v = m[1].trim();
+  return /^(месяц|неделя|год|полгода|день)$/i.test(v) ? `на ${v}` : v;
+};
+
+const isServiceRow = (row) => row.product.categoryName === FOC_SERVICES;
+
 function CartPage() {
   const cartItems = useCartStore((s) => s.items);
   const setQuantity = useCartStore((s) => s.setQuantity);
@@ -43,6 +89,7 @@ function CartPage() {
   const [productsStatus, setProductsStatus] = useState("loading");
   const [pickupPoints, setPickupPoints] = useState([]);
   const [pickupPointId, setPickupPointId] = useState(null);
+  const [pickupOpen, setPickupOpen] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [itemsListRef] = useAutoAnimate();
   // F-023: toast из общего хука (раньше локальные state+компонент).
@@ -55,6 +102,7 @@ function CartPage() {
   const [checkoutDialog, setCheckoutDialog] = useState({
     isOpen: false,
     totalPointsCost: 0,
+    discount: 0,
     remainingPoints: 0,
     pickupName: "",
   });
@@ -67,6 +115,15 @@ function CartPage() {
   const refreshUser = useAuthStore((s) => s.refreshUser);
 
   const userPoints = isAuthenticated ? (profile?.totalPoints ?? 0) : 0;
+
+  // Ключ идемпотентности checkout (§6): живёт до успешного оформления;
+  // повтор запроса (двойной клик, ретрай после таймаута) возвращает
+  // уже созданный заказ, не списывая баллы дважды.
+  const idempotencyKeyRef = useRef(null);
+  const getIdempotencyKey = () => {
+    if (!idempotencyKeyRef.current) idempotencyKeyRef.current = uuid4();
+    return idempotencyKeyRef.current;
+  };
 
   useEffect(() => {
     migrateLegacyCart();
@@ -126,23 +183,54 @@ function CartPage() {
   /* Товары, чей вариант исчез из каталога — просим удалить. */
   const staleCount = cartItems.length - rows.length;
 
+  const totalQty = cartTotalCount(cartItems);
   const totalPointsCost = rows.reduce(
     (sum, r) => sum + (r.product ? r.product.points * r.quantity : 0),
     0,
   );
+
+  /* Скидка платины — ПРЕВЬЮ зеркально серверу (create-order.use-case:
+     по строке ФОЦ: unit = max(0, round(points × 0.9)); скидка строки =
+     (points − unit) × qty). Финальное решение — на checkout. */
+  const isPlatinum = profile?.level?.code === "platinum";
+  const platinumDiscount = isPlatinum
+    ? rows
+        .filter((r) => r.product.categoryName === FOC_SERVICES)
+        .reduce(
+          (sum, r) =>
+            sum +
+            (r.product.points -
+              Math.max(
+                0,
+                Math.round(r.product.points * (1 - FOC_DISCOUNT_PERCENT / 100)),
+              )) *
+              r.quantity,
+          0,
+        )
+    : 0;
+  const grandTotal = Math.max(0, totalPointsCost - platinumDiscount);
+
   const unavailableCount = rows.filter((r) => !r.product).length;
   const overStockRow = rows.find((r) => r.quantity > r.variant.stock);
   const selectedPickup = pickupPoints.find((p) => p.id === pickupPointId);
+
+  /* Блокеры оформления (кроме нехватки баллов): диагноз — в алерте,
+     кнопка остаётся кнопкой («Оформить заказ»), без текста-диагноза. */
+  const hasOtherBlockers =
+    !isAuthenticated ||
+    staleCount > 0 ||
+    unavailableCount > 0 ||
+    Boolean(overStockRow) ||
+    pickupPointId == null;
+  const insufficientPoints =
+    isAuthenticated && !hasOtherBlockers && userPoints < grandTotal;
   const canAfford =
     isAuthenticated &&
     rows.length > 0 &&
-    staleCount === 0 &&
-    unavailableCount === 0 &&
-    !overStockRow &&
-    pickupPointId != null &&
-    userPoints >= totalPointsCost;
+    !hasOtherBlockers &&
+    userPoints >= grandTotal;
 
-  /* ─── Смена размера/цвета внутри строки (Р1) ──────────────────────── */
+  /* ─── Смена размера/цвета внутри строки (Р1, §3.5: размер-пожелание) ── */
   const sizesForRow = (row) => {
     const pool = (row.product.variants ?? []).filter(
       (v) => !v.colorId || v.colorId === row.variant.colorId,
@@ -221,7 +309,7 @@ function CartPage() {
     setDeleteDialog({ isOpen: false, variantId: null });
   };
 
-  /* ─── Checkout (хотфикс Р0: новый контракт API) ───────────────────── */
+  /* ─── Checkout (хотфикс Р0 + идемпотентность §6) ───────────────────── */
   const handleCheckout = () => {
     if (rows.length === 0) {
       // B-008: alert() → addNotification (не блокирует UI)
@@ -262,11 +350,11 @@ function CartPage() {
       return;
     }
 
-    if (userPoints < totalPointsCost) {
-      const missingPoints = totalPointsCost - userPoints;
+    if (userPoints < grandTotal) {
+      const missingPoints = grandTotal - userPoints;
       addNotification(
         "Недостаточно баллов",
-        `Нужно: ${totalPointsCost} · у вас: ${userPoints} · не хватает: ${missingPoints}`,
+        `Нужно: ${grandTotal} · у вас: ${userPoints} · не хватает: ${missingPoints}`,
         { variant: "error" },
       );
       return;
@@ -274,8 +362,9 @@ function CartPage() {
 
     setCheckoutDialog({
       isOpen: true,
-      totalPointsCost,
-      remainingPoints: userPoints - totalPointsCost,
+      totalPointsCost: grandTotal,
+      discount: platinumDiscount,
+      remainingPoints: userPoints - grandTotal,
       pickupName: selectedPickup
         ? `${selectedPickup.name} (${selectedPickup.address})`
         : "",
@@ -287,12 +376,15 @@ function CartPage() {
     setCheckoutDialog({
       isOpen: false,
       totalPointsCost: 0,
+      discount: 0,
       remainingPoints: 0,
       pickupName: "",
     });
 
     try {
       // Р0/Э3/Э5: корзина ВАРИАНТОВ + ОБЯЗАТЕЛЬНАЯ точка выдачи.
+      // §6: + ключ идемпотентности — повтор запроса (двойной клик,
+      // ретрай после таймаута) не списывает баллы дважды.
       const items = rows.map((r) => ({
         variantId: r.variantId,
         quantity: r.quantity,
@@ -303,7 +395,11 @@ function CartPage() {
 
       const order = await apiRequest("/shop/checkout", {
         method: "POST",
-        body: JSON.stringify({ items, pickupPointId }),
+        body: JSON.stringify({
+          items,
+          pickupPointId,
+          idempotencyKey: getIdempotencyKey(),
+        }),
       });
 
       clearCart();
@@ -326,6 +422,7 @@ function CartPage() {
     setCheckoutDialog({
       isOpen: false,
       totalPointsCost: 0,
+      discount: 0,
       remainingPoints: 0,
       pickupName: "",
     });
@@ -339,20 +436,27 @@ function CartPage() {
     (row.product.variants ?? []).some((v) => v.sizeCode !== "none");
   const rowColors = (row) => colorsForRow(row);
 
+  /* Блокер (не баллы): одна строка-алерт над кнопкой. */
+  const blockerText = !isAuthenticated
+    ? "Нужна авторизация"
+    : staleCount > 0 || unavailableCount > 0
+      ? "Есть недоступные товары — обновите корзину"
+      : overStockRow
+        ? `Превышен остаток: «${overStockRow.product.name}»`
+        : pickupPointId == null
+          ? "Выберите точку выдачи"
+          : null;
+
   return (
     <div className={styles.cartPage}>
       <div className={styles.cartHeader}>
+        {/* Аудит: без пилюли баланса (один источник — «Баланс после» в
+            итогах; шапку сайта балансом не нагружаем — решение владельца). */}
         <div>
           <h1 className={styles.cartTitle}>Корзина</h1>
           <p className={styles.cartSubtitle}>
-            Управляйте выбранными товарами и оформляйте заказ за баллы
+            Проверьте состав и точку выдачи перед оформлением
           </p>
-        </div>
-        <div className={styles.userPointsDisplay}>
-          <div className={styles.pointsInfo}>
-            <span className={styles.pointsLabel}>Ваш баланс</span>
-            <span className={styles.pointsValue}>{userPoints} баллов</span>
-          </div>
         </div>
       </div>
 
@@ -369,13 +473,18 @@ function CartPage() {
             </p>
           )}
           <Link to="/shop" className={styles.continueShopping}>
-            Перейти в магазин
+            В каталог
           </Link>
         </div>
       ) : (
         <div className={styles.cartContainer}>
           <div className={styles.cartItems} ref={itemsListRef}>
-            <h2>Товары ({cartTotalCount(cartItems)} шт.)</h2>
+            {/* Позиции ≠ штуки (аудит): различаем явно. */}
+            <h2>
+              {rows.length === totalQty
+                ? `Позиции · ${rows.length} ${pluralizePositions(rows.length)}`
+                : `Позиции: ${rows.length} · всего ${totalQty} шт.`}
+            </h2>
 
             {staleCount > 0 && (
               <div className={styles.staleNote}>
@@ -395,8 +504,11 @@ function CartPage() {
               const sizes = sizesForRow(row);
               const colors = rowColors(row);
               const maxStock = row.variant.stock;
+              const service = isServiceRow(row);
+              const meta = service ? serviceMeta(row) : null;
               return (
                 <div key={row.variantId} className={styles.cartItem}>
+                  {/* Глиф/фото 56px на светлом фоне — как в каталоге. */}
                   <div className={styles.cartItemImage}>
                     <SafeImage
                       src={imageUrl(row.product.image)}
@@ -405,126 +517,156 @@ function CartPage() {
                         <ProductGlyph
                           name={row.product.name}
                           colorHex={row.variant.colorHex ?? null}
-                          size={72}
+                          size={44}
                         />
                       }
                     />
                   </div>
                   <div className={styles.cartItemDetails}>
-                    <h3 className={styles.cartItemTitle}>{row.product.name}</h3>
-                    <p className={styles.cartItemDescription}>
-                      {row.product.description}
-                    </p>
+                    <h3 className={styles.cartItemTitle}>{rowTitle(row)}</h3>
 
-                    {/* Р1: выбор размера (и цвета) прямо в корзине */}
-                    {hasRealSizes(row) && sizes.length > 1 && (
-                      <div className={styles.variantGroup}>
-                        <span className={styles.variantLabel}>Размер</span>
-                        <div className={styles.variantChips}>
-                          {(row.product.variants ?? []).map((v) => {
-                            const inColor =
-                              !v.colorId || v.colorId === row.variant.colorId;
-                            if (!inColor) return null;
-                            const active = v.sizeId === row.variant.sizeId;
-                            return (
-                              <button
-                                key={v.id}
-                                type="button"
-                                disabled={v.stock === 0}
-                                className={`${styles.variantChip} ${
-                                  active ? styles.variantChipActive : ""
-                                } ${v.stock === 0 ? styles.variantChipOff : ""}`}
-                                onClick={() => handleSizeChange(row, v.sizeId)}
-                                title={
-                                  v.stock === 0
-                                    ? "Нет в наличии"
-                                    : `В наличии: ${v.stock}`
-                                }
-                              >
-                                {v.sizeName}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    {colors.length > 1 && (
-                      <div className={styles.variantGroup}>
-                        <span className={styles.variantLabel}>Цвет</span>
-                        <div className={styles.variantChips}>
-                          {colors.map((c) => (
-                            <button
-                              key={c.colorId}
-                              type="button"
-                              className={`${styles.variantChip} ${
-                                row.variant.colorId === c.colorId
-                                  ? styles.variantChipActive
-                                  : ""
-                              }`}
-                              onClick={() => handleColorChange(row, c.colorId)}
-                            >
-                              <span
-                                className={styles.variantColorDot}
-                                style={{ background: c.colorHex ?? "#ccc" }}
-                              />
-                              {c.colorName}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className={styles.cartItemInfo}>
-                      <div className={styles.cartItemPrice}>
-                        <span className={styles.pointsPrice}>
-                          {formatPoints(row.product.points)}
-                        </span>
-                        {row.product.price && (
-                          <span className={styles.originalPrice}>
-                            ~{row.product.price.toLocaleString("ru-RU")}₽
-                          </span>
+                    {/* Meta-строка: услуга — фактура («10 посещений ·
+                        доступно», БЕЗ «шт.» и числа 999); мерч — чипы
+                        размера-пожелания и цвета (§3.5) + остаток в шт. */}
+                    {service ? (
+                      <p className={styles.cartItemMeta}>
+                        {meta ? `${meta} · ` : ""}доступно
+                      </p>
+                    ) : (
+                      <>
+                        {hasRealSizes(row) && sizes.length > 1 && (
+                          <div className={styles.variantGroup}>
+                            <span className={styles.variantLabel}>Размер</span>
+                            <div className={styles.variantChips}>
+                              {(row.product.variants ?? []).map((v) => {
+                                const inColor =
+                                  !v.colorId ||
+                                  v.colorId === row.variant.colorId;
+                                if (!inColor) return null;
+                                const active = v.sizeId === row.variant.sizeId;
+                                return (
+                                  <button
+                                    key={v.id}
+                                    type="button"
+                                    disabled={v.stock === 0}
+                                    className={`${styles.variantChip} ${
+                                      active ? styles.variantChipActive : ""
+                                    } ${v.stock === 0 ? styles.variantChipOff : ""}`}
+                                    onClick={() =>
+                                      handleSizeChange(row, v.sizeId)
+                                    }
+                                    title={
+                                      v.stock === 0
+                                        ? "Нет в наличии"
+                                        : `В наличии: ${v.stock}`
+                                    }
+                                  >
+                                    {v.sizeName}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
                         )}
-                      </div>
-                      <span
-                        className={
-                          maxStock >= row.quantity
-                            ? styles.stockOk
-                            : styles.stockWarn
-                        }
-                      >
-                        {maxStock >= row.quantity
-                          ? `В наличии: ${maxStock} шт.`
-                          : `В наличии только ${maxStock} шт.`}
-                      </span>
-                    </div>
+
+                        {colors.length > 1 && (
+                          <div className={styles.variantGroup}>
+                            <span className={styles.variantLabel}>Цвет</span>
+                            <div className={styles.variantChips}>
+                              {colors.map((c) => (
+                                <button
+                                  key={c.colorId}
+                                  type="button"
+                                  className={`${styles.variantChip} ${
+                                    row.variant.colorId === c.colorId
+                                      ? styles.variantChipActive
+                                      : ""
+                                  }`}
+                                  onClick={() =>
+                                    handleColorChange(row, c.colorId)
+                                  }
+                                >
+                                  <span
+                                    className={styles.variantColorDot}
+                                    style={{ background: c.colorHex ?? "#ccc" }}
+                                  />
+                                  {c.colorName}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        <span
+                          className={
+                            maxStock >= row.quantity
+                              ? styles.stockOk
+                              : styles.stockWarn
+                          }
+                        >
+                          {maxStock >= row.quantity
+                            ? `В наличии: ${maxStock} шт.`
+                            : `В наличии только ${maxStock} шт.`}
+                        </span>
+                      </>
+                    )}
                   </div>
+
                   <div className={styles.cartItemActions}>
-                    <div className={styles.cartQuantity}>
-                      <button
-                        className={styles.quantityBtn}
-                        onClick={() => handleDecreaseQuantity(row.variantId)}
-                      >
-                        -
-                      </button>
-                      <span className={styles.quantityValue}>
-                        {row.quantity}
-                      </span>
-                      <button
-                        className={styles.quantityBtn}
-                        onClick={() => handleIncreaseQuantity(row.variantId)}
-                      >
-                        +
-                      </button>
-                    </div>
+                    {/* Степпер — только мерч (услуга: qty = 1, §2). */}
+                    {!service && (
+                      <div className={styles.cartQuantity}>
+                        <button
+                          className={styles.quantityBtn}
+                          onClick={() => handleDecreaseQuantity(row.variantId)}
+                          aria-label="Уменьшить количество"
+                        >
+                          −
+                        </button>
+                        <span className={styles.quantityValue}>
+                          {row.quantity}
+                        </span>
+                        <button
+                          className={styles.quantityBtn}
+                          onClick={() => handleIncreaseQuantity(row.variantId)}
+                          aria-label="Увеличить количество"
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Одна цена строки (справа) — без дубля в степпере
+                        и без розничной строки. */}
                     <div className={styles.cartItemTotal}>
                       {formatPoints(row.product.points * row.quantity)}
                     </div>
+
+                    {/* «Убрать» — иконкой, серым: удаление строки не
+                        требует тревоги (аудит). */}
                     <button
                       className={styles.removeBtn}
                       onClick={() => removeItem(row.variantId)}
+                      aria-label={`Убрать: ${rowTitle(row)}`}
+                      title="Убрать из корзины"
                     >
-                      Удалить
+                      <svg
+                        width={18}
+                        height={18}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={1.8}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <path d="M3 6h18" />
+                        <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                        <path d="M10 11v6M14 11v6" />
+                      </svg>
                     </button>
                   </div>
                 </div>
@@ -532,157 +674,181 @@ function CartPage() {
             })}
           </div>
 
+          {/* ИТОГИ (sticky): «сколько плачу» — первым, точка выдачи —
+              компактным селектом ПОСЛЕ кнопки (аудит §3). */}
           <div className={styles.cartSummary}>
-            <h2>Итого</h2>
-
             <div className={styles.cartSummaryItem}>
               <span className={styles.summaryLabel}>
-                Товары ({cartTotalCount(cartItems)} шт.)
+                Товары · {totalQty} шт.
               </span>
               <span className={styles.summaryValue}>
-                {totalPointsCost} баллов
+                {totalPointsCost} {pluralizePoints(totalPointsCost)}
               </span>
             </div>
+
+            {/* Скидка платины — видимой строкой (превью; сервер
+                пересчитает на checkout — B-021). */}
+            {platinumDiscount > 0 && (
+              <div
+                className={`${styles.cartSummaryItem} ${styles.discountRow}`}
+              >
+                <span className={styles.summaryLabel}>
+                  Скидка Платиновый лев
+                </span>
+                <span className={styles.summaryValue}>
+                  −{platinumDiscount} {pluralizePoints(platinumDiscount)}
+                </span>
+              </div>
+            )}
 
             <div className={styles.cartSummaryItem}>
               <span className={styles.summaryLabel}>Выдача</span>
-              <span className={styles.summaryValue}>Бесплатно</span>
+              {/* «Бесплатно» лжёт: денег нет, баллы — единственная валюта. */}
+              <span className={styles.summaryValue}>
+                0 {pluralizePoints(0)}
+              </span>
             </div>
 
-            {/* Р1: выбор точки выдачи (Ленина 30 / Карпова 4) — обязателен */}
-            <div className={styles.pickupGroup}>
-              <span className={styles.summaryLabel}>
-                Точка выдачи (г. Томск)
+            <div className={styles.totalDivider} aria-hidden="true" />
+
+            <div className={`${styles.cartSummaryItem} ${styles.totalRow}`}>
+              <span className={styles.summaryLabel}>К оплате</span>
+              <span className={styles.summaryValue}>
+                {grandTotal} {pluralizePoints(grandTotal)}
               </span>
+            </div>
+
+            {/* Выводимая строка (не источник): баланс живёт один раз. */}
+            {canAfford && (
+              <p className={styles.balanceAfter}>
+                Баланс после: {userPoints - grandTotal}{" "}
+                {pluralizePoints(userPoints - grandTotal)}
+              </p>
+            )}
+
+            {/* Диагноз — в алерте; кнопка — всегда глагол действия. */}
+            {insufficientPoints && (
+              <div className={styles.insufficientAlert} role="alert">
+                Не хватает {grandTotal - userPoints}{" "}
+                {pluralizePoints(grandTotal - userPoints)}
+              </div>
+            )}
+            {blockerText && (
+              <div className={styles.blockerAlert} role="alert">
+                {blockerText}
+              </div>
+            )}
+
+            {insufficientPoints ? (
+              /* Кнопка-путь вместо disabled-диагноза (аудит §2). */
+              <Link to="/events" className={styles.earnBtn}>
+                Заработать баллы
+              </Link>
+            ) : (
+              <button
+                className={`${styles.checkoutBtn} ${
+                  !canAfford || checkoutLoading ? styles.disabled : ""
+                }`}
+                onClick={handleCheckout}
+                disabled={!canAfford || checkoutLoading}
+              >
+                {checkoutLoading ? "Оформление…" : "Оформить заказ"}
+              </button>
+            )}
+
+            {canAfford && (
+              <p className={styles.checkoutHint}>
+                Спишем {grandTotal} {pluralizePoints(grandTotal)}
+                {selectedPickup ? ` · заберёте: ${selectedPickup.name}` : ""}
+              </p>
+            )}
+
+            {/* Точка выдачи — компактный селект (данные справочника
+                Э5/D17: адрес · часы · контакт), детали — по клику.
+                Без строки-извинения про будущую карту. */}
+            <div className={styles.pickupCompact}>
+              <span className={styles.pickupCompactLabel}>Точка выдачи</span>
               {pickupPoints.length === 0 ? (
                 <p className={styles.pickupEmpty}>
                   Точки выдачи недоступны — проверьте бэкенд
                 </p>
               ) : (
-                <div className={styles.pickupList}>
-                  {pickupPoints.map((p) => (
-                    <label
-                      key={p.id}
-                      className={`${styles.pickupOption} ${
-                        pickupPointId === p.id ? styles.pickupOptionActive : ""
+                <>
+                  <button
+                    type="button"
+                    className={styles.pickupSelect}
+                    onClick={() => setPickupOpen((o) => !o)}
+                    aria-expanded={pickupOpen}
+                    aria-haspopup="listbox"
+                    aria-label="Точка выдачи"
+                  >
+                    <span className={styles.pickupSelectName}>
+                      {selectedPickup
+                        ? `${selectedPickup.name}, ${selectedPickup.address}`
+                        : "Выберите точку"}
+                    </span>
+                    <svg
+                      className={`${styles.pickupChevron} ${
+                        pickupOpen ? styles.pickupChevronUp : ""
                       }`}
+                      width={16}
+                      height={16}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                      focusable="false"
                     >
-                      <input
-                        type="radio"
-                        name="pickupPoint"
-                        value={p.id}
-                        checked={pickupPointId === p.id}
-                        onChange={() => setPickupPointId(p.id)}
-                      />
-                      <span className={styles.pickupOptionBody}>
-                        <span className={styles.pickupName}>{p.name}</span>
-                        <span className={styles.pickupAddress}>
-                          {p.address}
-                        </span>
-                        {p.hours && (
-                          <span className={styles.pickupHours}>{p.hours}</span>
-                        )}
-                      </span>
-                    </label>
-                  ))}
-                </div>
+                      <path d="M6 9l6 6 6-6" />
+                    </svg>
+                  </button>
+
+                  {selectedPickup && (
+                    <p className={styles.pickupSummaryLine}>
+                      {[selectedPickup.hours, selectedPickup.contact]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
+
+                  {pickupOpen && (
+                    <div className={styles.pickupOptions} role="listbox">
+                      {pickupPoints.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          role="option"
+                          aria-selected={pickupPointId === p.id}
+                          className={`${styles.pickupOptionBtn} ${
+                            pickupPointId === p.id
+                              ? styles.pickupOptionActive
+                              : ""
+                          }`}
+                          onClick={() => {
+                            setPickupPointId(p.id);
+                            setPickupOpen(false);
+                          }}
+                        >
+                          <span className={styles.pickupOptionName}>
+                            {p.name}
+                          </span>
+                          <span className={styles.pickupOptionAddr}>
+                            {p.address}
+                            {p.hours ? ` · ${p.hours}` : ""}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
-              {/* В будущем — Яндекс.Карта с маршрутами до точек выдачи. */}
-              <p className={styles.pickupMapNote}>
-                Карта проезда (Яндекс.Карты) — появится здесь в следующем
-                обновлении
-              </p>
-            </div>
-
-            <div className={styles.cartSummaryItem}>
-              <span className={styles.summaryLabel}>Ваш баланс</span>
-              <span
-                className={styles.summaryValue}
-                style={{
-                  color:
-                    userPoints >= totalPointsCost
-                      ? "var(--color-success)"
-                      : "var(--color-danger)",
-                  fontWeight: "var(--font-weight-semibold)",
-                }}
-              >
-                {userPoints} баллов
-              </span>
-            </div>
-
-            {!canAfford && (
-              <div className={`${styles.cartSummaryItem} ${styles.error}`}>
-                <span className={styles.summaryLabel}>
-                  {!isAuthenticated
-                    ? "Требуется авторизация"
-                    : staleCount > 0 || unavailableCount > 0
-                      ? "Есть недоступные товары"
-                      : overStockRow
-                        ? "Превышен остаток"
-                        : pickupPointId == null
-                          ? "Выберите точку выдачи"
-                          : "Недостаточно баллов"}
-                </span>
-                <span className={styles.summaryValue}>
-                  {isAuthenticated &&
-                  staleCount === 0 &&
-                  unavailableCount === 0 &&
-                  !overStockRow &&
-                  pickupPointId != null
-                    ? `Не хватает: ${totalPointsCost - userPoints}`
-                    : "—"}
-                </span>
-              </div>
-            )}
-
-            {canAfford && (
-              <div className={styles.cartSummaryItem}>
-                <span className={styles.summaryLabel}>
-                  Останется после оплаты
-                </span>
-                <span
-                  className={styles.summaryValue}
-                  style={{
-                    color: "var(--color-success)",
-                    fontWeight: "var(--font-weight-semibold)",
-                  }}
-                >
-                  {userPoints - totalPointsCost}{" "}
-                  {pluralizePoints(userPoints - totalPointsCost)}
-                </span>
-              </div>
-            )}
-
-            <div className={styles.cartSummaryItem}>
-              <span className={`${styles.summaryLabel} ${styles.summaryTotal}`}>
-                К оплате
-              </span>
-              <span className={`${styles.summaryValue} ${styles.summaryTotal}`}>
-                {totalPointsCost} баллов
-              </span>
-            </div>
-
-            <button
-              className={`${styles.checkoutBtn} ${!canAfford || checkoutLoading ? styles.disabled : ""}`}
-              onClick={handleCheckout}
-              disabled={!canAfford || checkoutLoading}
-            >
-              {checkoutLoading
-                ? "Оформление..."
-                : canAfford
-                  ? `Оплатить ${totalPointsCost} баллов`
-                  : "Недостаточно баллов"}
-            </button>
-
-            <div className={styles.pointsNote}>
-              <p>
-                Все товары приобретаются за баллы. Баллы можно заработать,
-                участвуя в мероприятиях спортклуба.
-              </p>
             </div>
 
             <div className={styles.cartActions}>
-              <Link to="/shop" className={styles.continueShopping}>
+              <Link to="/shop" className={styles.continueLink}>
                 ← Продолжить покупки
               </Link>
             </div>
@@ -702,10 +868,20 @@ function CartPage() {
       <ConfirmDialog
         isOpen={checkoutDialog.isOpen}
         title="Подтверждение оплаты"
-        message={`Оплатить заказ на сумму ${checkoutDialog.totalPointsCost} баллов?\nТочка выдачи: ${checkoutDialog.pickupName}\nПосле оплаты у вас останется: ${checkoutDialog.remainingPoints} баллов`}
+        message={`Оформить заказ на ${checkoutDialog.totalPointsCost} ${pluralizePoints(
+          checkoutDialog.totalPointsCost,
+        )}?${
+          checkoutDialog.discount > 0
+            ? `\nСкидка Платиновый лев: −${checkoutDialog.discount} ${pluralizePoints(
+                checkoutDialog.discount,
+              )}`
+            : ""
+        }\nТочка выдачи: ${checkoutDialog.pickupName}\nПосле оплаты у вас останется: ${
+          checkoutDialog.remainingPoints
+        } ${pluralizePoints(checkoutDialog.remainingPoints)}`}
         onConfirm={confirmCheckout}
         onCancel={cancelCheckout}
-        confirmText="Оплатить"
+        confirmText="Оформить"
         cancelText="Отмена"
       />
 

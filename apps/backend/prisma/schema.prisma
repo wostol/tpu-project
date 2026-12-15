@@ -415,6 +415,11 @@ model Order {
   pickupReminderCount   Int         @default(0)
   cancelReason          String?
   number                String?     @unique
+  // Аудит корзины (§6): ключ идемпотентности checkout от клиента.
+  // Двойной клик по «Оформить заказ» (или повтор запроса из очереди)
+  // не списывает баллы дважды: use-case по ключу возвращает уже
+  // созданный заказ. UNIQUE-индекс ловит гонку одновременных запросов.
+  idempotencyKey        String?     @unique
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 

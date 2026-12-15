@@ -239,14 +239,12 @@ html {
   outline: 2px solid var(--brand-blue);
   outline-offset: 3px;
 }
-/* Активный пункт: tinted-плашка (индикатор) + semibold + underline.
-   Три сигнала, ни один не только цветовой (WCAG 1.4.1). */
+/* Активный пункт: tinted-плашка (индикатор) + semibold. Подчёркивание
+   убрано (аудит): пилюля + подчёркивание — два указателя на одно
+   состояние; остаются плашка и вес — оба не только цветовые. */
 .pill.is-active {
   color: var(--pill-active-text);
   font-weight: 600;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 5px;
 }
 /* CTA «Войти» — ЕДИНСТВЕННАЯ залитая плашка в шапке */
 .pill--cta {
@@ -360,6 +358,54 @@ html {
   outline-offset: 2px;
   border-radius: 8px;
 }
+/* ---------- Мобильный быстрый кластер: [колокол][корзина] в баре ------
+   Раньше колокол и корзина жили в drawer: бейдж уведомлений был не
+   виден, пока меню закрыто. Теперь — компактные иконки прямо в баре
+   (44px, бейджи на углу), при открытом drawer гасятся через inert. */
+.header-quick {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .header-quick {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+  .header-quick .pill {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+  }
+  .header-quick .pill__label {
+    display: none;
+  }
+  .header-quick .pill__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+  }
+  .header-quick .pill__badge,
+  .header-quick .notifications-bell .pill__badge {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 10px;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+  }
+  /* Бургер больше не «отталкивается» сам — его отталкивает кластер */
+  .burger {
+    margin-left: 0;
+  }
+}
+
 /* ---------- Overlay и служебное ---------- */
 .menu-overlay {
   position: fixed;
@@ -624,9 +670,9 @@ html {
     height: 100dvh;
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
+    gap: 6px;
     margin-left: 0;
-    padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+    padding: 12px 16px calc(20px + env(safe-area-inset-bottom, 0px));
     background: rgba(255, 255, 255, 0.98);
     -webkit-backdrop-filter: blur(18px);
     backdrop-filter: blur(18px);
@@ -644,8 +690,8 @@ html {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 4px 0 18px;
-    margin-bottom: 10px;
+    padding: 2px 0 12px;
+    margin-bottom: 6px;
   }
   /* Полный брендблок — читаемо, на белом, без микрокегля */
   .drawer-brand {
@@ -703,11 +749,11 @@ html {
   .nav-group {
     flex-direction: column;
     align-items: stretch;
-    gap: 6px;
+    gap: 4px;
     width: 100%;
   }
   .nav-group--main {
-    margin-bottom: 12px; /* минимальный зазор перед прижатым низом */
+    margin-bottom: 8px; /* минимальный зазор перед прижатым низом */
   }
   .nav-divider {
     display: none;
@@ -718,15 +764,16 @@ html {
     order: 2;
     margin-left: 0;
     margin-top: auto;
-    padding-top: 16px;
+    padding-top: 12px;
     border-top: 1px solid var(--divider);
   }
   /* Личное меню (аудит): на десктопе свёрнуто в аватар, в drawer
-     развёрнуто списком над личными действиями. */
+     развёрнуто списком над личными действиями. Колокол и корзина
+     переехали в бар шапки — панель короче, скролл не нужен. */
   .nav-group--personal {
     order: 1;
-    margin-top: 12px;
-    padding-top: 16px;
+    margin-top: 8px;
+    padding-top: 12px;
     border-top: 1px solid var(--divider);
   }
   .nav-indicator {
@@ -734,17 +781,16 @@ html {
   }
   .pill {
     width: 100%;
-    height: 52px;
+    height: 46px;
     justify-content: flex-start;
-    padding: 0 16px;
-    font-size: 16px;
+    padding: 0 14px;
+    font-size: 15px;
   }
-  /* Активный в drawer: тот же язык, что на десктопе — tinted + weight +
-     underline. Залитой плашки больше нет: CTA «Войти» остаётся
-     единственной заливкой в панели. */
+  /* Активный в drawer: тот же язык, что на десктопе — tinted + weight.
+     Подчёркивание убрано вместе с десктопным (одно кодирование активной
+     страницы). Залитой плашки нет: CTA «Войти» — единственная заливка. */
   .pill.is-active {
     background: var(--pill-active-bg);
-    text-underline-offset: 6px;
   }
   .nav-group--actions .pill--cta {
     justify-content: center;
@@ -1159,4 +1205,42 @@ html {
 .notifications-panel__item:focus-visible {
   outline: 2px solid var(--brand-blue, #003465);
   outline-offset: -2px;
+}
+
+/* ─── Мобильная ревизия: панель уведомлений — «шторка» снизу ───────────
+   Раньше dropdown позиционировался JS-инлайном под кнопкой, которая на
+   мобиле лежала ВНУТРИ drawer: панель обрезалась и толкала список.
+   Теперь колокол живёт в баре шапки, а панель на ≤768px — полноширинная
+   шторка у нижней кромки экрана (класс ставит NotificationsBell,
+   инлайн-позиция не задаётся). */
+.notifications-panel--sheet {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  top: auto;
+  width: auto;
+  max-height: min(76vh, 560px);
+  border-radius: 18px;
+  animation: notifications-sheet-in 0.22s ease-out;
+}
+
+@keyframes notifications-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 768px) {
+  .notifications-panel__list {
+    max-height: 46vh;
+  }
+  .notifications-panel__item {
+    padding: 12px 10px;
+  }
 }

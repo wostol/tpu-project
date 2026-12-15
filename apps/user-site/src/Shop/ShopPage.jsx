@@ -5,10 +5,8 @@ import { ShopSkeleton } from "../components/ui/Skeleton";
 import SafeImage from "../components/ui/SafeImage";
 import ProductGlyph from "./ProductGlyph";
 import { apiRequest } from "../auth/apiClient";
-import { imageUrl } from "../config";
 import useAuth from "../auth/useAuth";
 import { useProfile } from "../Profile/useProfile";
-import lionLogo from "../image/lionsib.svg";
 // F-023: общий toast-компонент вместо локальной копии Notification.
 import {
   ToastContainer,
@@ -17,6 +15,7 @@ import {
 import { error as logError } from "../lib/logger";
 import { formatPoints, pluralizePoints } from "../lib/plural";
 import { useCartStore, migrateLegacyCart } from "./cartStore";
+import { mediaForColor } from "./productMedia";
 import ProductModal from "./ProductModal";
 import SizeTableModal from "./SizeTableModal";
 
@@ -63,6 +62,23 @@ const firstVariantOfColor = (product, colorId) =>
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
     .find((v) => (v.stock ?? 0) > 0) ?? null;
 
+/** Размеры товара, доступные к покупке (по всем цветам): строка для
+ *  meta-чипа карточки. Единая модель размеров: склад живёт на варианте
+ *  (размер × цвет, D16), карточка честно показывает «Размеры: S–XL». */
+const sizesInStockLabel = (product) => {
+  const names = [
+    ...new Map(
+      (product.variants ?? [])
+        .filter((v) => v.sizeCode !== "none" && (v.stock ?? 0) > 0)
+        .map((v) => [v.sizeId, v.sizeName]),
+    ).values(),
+  ];
+  if (names.length === 0) return null;
+  if (names.length >= 3)
+    return `Размеры: ${names[0]}–${names[names.length - 1]}`;
+  return `Размеры: ${names.join(" · ")}`;
+};
+
 /* ─── Карточка товара (аудит §4: единая анатомия + swatches-SKU) ──────── */
 
 const ProductCard = ({
@@ -92,21 +108,21 @@ const ProductCard = ({
   const cantAfford = notEnough != null && notEnough > 0;
   const outOfStock = stock === 0;
 
-  const displayName =
-    colors.length > 1 && selectedColor
-      ? `${product.name} · ${selectedColor.colorName}`
-      : product.name;
+  // Аудит (P2): точка-разделитель не склеивает SKU-атрибут в заголовок —
+  // цвет живёт в подписи swatch-группы (cardColorsLabel), H3 — только товар.
+  const displayName = product.name;
 
-  // Meta-чип (аудит): «размер — в корзине» для одежды ИЛИ фактура услуги
-  // («10 посещений»), взятая из названия — данных больше в БД нет.
+  // Единая модель размеров (см. sizesInStockLabel) — чип показывает
+  // доступные размеры, а не «пожелание». Фактура услуги — из названия.
   const serviceMatch = product.name.match(/\(([^)]+)\)/);
-  const metaText = hasSizes
-    ? "размер — в корзине"
-    : serviceMatch
+  const sizesLabel = hasSizes ? sizesInStockLabel(product) : null;
+  const metaText =
+    sizesLabel ??
+    (serviceMatch
       ? /^(месяц|неделя|год|полгода|день)$/i.test(serviceMatch[1].trim())
         ? `на ${serviceMatch[1].trim()}`
         : serviceMatch[1].trim()
-      : "";
+      : null);
 
   const handleAdd = (e) => {
     e.stopPropagation();
@@ -118,21 +134,24 @@ const ProductCard = ({
     onQuickAdd(product, variant);
   };
 
-  const buttonLabel = outOfStock
-    ? "Нет в наличии"
-    : cantAfford
-      ? `Не хватает ${notEnough}`
-      : "В корзину";
+  // Аудит: нехватка баллов НЕ блокирует добавление — предмет кладётся в
+  // корзину, проверка проходит при оформлении (когда баллы появятся).
+  // Кнопка дизейблится только при отсутствии варианта.
+  const buttonLabel = outOfStock ? "Нет в наличии" : "В корзину";
 
   return (
-    <article className={styles.productCard} onClick={() => onOpen(product)}>
+    <article
+      className={styles.productCard}
+      onClick={() => onOpen(product, selectedColorId)}
+    >
       {/* MEDIA 4:3 — светлый фон #F4F7FB: чёрный и белый товар читаются
-          одинаково; синий остаётся цветом кнопок и шапки. Буквы-фолбэк
-          заменены глифом класса (ProductGlyph). */}
+          одинаково; синий остаётся цветом кнопок и шапки. Изображение
+          следует за выбранным цветом (mediaForColor): у мультицветных
+          товаров — силуэт в цвете, у одноцветных — фото каталога. */}
       <div className={styles.productImage}>
         <div className={styles.imagePlaceholder}>
           <SafeImage
-            src={imageUrl(product.image)}
+            src={mediaForColor(product, selectedColorId)}
             alt={product.name}
             fallback={
               <ProductGlyph
@@ -143,8 +162,9 @@ const ProductCard = ({
             }
           />
         </div>
-        {/* Бейдж остатка (вернут из макета 2): три состояния. */}
-        {stock > 5 && <span className={styles.stockBadgeIn}>В наличии</span>}
+        {/* Бейдж остатка: только новости — «Осталось N» и «Нет».
+            Константный «В наличии» на каждой карточке шум и не читается
+            (аудит §2.4). */}
         {stock > 0 && stock <= 5 && (
           <span className={styles.stockBadgeLow}>Осталось {stock}</span>
         )}
@@ -218,28 +238,32 @@ const ProductCard = ({
               </div>
             ) : null}
           </div>
-          {/* Одна главная кнопка на всех карточках (аудит): «Выбрать
-              размер» обещал несуществующий шаг — размер выбирается в
-              строке корзины (чипы S–XXL уже там). */}
+          {/* Одна главная кнопка на всех карточках (аудит). Нехватка
+              баллов не блокирует: добавить можно всегда, проверка — при
+              оформлении заказа (см. CartPage). */}
           <button
             className={styles.addToCartBtn}
             onClick={handleAdd}
-            disabled={outOfStock || cantAfford}
+            disabled={outOfStock}
           >
             <span aria-hidden="true">+</span> {buttonLabel}
           </button>
         </div>
 
-        {/* «Не хватает N» — цифра живёт на disabled-кнопке (параллельно
-            «Нет в наличии»); здесь — только путь к решению (аудит). */}
+        {/* «Не хватает N» — информационная строка, а не блокировка:
+            предмет всё равно можно положить в корзину и оформить позже,
+            когда баллы появятся. */}
         {cantAfford && !outOfStock && (
           <div className={styles.notEnough}>
+            <span className={styles.notEnoughText}>
+              Не хватает {formatPoints(notEnough)}
+            </span>
             <Link
               to="/events"
               className={styles.notEnoughLink}
               onClick={(e) => e.stopPropagation()}
             >
-              К афише мероприятий →
+              К афише мероприятий
             </Link>
           </div>
         )}
@@ -266,12 +290,19 @@ const ProductCard = ({
 
 /* ─── Страница магазина (аудит: slim head + витрина) ──────────────────── */
 
+/* Сортировка появляется, когда каталог перерастает порог в 8 позиций
+   (аудит P2: «слот под неё стоит зарезервировать на рост каталога»).
+   Порог — константа: при текущем каталоге шума нет, слот готов. */
+const SORT_THRESHOLD = 8;
+
 const ShopPage = () => {
   const [products, setProducts] = useState([]);
   const [status, setStatus] = useState("loading");
   const [activeCategory, setActiveCategory] = useState("all");
   const [modalProduct, setModalProduct] = useState(null);
+  const [modalColorId, setModalColorId] = useState(null);
   const [sizeTableOpen, setSizeTableOpen] = useState(false);
+  const [sortMode, setSortMode] = useState("default");
   // F-023: toast из общего хука.
   const { notifications, addNotification, removeNotification } =
     useNotifications();
@@ -345,6 +376,14 @@ const ShopPage = () => {
     [products, activeCategory],
   );
 
+  const sortedProducts = useMemo(() => {
+    if (sortMode === "default") return visibleProducts;
+    const list = [...visibleProducts];
+    if (sortMode === "cheap") list.sort((a, b) => a.points - b.points);
+    if (sortMode === "expensive") list.sort((a, b) => b.points - a.points);
+    return list;
+  }, [visibleProducts, sortMode]);
+
   /* Янтарный баннер (макет 2, оставлен условным): баланс не покрывает
      даже самый доступный доступный товар. */
   const cheapestAvailable = useMemo(() => {
@@ -359,8 +398,9 @@ const ShopPage = () => {
     cheapestAvailable != null &&
     cheapestAvailable > userPoints;
 
-  const handleOpenProduct = (product) => {
+  const handleOpenProduct = (product, colorId = null) => {
     setModalProduct(product);
+    setModalColorId(colorId);
   };
 
   const handleCloseModal = () => setModalProduct(null);
@@ -411,54 +451,22 @@ const ShopPage = () => {
       />
 
       {/* Slim head (аудит §1): магазин — целевая страница, полноценный
-          hero не нужен. Одна строка: слева H1 + ценность, справа чип
-          баланса и «Как копятся баллы». Баланс живёт на СТРАНИЦЕ, а не
-          в шапке сайта (решение владельца). Высота ~90–110 px. */}
+          hero не нужен. Одна строка: слева H1 + содержание витрины,
+          справа чип баланса и «Как копятся баллы». Баланс живёт на
+          СТРАНИЦЕ, а не в шапке сайта (решение владельца). Водяной знак
+          льва удалён — он конкурировал с чипом баланса и ссылкой.
+          Правило оплаты живёт в сноске модалки — здесь только состав
+          витрины (аудит: одно правило — один носитель). */}
       <div className={styles.shopHead}>
-        <img
-          src={lionLogo}
-          alt=""
-          aria-hidden="true"
-          className={styles.shopHeadLion}
-        />
         <div className={styles.shopHeadMain}>
           <h1 className={styles.shopTitle}>Магазин</h1>
-          <p className={styles.shopTagline}>Оплата — только баллами клуба</p>
+          <p className={styles.shopTagline}>
+            Мерч клуба и услуги ФОЦ за заработанные баллы
+          </p>
         </div>
         <div className={styles.shopHeadSide}>
           {isAuthenticated && (
             <span className={styles.balanceChip} title="Ваш баланс">
-              <svg
-                className={styles.balanceCoin}
-                viewBox="0 0 24 24"
-                width="16"
-                height="16"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <circle
-                  cx="12"
-                  cy="12"
-                  r="9"
-                  fill="currentColor"
-                  opacity="0.25"
-                />
-                <circle
-                  cx="12"
-                  cy="12"
-                  r="9"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                />
-                <path
-                  d="M12 7.5v9M9.4 9.6c0-1.2 1.1-1.8 2.6-1.8s2.6.6 2.6 1.7c0 2.4-5.2 1.3-5.2 3.7 0 1.1 1.1 1.7 2.6 1.7s2.6-.6 2.6-1.8"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                />
-              </svg>
               <span className={styles.balanceValue}>
                 {profile?.totalPoints ?? 0}{" "}
                 {pluralizePoints(profile?.totalPoints ?? 0)}
@@ -466,7 +474,7 @@ const ShopPage = () => {
             </span>
           )}
           <Link to="/levels#how-to" className={styles.howToLink}>
-            Как копятся баллы →
+            Как копятся баллы
           </Link>
         </div>
       </div>
@@ -479,7 +487,7 @@ const ShopPage = () => {
             {formatPoints(cheapestAvailable)}
           </span>
           <Link to="/events" className={styles.lowBalanceCta}>
-            К афише мероприятий →
+            К афише мероприятий
           </Link>
         </div>
       )}
@@ -509,10 +517,27 @@ const ShopPage = () => {
                   <span className={styles.filterCount}>{c.count}</span>
                 </button>
               ))}
+              {/* Слот сортировки (аудит P2): появляется при каталоге > 8
+                  позиций — сейчас порог не достигнут, растёт вместе с
+                  каталогом автоматически. */}
+              {visibleProducts.length > SORT_THRESHOLD && (
+                <label className={styles.sortSlot}>
+                  <span className={styles.sortLabel}>Сортировка</span>
+                  <select
+                    className={styles.sortSelect}
+                    value={sortMode}
+                    onChange={(e) => setSortMode(e.target.value)}
+                  >
+                    <option value="default">По умолчанию</option>
+                    <option value="cheap">Дешевле</option>
+                    <option value="expensive">Дороже</option>
+                  </select>
+                </label>
+              )}
             </div>
 
             <div className={styles.productsGrid}>
-              {visibleProducts.map((product) => (
+              {sortedProducts.map((product) => (
                 <ProductCard
                   key={product.id}
                   product={product}
@@ -531,6 +556,7 @@ const ShopPage = () => {
       {modalProduct && (
         <ProductModal
           product={modalProduct}
+          initialColorId={modalColorId}
           userPoints={userPoints}
           onClose={handleCloseModal}
           onAdd={handleAddFromModal}

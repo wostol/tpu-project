@@ -10,21 +10,36 @@ import { error as logError } from "../../lib/logger";
  * Спека аудита:
  *   • иконка-колокол + счётчик непрочитанных (скрывается при нуле, как у
  *     корзины);
- *   • клик — dropdown-панель ~360px: последние 7 уведомлений с иконкой
- *     типа (заказ/уровень/событие/достижение/команда), текстом, временем
- *     и точкой непрочитанности;
- *   • каждая строка ведёт по deep-link (Notification.linkType/linkId:
- *     order → /profile/orders/:id, event → /event/:id);
- *   • внизу — «Прочитать все» (страницы уведомлений нет, пункта в
- *     навигации быть не должно);
+ *   • клик — dropdown-панель ~360px (на мобиле — «шторка» снизу):
+ *     последние 7 уведомлений с иконкой типа, текстом, временем и точкой
+ *     непрочитанности;
+ *   • каждая строка ведёт по deep-link (Notification.linkType/linkId);
+ *   • внизу — «Прочитать все» (страницы уведомлений нет);
  *   • пустое состояние — «Пока тихо»;
  *   • Esc закрывает, фокус переносится на первую строку.
  *
- * Дропдаун рендерится в document.body (portal) — работает и в десктопной
- * шапке, и в мобильном drawer без обрезки overflow.
+ * Бейдж всегда актуален: загрузка на маунте + при открытии + опрос каждые
+ * 30с + обновление при возврате фокуса на окно (visibilitychange/focus).
+ * Раньше счётчик оживал только после перезагрузки страницы.
  */
 
 const PANEL_ITEMS = 7;
+const POLL_MS = 30_000;
+const MOBILE_QUERY = "(max-width: 768px)";
+
+const useIsMobile = () => {
+  const [mobile, setMobile] = useState(
+    () =>
+      typeof window !== "undefined" && window.matchMedia(MOBILE_QUERY).matches,
+  );
+  useEffect(() => {
+    const mql = window.matchMedia(MOBILE_QUERY);
+    const onChange = (e) => setMobile(e.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return mobile;
+};
 
 const fmtDate = (iso) => {
   if (!iso) return "";
@@ -44,12 +59,13 @@ const deepLinkFor = (n) => {
       return `/profile/orders/${n.linkId}`;
     case "event":
       return `/event/${n.linkId}`;
+    case "team":
+      // Заявка в команду живёт на СТРАНИЦЕ МЕРОПРИЯТИЯ (там капитан
+      // одобряет/отклоняет). linkId — id мероприятия (сид пишет id
+      // события, а не команды; раньше отсюда вели в личный кабинет).
+      return `/event/${n.linkId}`;
     case "achievement":
       return "/profile?tab=achievements";
-    case "team":
-      // Отдельной страницы команд нет — профиль (обзор команд);
-      // когда появится B-2xx — заменим на прямой маршрут.
-      return "/profile";
     default:
       return null;
   }
@@ -152,6 +168,7 @@ const NotificationsBell = ({ showLabel = false }) => {
   const btnRef = useRef(null);
   const panelRef = useRef(null);
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -174,6 +191,28 @@ const NotificationsBell = ({ showLabel = false }) => {
   // Первый заход — тихо тянем счётчик (панель ещё закрыта).
   useEffect(() => {
     load();
+  }, [load]);
+
+  // Бейдж всегда актуален (ревизия): опрос каждые 30с, пока вкладка
+  // видима + обновление при возврате фокуса на окно. Раньше счётчик
+  // обновлялся только после перезагрузки страницы.
+  useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    const tick = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    const onFocus = () => load();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    const timer = setInterval(tick, POLL_MS);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [load]);
 
   // Клик мимо панели / Escape — закрыть. Аудит: Esc возвращает фокус на
@@ -256,7 +295,9 @@ const NotificationsBell = ({ showLabel = false }) => {
     }
   };
 
-  const rect = btnRef.current?.getBoundingClientRect();
+  /* Позиция панели: на десктопе — под кнопкой (JS-инлайн), на мобиле —
+     класс «шторки» снизу (CSS), инлайн-позиция не задаётся. */
+  const rect = !isMobile ? btnRef.current?.getBoundingClientRect() : null;
   const panelStyle = rect
     ? {
         top: rect.bottom + 10,
@@ -298,7 +339,7 @@ const NotificationsBell = ({ showLabel = false }) => {
       {open &&
         createPortal(
           <div
-            className="notifications-panel"
+            className={`notifications-panel${isMobile ? " notifications-panel--sheet" : ""}`}
             ref={panelRef}
             style={panelStyle}
             role="dialog"
@@ -361,14 +402,6 @@ const NotificationsBell = ({ showLabel = false }) => {
                           {fmtDate(n.createdAt)}
                         </span>
                       </span>
-                      {to && (
-                        <span
-                          className="notifications-panel__chevron"
-                          aria-hidden="true"
-                        >
-                          →
-                        </span>
-                      )}
                     </button>
                   );
                 })

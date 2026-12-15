@@ -1,7 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  ORDERS_REPOSITORY,
   SHOP_ITEMS_REPOSITORY,
   USERS_REPOSITORY,
+  type OrdersRepositoryPort,
   type ShopItemsRepositoryPort,
   type UsersRepositoryPort,
 } from "../../ports/repository-tokens";
@@ -52,6 +54,7 @@ export class CreateOrderUseCase {
     @Inject(USERS_REPOSITORY) private readonly users: UsersRepositoryPort,
     @Inject(SHOP_ITEMS_REPOSITORY)
     private readonly shopItems: ShopItemsRepositoryPort,
+    @Inject(ORDERS_REPOSITORY) private readonly orders: OrdersRepositoryPort,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(EVENT_BUS_PORT) private readonly bus: IEventBusPort,
   ) {}
@@ -60,7 +63,20 @@ export class CreateOrderUseCase {
     userId: string,
     items: CheckoutItemInput[],
     pickupPointId: number,
+    /** Идемпотентность checkout (аудит корзины §6): ключ от клиента;
+     *  двойной клик/повтор запроса не списывает баллы дважды — возвращается
+     *  уже созданный заказ. Уникальность держит индекс Order.idempotencyKey. */
+    idempotencyKey?: string | null,
   ): Promise<OrderRow> {
+    // 0. Идемпотентный повтор: заказ с этим ключом уже существует.
+    if (idempotencyKey) {
+      const existing =
+        await this.orders.findOrderByIdempotencyKey(idempotencyKey);
+      if (existing && existing.userId === userId) {
+        return existing;
+      }
+    }
+
     // 1. Пустая корзина / дубликаты вариантов схлопываем.
     if (items.length === 0) {
       throw new ValidationDomainError("Заказ пуст");
@@ -126,49 +142,68 @@ export class CreateOrderUseCase {
 
     // 3. Транзакция (UoW): декремент вариантов + заказ с точкой выдачи,
     //    номером и таймлайном (Э5) + списание баллов через агрегат.
-    const order = await this.uow.run(async (repos) => {
-      const snapshot = await repos.users.findById(userId);
-      if (!snapshot) {
-        throw new NotFoundDomainError("Пользователь не найден");
+    // Гонка идемпотентности: два одновременных запроса с одним ключом
+    // оба прошли проверку (0) — второй падает на UNIQUE-индексе внутри
+    // транзакции; отдаём уже созданный заказ, ничего не списывая повторно.
+    let order: OrderRow;
+    try {
+      order = await this.uow.run(async (repos) => {
+        const snapshot = await repos.users.findById(userId);
+        if (!snapshot) {
+          throw new NotFoundDomainError("Пользователь не найден");
+        }
+        const aggregate = new UserAggregate(snapshot);
+        // Инвариант «не уйти в минус» — в агрегате (B-026).
+        const history = aggregate.spendPoints(
+          totalPoints,
+          `Покупка: ${snapshots.map((s) => s.name).join(", ")}`,
+        );
+
+        // Э3 (D16): декремент остатков вариантов (нехватка → откат tx).
+        await repos.shopItems.decrementVariantStock(
+          snapshots.map((s) => ({
+            variantId: s.variantId,
+            quantity: s.quantity,
+          })),
+        );
+
+        // Э5: заказ рождается в pending с точкой выдачи и номером; первая
+        // строка таймлайна (NULL → pending) пишется созданием.
+        const created = await repos.orders.createOrder({
+          userId,
+          totalPoints,
+          status: "pending",
+          pickupPointId,
+          idempotencyKey: idempotencyKey ?? null,
+          items: snapshots,
+        });
+
+        await repos.users.applyPointsChange(aggregate.id, {
+          totalPoints: aggregate.totalPoints,
+          lifetimePoints: aggregate.lifetimePoints,
+        });
+        // Э1 (§3.8): связь журнала с заказом-источником.
+        await repos.pointsHistory.create({
+          userId,
+          ...history,
+          relatedOrderId: created.id,
+        });
+
+        return created;
+      });
+    } catch (err) {
+      const isDuplicate =
+        (err as { code?: string })?.code === "P2002" ||
+        String((err as Error)?.message ?? "").includes("idempotencyKey");
+      if (isDuplicate && idempotencyKey) {
+        const existing =
+          await this.orders.findOrderByIdempotencyKey(idempotencyKey);
+        if (existing && existing.userId === userId) {
+          return existing;
+        }
       }
-      const aggregate = new UserAggregate(snapshot);
-      // Инвариант «не уйти в минус» — в агрегате (B-026).
-      const history = aggregate.spendPoints(
-        totalPoints,
-        `Покупка: ${snapshots.map((s) => s.name).join(", ")}`,
-      );
-
-      // Э3 (D16): декремент остатков вариантов (нехватка → откат tx).
-      await repos.shopItems.decrementVariantStock(
-        snapshots.map((s) => ({
-          variantId: s.variantId,
-          quantity: s.quantity,
-        })),
-      );
-
-      // Э5: заказ рождается в pending с точкой выдачи и номером; первая
-      // строка таймлайна (NULL → pending) пишется созданием.
-      const created = await repos.orders.createOrder({
-        userId,
-        totalPoints,
-        status: "pending",
-        pickupPointId,
-        items: snapshots,
-      });
-
-      await repos.users.applyPointsChange(aggregate.id, {
-        totalPoints: aggregate.totalPoints,
-        lifetimePoints: aggregate.lifetimePoints,
-      });
-      // Э1 (§3.8): связь журнала с заказом-источником.
-      await repos.pointsHistory.create({
-        userId,
-        ...history,
-        relatedOrderId: created.id,
-      });
-
-      return created;
-    });
+      throw err;
+    }
 
     // B-024: событие для уведомления (заказ создан → pending).
     await this.bus.publish(
