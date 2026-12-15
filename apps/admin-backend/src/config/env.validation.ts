@@ -17,9 +17,20 @@ export const envValidationSchema = Joi.object({
   PORT: Joi.number().default(3001),
   NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
 
-  TPU_OAUTH_CLIENT_ID: Joi.string().allow('').default(''),
-  TPU_OAUTH_CLIENT_SECRET: Joi.string().allow('').default(''),
-  TPU_OAUTH_REDIRECT_URI: Joi.string().allow('').default(''),
+  // TPU OAuth — основные креды (можно пустыми на старте, но тогда /api/auth/login
+  // будет возвращать 503 Service Unavailable)
+  TPU_CLIENT_ID: Joi.string().allow('').default(''),
+  TPU_CLIENT_SECRET: Joi.string().allow('').default(''),
+  TPU_API_KEY: Joi.string().allow('').default(''),
+  TPU_REDIRECT_URI: Joi.string()
+    .default('http://localhost:5173/auth/callback'),
+
+  // TPU OAuth endpoints — с дефолтами
+  TPU_OAUTH_BASE_URL: Joi.string().default('https://oauth.tpu.ru'),
+  TPU_TOKEN_PATH: Joi.string().default('/access_token'),
+  TPU_USER_INFO_PATH: Joi.string().default('/user'),
+  TPU_API_BASE_URL: Joi.string().default('https://api.tpu.ru'),
+  TPU_STUDY_INFO_PATH: Joi.string().default('/v2/study'),
 
   ADMIN_EMAILS: Joi.string().allow('').default(''),
 })

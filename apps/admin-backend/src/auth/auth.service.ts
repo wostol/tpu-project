@@ -1,23 +1,28 @@
 import {
+  ForbiddenException,
   Injectable,
-  NotFoundException,
-  UnauthorizedException,
   Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { ConfigService } from '@nestjs/config'
 import * as bcrypt from 'bcrypt'
 import { PrismaService } from '../prisma/prisma.service'
 import type { AuthUser, UserRole } from '../common/interfaces/auth-user.interface'
+import type { IAppConfig } from '../config/configuration'
+import { TpuOauthService } from './tpu-oauth.service'
 
 /**
- * AuthService — бизнес-логика аутентификации для admin-backend.
+ * AuthService — бизнес-логика аутентификации admin-backend.
  *
- * Использует ту же модель User и те же JWT-секреты, что и apps/backend —
- * токены взаимозаменяемы между двумя бэкендами.
- *
- * Дополнительно: при логине проверяет, что user.role === 'ADMIN'.
- * Обычный USER не может войти в админку.
+ * Два способа входа:
+ *   1. testLogin(email, password) — для dev/теста, без TPU OAuth.
+ *      Допускает только пользователей с role=ADMIN.
+ *   2. tpuLogin(code, codeVerifier) — продакшн-вход через TPU OAuth.
+ *      Обменивает code на access_token, тащит профиль, проверяет email
+ *      по ADMIN_EMAILS. Если email в списке — ставит role=ADMIN и пускает.
  */
 @Injectable()
 export class AuthService {
@@ -27,7 +32,10 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly tpuOauth: TpuOauthService,
   ) {}
+
+  // ─── Способ 1: test-login (dev) ──────────────────────────────────────────
 
   async testLogin(
     email: string,
@@ -47,7 +55,7 @@ export class AuthService {
     }
 
     if (user.role !== 'ADMIN') {
-      throw new UnauthorizedException('Доступ только для администраторов')
+      throw new ForbiddenException('Доступ только для администраторов')
     }
 
     const authUser: AuthUser = {
@@ -59,9 +67,87 @@ export class AuthService {
     const accessToken = await this.generateAccessToken(authUser)
     const refreshToken = await this.generateRefreshToken(authUser)
 
-    this.logger.log(`✓ Admin login: ${user.email}`)
+    this.logger.log(`✓ Test login: ${user.email} (${user.role})`)
     return { user: authUser, accessToken, refreshToken }
   }
+
+  // ─── Способ 2: TPU OAuth login (prod) ────────────────────────────────────
+
+  /**
+   * Вход через TPU OAuth (code flow с PKCE).
+   *
+   * Flow:
+   *   1. Проверяем, что TPU OAuth сконфигурирован (env vars заполнены).
+   *   2. Обмениваем code + codeVerifier на TPU access_token.
+   *   3. Таcщим профиль пользователя + study info из TPU API.
+   *   4. Проверяем, что email пользователя есть в ADMIN_EMAILS.
+   *      Если нет — 403 Forbidden.
+   *   5. Создаём или обновляем User в БД (role=ADMIN).
+   *   6. Выпускаем наши JWT access + refresh.
+   */
+  async tpuLogin(
+    code: string,
+    codeVerifier: string,
+    clientOrigin?: string,
+  ): Promise<{ user: AuthUser; accessToken: string; refreshToken: string }> {
+    if (!this.tpuOauth.isConfigured()) {
+      throw new ServiceUnavailableException(
+        'TPU OAuth не сконфигурирован. Заполните TPU_CLIENT_ID, TPU_CLIENT_SECRET, TPU_API_KEY в .env. ' +
+          'Для dev-теста используйте /api/auth/test-login.',
+      )
+    }
+
+    const tpu = this.configService.get<IAppConfig['tpu']>('tpu')!
+    // redirect_uri ДОЛЖЕН совпадать с тем, что использовался при authorize.
+    // Фронтенд использует window.location.origin (без пути) — значит и здесь
+    // берём только origin из заголовка, без /auth/callback.
+    const redirectUri = clientOrigin || tpu.redirectUri
+
+    // Шаг 1-2: обмен code → access_token
+    const tokenResp = await this.tpuOauth.exchangeCodeForToken(
+      code,
+      codeVerifier,
+      redirectUri,
+    )
+
+    // Шаг 3: получить профиль
+    const rawUser = await this.tpuOauth.getUserInfo(
+      tokenResp.access_token,
+      tokenResp.token_type,
+    )
+
+    const transformed = this.tpuOauth.transformTpuUser(rawUser)
+
+    // Шаг 4: проверить, что email в ADMIN_EMAILS
+    const adminEmails = this.configService.get<string[]>('adminEmails') ?? []
+    const isAdmin = adminEmails.includes(transformed.email)
+
+    if (!isAdmin) {
+      this.logger.warn(
+        `✗ TPU login rejected: ${transformed.email} не в ADMIN_EMAILS`,
+      )
+      throw new ForbiddenException(
+        'Доступ только для администраторов. Ваш email не в списке ADMIN_EMAILS.',
+      )
+    }
+
+    // Шаг 5: create-or-update User в БД
+    const user = await this.upsertUser(transformed, 'ADMIN')
+
+    const authUser: AuthUser = {
+      id: user.id,
+      email: user.email,
+      role: user.role as UserRole,
+    }
+
+    const accessToken = await this.generateAccessToken(authUser)
+    const refreshToken = await this.generateRefreshToken(authUser)
+
+    this.logger.log(`✓ TPU OAuth login: ${user.email} (ADMIN)`)
+    return { user: authUser, accessToken, refreshToken }
+  }
+
+  // ─── Refresh ─────────────────────────────────────────────────────────────
 
   async refresh(
     refreshToken: string,
@@ -76,7 +162,7 @@ export class AuthService {
         where: { id: payload.sub },
       })
       if (!user || user.role !== 'ADMIN') {
-        throw new UnauthorizedException('Доступ только для администраторов')
+        throw new ForbiddenException('Доступ только для администраторов')
       }
 
       const authUser: AuthUser = {
@@ -92,6 +178,70 @@ export class AuthService {
     } catch {
       throw new UnauthorizedException('Невалидный refresh-токен')
     }
+  }
+
+  // ─── Private helpers ─────────────────────────────────────────────────────
+
+  /**
+   * Создаёт или обновляет User в БД по email.
+   * Пароль не нужен при TPU OAuth (пользователь вошёл через TPU),
+   * но поле passwordHash NOT NULL в схеме — ставим случайный bcrypt-хеш.
+   */
+  private async upsertUser(
+    data: {
+      email: string
+      username?: string
+      firstName: string
+      lastName: string
+      middleName?: string
+      tpuId?: string
+      faculty?: string
+      group?: string
+    },
+    role: 'USER' | 'ADMIN',
+  ) {
+    const existing = await this.prisma.user.findUnique({
+      where: { email: data.email },
+    })
+
+    if (existing) {
+      // Обновляем профиль, сохраняем роль (возможно повышаем до ADMIN)
+      return this.prisma.user.update({
+        where: { email: data.email },
+        data: {
+          firstName: data.firstName,
+          lastName: data.lastName,
+          middleName: data.middleName,
+          username: data.username ?? existing.username ?? null,
+          tpuId: data.tpuId ? parseInt(data.tpuId, 10) : existing.tpuId,
+          faculty: data.faculty ?? existing.faculty ?? null,
+          group: data.group ?? existing.group ?? null,
+          role,
+        },
+      })
+    }
+
+    // Создаём нового — passwordHash не нужен для OAuth-пользователя,
+    // но схема требует NOT NULL. Ставим случайный хеш (войти по паролю не выйдет).
+    const randomPasswordHash = await bcrypt.hash(
+      Math.random().toString(36).slice(2) + Date.now().toString(36),
+      10,
+    )
+
+    return this.prisma.user.create({
+      data: {
+        email: data.email,
+        passwordHash: randomPasswordHash,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        middleName: data.middleName,
+        username: data.username,
+        tpuId: data.tpuId ? parseInt(data.tpuId, 10) : undefined,
+        faculty: data.faculty,
+        group: data.group,
+        role,
+      },
+    })
   }
 
   private async generateAccessToken(user: AuthUser): Promise<string> {

@@ -111,10 +111,11 @@ apps/admin-backend/
 │   │   └── interfaces/        # AuthUser, UserRole
 │   ├── auth/
 │   │   ├── auth.module.ts
-│   │   ├── auth.controller.ts # POST /test-login, /refresh, /logout; GET /me
-│   │   ├── auth.service.ts    # bcrypt + JWT (с проверкой role=ADMIN)
+│   │   ├── auth.controller.ts # POST /test-login, /login (TPU OAuth), /refresh, /logout; GET /me
+│   │   ├── auth.service.ts    # bcrypt + JWT + TPU OAuth login (с проверкой ADMIN_EMAILS)
+│   │   ├── tpu-oauth.service.ts # обмен code→token, GET user-info/study-info с apiKey header
 │   │   ├── strategies/jwt.strategy.ts
-│   │   └── dto/test-login.dto.ts
+│   │   └── dto/                # test-login.dto, tpu-login.dto
 │   ├── users/
 │   │   ├── users.controller.ts    # CRUD + POST /:id/points
 │   │   ├── users.service.ts
@@ -153,10 +154,31 @@ apps/admin-backend/
 
 | Method | Path                | Auth   | Описание                              |
 | ------ | ------------------- | ------ | ------------------------------------- |
-| POST   | `/api/auth/test-login` | @Public | Вход (email + password), только для ADMIN |
+| POST   | `/api/auth/test-login` | @Public | Вход (email + password), только для ADMIN. Для dev без TPU OAuth |
+| POST   | `/api/auth/login`      | @Public | Вход через TPU OAuth (PKCE code flow). Для prod |
 | POST   | `/api/auth/refresh`    | @Public | Обновить access-токен                 |
 | POST   | `/api/auth/logout`     | @Public | Очистить cookies                      |
 | GET    | `/api/auth/me`         | ADMIN  | Текущий админ                         |
+
+#### TPU OAuth flow (POST /api/auth/login)
+
+Фронтенд инициирует PKCE-флоу, получает `code` от TPU после редиректа с authorize-страницы, и отправляет его на бэкенд:
+
+```json
+{
+  "code": "<authorization_code от TPU>",
+  "codeVerifier": "<PKCE verifier, сгенерированный фронтендом>"
+}
+```
+
+Бэкенд делает:
+1. POST на TPU token endpoint (`${TPU_OAUTH_BASE_URL}${TPU_TOKEN_PATH}`) с `{grant_type=authorization_code, client_id, client_secret, code, redirect_uri, code_verifier}` → получает `{access_token, token_type}`
+2. GET TPU user-info + study-info (с заголовками `Authorization: Bearer <token>` + `apiKey: <TPU_API_KEY>`)
+3. Проверяет, что `email` пользователя есть в `ADMIN_EMAILS`. Если нет — **403 Forbidden**
+4. Create-or-update User в БД с `role=ADMIN`
+5. Выпускает JWT access + refresh, ставит httpOnly cookies `access_token` + `refresh_token`
+
+Если `TPU_CLIENT_ID` / `TPU_CLIENT_SECRET` / `TPU_API_KEY` пустые в `.env` → **503 Service Unavailable** с подсказкой использовать `/api/auth/test-login` для dev.
 
 ### Users
 
@@ -171,17 +193,17 @@ apps/admin-backend/
 
 ### Events
 
-| Method | Path                                | Описание                                |
-| ------ | ----------------------------------- | --------------------------------------- |
-| GET    | `/api/events`                       | Список (с count регистраций)            |
-| GET    | `/api/events/:id`                   | Детали                                  |
-| POST   | `/api/events`                       | Создать                                 |
-| PATCH  | `/api/events/:id`                   | Обновить                                |
-| DELETE | `/api/events/:id`                   | Удалить                                 |
-| POST   | `/api/events/:id/publish`           | `status=published`                      |
-| POST   | `/api/events/:id/unpublish`         | `status=draft`                          |
-| GET    | `/api/events/:id/registrations`     | Список регистраций (с user JOIN)        |
-| POST   | `/api/events/:id/attendance`        | Отметить посещение + начислить баллы    |
+| Method | Path                             | Описание                                |
+| ------ | -------------------------------- | --------------------------------------- |
+| GET    | `/api/events`                    | Список (с count регистраций)            |
+| GET    | `/api/events/:id`                | Детали по id (число)                    |
+| POST   | `/api/events`                    | Создать                                 |
+| PATCH  | `/api/events/:id`                | Обновить                                |
+| DELETE | `/api/events/:id`                | Удалить                                 |
+| POST   | `/api/events/:id/publish`        | `status=published`                      |
+| POST   | `/api/events/:id/unpublish`      | `status=draft`                          |
+| GET    | `/api/events/:id/persons`        | Список участников → `{success, count, persons}` |
+| POST   | `/api/events/:id/persons`        | Начислить баллы `{userIds: [1,2,3]}` → `{success, message, results}` |
 
 ### Shop
 

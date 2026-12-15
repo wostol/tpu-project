@@ -36,7 +36,7 @@ export class EventsService {
       throw new BadRequestException('endDate должен быть больше или равен startDate')
     }
 
-    return this.prisma.event.create({
+    const event = await this.prisma.event.create({
       data: {
         title: dto.title,
         description: dto.description,
@@ -55,6 +55,7 @@ export class EventsService {
         organizerId: dto.organizerId,
       },
     })
+    return { id: event.id, message: 'Мероприятие создано' }
   }
 
   async update(id: number, dto: UpdateEventDto) {
@@ -95,10 +96,20 @@ export class EventsService {
     })
   }
 
-  async listRegistrations(eventId: number) {
-    await this.getById(eventId)
-    return this.prisma.eventRegistration.findMany({
-      where: { eventId },
+  // ===========================================================================
+  // /events/:id/persons — участники мероприятия
+  // ===========================================================================
+
+  /**
+   * GET /events/:id/persons
+   * Возвращает список зарегистрированных участников с данными пользователя.
+   * Формат: { success: true, count: N, persons: [...] }
+   */
+  async getPersons(id: number) {
+    const event = await this.getById(id)
+
+    const registrations = await this.prisma.eventRegistration.findMany({
+      where: { eventId: event.id },
       include: {
         user: {
           select: {
@@ -113,31 +124,53 @@ export class EventsService {
       },
       orderBy: { registeredAt: 'desc' },
     })
+
+    const persons = registrations.map((reg) => ({
+      id: reg.user.id,
+      email: reg.user.email,
+      firstName: reg.user.firstName,
+      lastName: reg.user.lastName,
+      username: reg.user.username,
+      totalPoints: reg.user.totalPoints,
+      registrationId: reg.id,
+      registrationType: reg.registrationType,
+      status: reg.status,
+      registeredAt: reg.registeredAt,
+    }))
+
+    return {
+      success: true,
+      count: persons.length,
+      persons,
+    }
   }
 
   /**
-   * Отметить registration как пришедшие, начислить баллы участникам.
-   * Берёт participantPoints из мероприятия и прибавляет к totalPoints пользователя.
-   * Записывает транзакцию в PointsHistory.
+   * POST /events/:id/persons с телом { userIds: [1, 2, 3] }
+   * Отмечает указанных пользователей как присутствовавших (status='attended')
+   * и начисляет им participantPoints.
+   *
+   * Формат ответа: { success: true, message, results: [{userId, points, registered}] }
    */
-  async markAttendance(eventId: number, registrationIds: number[]) {
-    const event = await this.getById(eventId)
+  async awardPoints(id: number, userIds: number[]) {
+    const event = await this.getById(id)
+
     if (!event.participantPoints) {
       throw new BadRequestException('У мероприятия не настроены participantPoints')
     }
-    if (registrationIds.length === 0) {
-      throw new BadRequestException('registrationIds не может быть пустым')
+    if (userIds.length === 0) {
+      throw new BadRequestException('userIds не может быть пустым')
     }
 
     const registrations = await this.prisma.eventRegistration.findMany({
       where: {
-        id: { in: registrationIds },
-        eventId,
+        eventId: event.id,
+        userId: { in: userIds },
       },
       include: { user: true },
     })
 
-    const results: { registrationId: number; userId: number; points: number }[] = []
+    const results: { userId: number; points: number; registered: boolean }[] = []
 
     for (const reg of registrations) {
       await this.prisma.$transaction([
@@ -157,14 +190,16 @@ export class EventsService {
           },
         }),
       ])
+
       results.push({
-        registrationId: reg.id,
         userId: reg.userId,
         points: event.participantPoints,
+        registered: true,
       })
     }
 
     return {
+      success: true,
       message: `Начислено ${event.participantPoints} баллов ${results.length} участникам`,
       results,
     }

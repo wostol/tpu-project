@@ -5,10 +5,13 @@ import { ConfigModule, ConfigService } from '@nestjs/config'
 import { AuthService } from './auth.service'
 import { AuthController } from './auth.controller'
 import { JwtStrategy } from './strategies/jwt.strategy'
+import { TpuOauthService } from './tpu-oauth.service'
 
 /**
  * AuthModule — @Global, чтобы JwtService и AuthService были доступны
  * в любом модуле без явного импорта.
+ *
+ * TpuOauthService — низкоуровневые вызовы к TPU OAuth2 / TPU API.
  */
 @Global()
 @Module({
@@ -26,7 +29,7 @@ import { JwtStrategy } from './strategies/jwt.strategy'
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
-  exports: [AuthService, JwtModule],
+  providers: [AuthService, JwtStrategy, TpuOauthService],
+  exports: [AuthService, JwtModule, TpuOauthService],
 })
 export class AuthModule {}

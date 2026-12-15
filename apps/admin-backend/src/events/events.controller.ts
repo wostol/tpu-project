@@ -12,23 +12,23 @@ import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger'
 import { EventsService } from './events.service'
 import { CreateEventDto } from './dto/create-event.dto'
 import { UpdateEventDto } from './dto/update-event.dto'
-import { MarkAttendanceDto } from './dto/mark-attendance.dto'
+import { AwardPointsDto } from './dto/award-points.dto'
 import { Roles } from '../common/decorators/roles.decorator'
 
 /**
  * EventsController — управление мероприятиями.
- * Все эндпоинты требуют role=ADMIN.
+ * Все эндпоинты используют :id (число).
  *
  * Endpoints:
- *   GET    /api/events                       — список
- *   GET    /api/events/:id                   — детали
- *   POST   /api/events                       — создать
- *   PATCH  /api/events/:id                   — обновить
- *   DELETE /api/events/:id                   — удалить
- *   POST   /api/events/:id/publish           — опубликовать (status=published)
- *   POST   /api/events/:id/unpublish         — снять (status=draft)
- *   GET    /api/events/:id/registrations     — список регистраций
- *   POST   /api/events/:id/attendance        — отметить посещаемость {registrationIds}
+ *   GET    /api/events                  — список
+ *   GET    /api/events/:id              — детали
+ *   POST   /api/events                  — создать
+ *   PATCH  /api/events/:id              — обновить
+ *   DELETE /api/events/:id              — удалить
+ *   POST   /api/events/:id/publish      — опубликовать (status=published)
+ *   POST   /api/events/:id/unpublish    — снять (status=draft)
+ *   GET    /api/events/:id/persons      — список участников {success, count, persons}
+ *   POST   /api/events/:id/persons      — начислить баллы {userIds}
  */
 @ApiTags('events')
 @Controller('events')
@@ -43,7 +43,7 @@ export class EventsController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Детали мероприятия' })
+  @ApiOperation({ summary: 'Детали мероприятия по id' })
   @ApiResponse({ status: 404, description: 'Не найдено' })
   getById(@Param('id', ParseIntPipe) id: number) {
     return this.events.getById(id)
@@ -82,18 +82,17 @@ export class EventsController {
     return this.events.setStatus(id, 'draft')
   }
 
-  @Get(':id/registrations')
-  @ApiOperation({ summary: 'Список регистраций на мероприятие' })
-  listRegistrations(@Param('id', ParseIntPipe) id: number) {
-    return this.events.listRegistrations(id)
+  @Get(':id/persons')
+  @ApiOperation({ summary: 'Список участников мероприятия' })
+  @ApiResponse({ status: 200, description: '{ success: true, count: N, persons: [...] }' })
+  getPersons(@Param('id', ParseIntPipe) id: number) {
+    return this.events.getPersons(id)
   }
 
-  @Post(':id/attendance')
-  @ApiOperation({ summary: 'Отметить посещаемость, начислить баллы' })
-  markAttendance(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: MarkAttendanceDto,
-  ) {
-    return this.events.markAttendance(id, dto.registrationIds)
+  @Post(':id/persons')
+  @ApiOperation({ summary: 'Отметить посещаемость и начислить баллы' })
+  @ApiResponse({ status: 200, description: '{ success: true, message, results }' })
+  awardPoints(@Param('id', ParseIntPipe) id: number, @Body() dto: AwardPointsDto) {
+    return this.events.awardPoints(id, dto.userIds)
   }
 }

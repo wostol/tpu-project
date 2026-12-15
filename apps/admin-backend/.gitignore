@@ -2,9 +2,10 @@
 dist/
 node_modules/
 
-# Env
+# Env (но .env.example — коммитим, это шаблон)
 .env
 .env.*
+!.env.example
 
 # Logs
 *.log
@@ -26,3 +27,4 @@ prisma/migrations/**/migration.sql.lock
 cookies.txt
 event.json
 level.json
+query.sql
