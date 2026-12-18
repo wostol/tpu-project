@@ -216,18 +216,13 @@ const PointsHistory = ({
                   className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineMedium}`}
                 />
                 <span
-                  className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineShort}`}
-                  style={{ height: 10 }}
+                  className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineShort} ${styles.skeletonLineThin}`}
                 />
               </div>
               <span
-                className={`${styles.skeleton} ${styles.opBalanceAfterValue}`}
-                style={{ width: 56, height: 14 }}
+                className={`${styles.skeleton} ${styles.skeletonBalance}`}
               />
-              <span
-                className={`${styles.skeleton} ${styles.opAmount}`}
-                style={{ width: 56, height: 16 }}
-              />
+              <span className={`${styles.skeleton} ${styles.skeletonAmount}`} />
             </li>
           ))}
         </ul>
@@ -313,7 +308,7 @@ const PointsHistory = ({
     <div className={styles.historyWrap}>
       {dayGroups.map((group) => (
         <div key={group.key} className={styles.dayGroup}>
-          <div className={styles.dayHeader} role="heading" aria-level={3}>
+          <div className={styles.dayHeader} role="heading" aria-level={2}>
             <span className={styles.dayHeaderDate}>{group.dateStr}</span>
             <span
               className={`${styles.dayHeaderMeta} ${
@@ -335,6 +330,11 @@ const PointsHistory = ({
               const points = Number(item.points) || 0;
               const isPositive = points > 0;
               const isZero = points === 0;
+              /* Спека «Баллы» §2: «+зелёный / −нейтральный / возврат
+                 red-тон» — возврат средств красным, покупки без аларма */
+              const isRefund =
+                item.entryType === "refund" ||
+                /^возврат/i.test(item.reason || "");
               const meta = getTypeMeta(item.reason, points);
               const date = formatDate(item.createdAt);
               const Glyph =
@@ -362,11 +362,13 @@ const PointsHistory = ({
                   >
                     <span
                       className={`${styles.opGlyph} ${
-                        isPositive
-                          ? styles.opGlyphIncome
-                          : isZero
-                            ? ""
-                            : styles.opGlyphExpense
+                        isRefund
+                          ? styles.opGlyphRefund
+                          : isPositive
+                            ? styles.opGlyphIncome
+                            : isZero
+                              ? ""
+                              : ""
                       }`}
                       aria-hidden="true"
                     >
@@ -388,26 +390,34 @@ const PointsHistory = ({
                     </div>
                     <span
                       className={`${styles.opAmount} ${
-                        isPositive
-                          ? styles.opAmountPositive
-                          : isZero
-                            ? styles.opAmountZero
-                            : styles.opAmountNegative
+                        isRefund
+                          ? styles.opAmountRefund
+                          : isPositive
+                            ? styles.opAmountPositive
+                            : isZero
+                              ? styles.opAmountZero
+                              : styles.opAmountNegative
                       }`}
                     >
                       {isPositive ? "+" : ""}
                       {formatPoints(points)}
                     </span>
-                    {/* F16: один интерактивный элемент на строку —
-                        сама строка (li role=button); шеврон — индикатор */}
-                    <span
+                    <button
+                      type="button"
                       className={`${styles.opExpandBtn} ${
                         isOpen ? styles.opExpandBtnOpen : ""
                       }`}
-                      aria-hidden="true"
+                      aria-label={
+                        isOpen ? "Свернуть детали" : "Показать детали"
+                      }
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleExpand(item.id);
+                      }}
                     >
                       <ChevronDown size={14} />
-                    </span>
+                    </button>
                   </li>
                   {isOpen && (
                     <li id={`op-detail-${item.id}`} className={styles.opDetail}>

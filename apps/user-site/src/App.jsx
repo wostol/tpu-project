@@ -44,7 +44,10 @@ function AppContent() {
       <AuthInitializer>
         <Header />
 
-        <main className="main-content">
+        {/* id="app-main" — цель skip-link из шапки (WCAG 2.4.1).
+            Отдельно от #main-content лендинга: свой id у глобального main
+            исключает дубль id на главной. */}
+        <main className="main-content" id="app-main">
           <div className="container-page">
             <ScrollToHash offset={88} />
             {/* F-020: краш любого компонента → фолбэк вместо белого экрана */}

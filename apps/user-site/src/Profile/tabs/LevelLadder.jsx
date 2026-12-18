@@ -264,6 +264,14 @@ const LevelLadder = () => {
     levelHistory,
     awardedPrizes,
   } = useProfileData();
+
+  /* FIX (крэш «Cannot read properties of undefined (reading 'length')",
+     LevelLadder.jsx:685): пока /profile/me не ответил (или поле не
+     пришло), контекст отдаёт awardedPrizes === undefined — и прямой
+     awardedPrizes.length в JSX ронял компонент. Нормализуем ОДИН раз
+     и дальше работаем только со списком. */
+  const awardedPrizesList = Array.isArray(awardedPrizes) ? awardedPrizes : [];
+
   const mode = useLayoutMode();
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const trailGradId = `trail-grad-${uid}`;
@@ -336,13 +344,13 @@ const LevelLadder = () => {
 
   const awardedPrizesFacts = useMemo(
     () =>
-      (Array.isArray(awardedPrizes) ? awardedPrizes : []).map((p) => ({
+      awardedPrizesList.map((p) => ({
         id: p.id,
         prize: p.prize,
         levelName: levelNameById.get(Number(p.levelId)) || "уровень",
         dateText: stepDate(p.createdAt),
       })),
-    [awardedPrizes, levelNameById],
+    [awardedPrizesList, levelNameById],
   );
 
   if (n === 0 || currentIdx < 0) return null;
@@ -682,7 +690,7 @@ const LevelLadder = () => {
             (LevelHistory: «12 ноя: Бронзовый лев → Серебряный лев») и
             призы, реально выданные за уровни (AwardedPrize: один приз
             на уровень, один раз). Никаких privileges[0] — только факты. */}
-        {(levelTransitions.length > 0 || awardedPrizes.length > 0) && (
+        {(levelTransitions.length > 0 || awardedPrizesList.length > 0) && (
           <div className={styles.trailFacts}>
             {levelTransitions.length > 0 && (
               <div className={styles.trailFactGroup}>

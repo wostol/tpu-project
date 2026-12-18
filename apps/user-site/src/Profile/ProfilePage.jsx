@@ -1,16 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import "../pages/tokens.css"; // канонический блок токенов DESIGN.md §12
 import useAuth from "../auth/useAuth";
-import { apiList } from "../auth/apiClient";
+import { apiRequest } from "../auth/apiClient";
 import { ProfileSkeleton } from "../components/ui/Skeleton";
 import {
   OverviewTab,
   AchievementsTab,
   PointsTab,
-  OrdersTab,
   TeamsTab,
+  OrdersTab,
   SettingsTab,
 } from "./tabs";
+import { TabList, TabPanel } from "./TabsPanel.jsx";
+import { normalizeLevels } from "../pages/levelsData";
 import { useProfile } from "./useProfile";
 import { ProfileDataProvider } from "./ProfileDataContext";
 import { error as logError } from "../lib/logger";
@@ -18,51 +21,49 @@ import {
   Users,
   Medal,
   Star,
-  ShoppingBag,
   Flag,
+  ShoppingBag,
   Settings as SettingsIcon,
+  Retry,
 } from "./tabs/icons";
-import { FINISHED_ORDER_STATUSES } from "../lib/statuses";
-import { useTabList } from "../lib/useTabList";
 import ProfileHero from "./ProfileHero";
 import styles from "./ProfileShell.module.css";
 
 /*
- * Личный кабинет «Сибирских львов» — цифровая клубная карта спортсмена
- * (UX-спека профиля, разделы 0–6).
- *
- * Оболочка:
- *   HERO — клубная карта: герб в кольце-прогресса (единственный визуальный
- *   прогресс на экране), иерархия валют lifetimePoints → totalPoints →
- *   бонус физ-ры, ФИО · группа · факультет и ОДНА CTA.
- *   TAB BAR — sticky, roving tabindex, ←/→/Home/End, ink-bar 200 мс,
- *   счётчики из тех же запросов, что и контент (правило 9), ?tab= в URL.
- *
- * Порядок вкладок — по спеке: Обзор · Баллы · Достижения · Заказы ·
- * Команды · Настройки.
- *
- * Данные: GET /profile/me — единственный источник уровней (levels +
- * level + levelHistory + awardedPrizes + achievements + pdConsent);
- * отдельный запрос /levels отсюда убран (был дублем). Заказы и команды
- * грузятся фоном и НЕ блокируют первый рендер (F13: per-section skeleton),
- * вкладки получают их через контекст со своими состояниями loading/error.
- *
- * CTA hero — каскад по спеке («самый актуальный факт»):
- *   нет предстоящих записей → «Записаться» (афиша);
- *   есть готовый заказ → «Получить заказ» (вкладка заказов);
- *   иначе → «Продолжить в магазине».
- */
+  Личный кабинет «Сибирских Львов» — цифровая клубная карта спортсмена.
+
+  Оболочка по концепту v2 («кольцо вокруг герба»):
+  • hero-карточка: сцена с гербом-львом в кольце-прогрессе (доля
+    lifetimePoints между minPoints текущего и следующего уровня),
+    валюты с иерархией (lifetimePoints → звание, totalPoints — зелёный
+    «доступно», «бонус к зачёту по физ-ре» — отдельным блоком),
+    академ-справка компактной строкой и ОДНА CTA;
+  • таб-бар (TabList/TabPanel из TabsPanel.jsx): ink-bar, счётчики из тех же
+    запросов, что и контент, клавиатурная навигация ←/→/Home/End,
+    активный таб в URL (?tab=) — глубинные ссылки работают;
+  • состояния контейнера: загрузка (ProfileSkeleton), ошибка профиля
+    (retry), ошибки заказов/команд — флагом в контекст, вкладки рендерят
+    свой retry (спека профиля, правило 5).
+
+  Данные: useProfile (GET /profile/me) + authStore + заказы + уровни +
+  команды (GET /teams/my). Контракт: баланс = User.totalPoints; уровень =
+  по lifetimePoints (totalPoints ≠ lifetimePoints: первая тратится в
+  магазине, вторая — накопленный итог, определяющий ступень).
+
+  ФИКС (slop-аудит): удалён импорт LEVELS_FALLBACK — фронтовая копия
+  уровней, расходившаяся с БД. Теперь уровень либо приходит с API
+  (GET /levels → normalizeLevels), либо показывается честная заглушка.
+  Выдуманных данных больше нет — принцип B-006/B-007.
+*/
 
 const TABS = [
   { key: "overview", label: "Обзор", Icon: Users },
   { key: "points", label: "Баллы", Icon: Star },
   { key: "achievements", label: "Достижения", Icon: Medal },
-  { key: "orders", label: "Заказы", Icon: ShoppingBag },
   { key: "teams", label: "Команды", Icon: Flag },
+  { key: "orders", label: "Заказы", Icon: ShoppingBag },
   { key: "settings", label: "Настройки", Icon: SettingsIcon },
 ];
-
-const TAB_KEYS = TABS.map((t) => t.key);
 
 // Маппинг старых значений ?tab= на новые вкладки
 const LEGACY_TAB_MAP = {
@@ -73,256 +74,308 @@ const LEGACY_TAB_MAP = {
 
 const normalizeTab = (raw) => {
   const t = (raw || "overview").toLowerCase();
-  if (TAB_KEYS.includes(t)) return t;
+  if (TABS.some((x) => x.key === t)) return t;
   return LEGACY_TAB_MAP[t] || "overview";
 };
-
-/* Уровни из /profile/me приходят snake_case (min_points, bonus_percent) —
- * нормализуем в camelCase один раз, контракту GET /levels. */
-const normalizeLevelFields = (l) => ({
-  id: l?.id,
-  name: l?.name ?? "",
-  // /profile/me отдаёт snake_case (min_points), GET /levels — camelCase:
-  // принимаем оба (контракты разные у двух эндпоинтов).
-  minPoints: Number(l?.minPoints ?? l?.min_points ?? 0),
-  bonusPercent: Number(l?.bonusPercent ?? l?.bonus_percent ?? 0),
-  color: l?.color || "#003466",
-  description: l?.description ?? "",
-  prize: l?.prize ?? "",
-  code: l?.code ?? null,
-});
 
 function ProfilePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = normalizeTab(searchParams.get("tab"));
-  const navigate = useNavigate();
+  const switchTab = (key) => {
+    setSearchParams(key === "overview" ? {} : { tab: key }, { replace: true });
+  };
 
-  const switchTab = useCallback(
-    (key) => {
-      setSearchParams(key === "overview" ? {} : { tab: key }, {
-        replace: true,
-      });
-    },
-    [setSearchParams],
-  );
-
-  const tabsA11y = useTabList({
-    keys: TAB_KEYS,
-    activeKey: activeTab,
-    onActivate: switchTab,
-    label: "Разделы личного кабинета",
-  });
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersError, setOrdersError] = useState(null);
+  const [allLevels, setAllLevels] = useState([]);
+  const [levelsLoading, setLevelsLoading] = useState(true);
+  const [levelsError, setLevelsError] = useState(null);
+  const [teams, setTeams] = useState(null); // null = не загружено
+  const [teamsError, setTeamsError] = useState(null);
 
   const { user, loading, logout } = useAuth();
   const {
     profile,
     loading: profileLoading,
+    error: profileError,
     refresh: refreshProfile,
   } = useProfile();
 
-  /* ── Заказы: фоновая загрузка, ошибка не глотается (F2) ─────────────── */
-  const [orders, setOrders] = useState(null); // null = ещё грузится
-  const [ordersError, setOrdersError] = useState(null);
+  const navigate = useNavigate();
 
-  const reloadOrders = useCallback(async () => {
+  // Свежие плоские поля профиля поверх auth-пользователя. null/undefined
+  // фильтруются, чтобы пустые ТПУ-поля не затирали значения из authStore.
+  const mergedUser = useMemo(() => {
+    if (!profile) return user;
+    const fresh = Object.fromEntries(
+      Object.entries(profile).filter(
+        ([, value]) => value !== null && value !== undefined,
+      ),
+    );
+    return { ...user, ...fresh };
+  }, [user, profile]);
+
+  // Баланс (тратится) — User.totalPoints (в БД поля user.points нет).
+  const totalPoints = Number(mergedUser?.totalPoints) || 0;
+
+  // Накопленный итог (определяет уровень) — НЕ тратится. Бэкенд отдаёт
+  // lifetimePoints в /profile/me; если поля нет — падаем на totalPoints,
+  // чтобы вкладки не падали.
+  const lifetimeRaw = Number(mergedUser?.lifetimePoints);
+  const lifetimePoints = Number.isFinite(lifetimeRaw)
+    ? lifetimeRaw
+    : totalPoints;
+
+  // LR7 [I.06.01]: «Бонус по физкультуре (накоплено за семестр)».
+  const physEdBonus = Number(mergedUser?.physEdBonus) || 0;
+  const physEdSemesterRaw = Number(mergedUser?.physEdBonusSemester);
+  const physEdBonusSemester = Number.isFinite(physEdSemesterRaw)
+    ? physEdSemesterRaw
+    : 0;
+  const semesterLabel = mergedUser?.semesterLabel || null;
+
+  const fetchOrders = async () => {
+    setOrdersLoading(true);
     setOrdersError(null);
     try {
-      const { items } = await apiList("/profile/orders");
-      setOrders(items);
-    } catch (err) {
-      logError("Ошибка загрузки заказов:", err);
-      setOrdersError(err?.message || "Не удалось загрузить заказы");
+      const data = await apiRequest("/profile/orders");
+      setOrders(Array.isArray(data) ? data : (data?.data ?? []));
+    } catch (error) {
+      logError("Ошибка загрузки заказов:", error);
+      setOrdersError(error?.message || "Не удалось загрузить заказы");
+      setOrders([]);
+    } finally {
+      setOrdersLoading(false);
     }
-  }, []);
+  };
 
-  useEffect(() => {
-    reloadOrders();
-  }, [reloadOrders]);
-
-  /* ── Команды: фоновая загрузка (GET /teams/my — UI раньше отсутствовал) ── */
-  const [teams, setTeams] = useState(null);
-  const [teamsError, setTeamsError] = useState(null);
-
-  const reloadTeams = useCallback(async () => {
+  const fetchTeams = async () => {
     setTeamsError(null);
     try {
-      const { items } = await apiList("/teams/my");
-      setTeams(items);
-    } catch (err) {
-      logError("Ошибка загрузки команд:", err);
-      setTeamsError(err?.message || "Не удалось загрузить команды");
+      const data = await apiRequest("/teams/my");
+      setTeams(Array.isArray(data) ? data : (data?.data ?? []));
+    } catch (error) {
+      logError("Ошибка загрузки команд:", error);
+      setTeamsError(error?.message || "Не удалось загрузить команды");
+      setTeams([]);
     }
+  };
+
+  useEffect(() => {
+    fetchOrders();
   }, []);
 
   useEffect(() => {
-    reloadTeams();
-  }, [reloadTeams]);
+    fetchTeams();
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const fetchLevels = async () => {
+      setLevelsLoading(true);
+      setLevelsError(null);
+      try {
+        const data = await apiRequest("/levels");
+        if (!alive) return;
+        const normalized = normalizeLevels(data);
+        // Без фолбэка: пустой ответ = пустой список, страница покажет
+        // «уровни недоступны» с кнопкой retry. Фейковые данные не
+        // подставляем — принцип B-006.
+        setAllLevels(normalized);
+        if (normalized.length === 0) {
+          setLevelsError("Справочник уровней пуст");
+        }
+      } catch (error) {
+        if (!alive) return;
+        logError("Ошибка загрузки уровней:", error);
+        setAllLevels([]);
+        setLevelsError(error?.message || "Не удалось загрузить уровни");
+      } finally {
+        if (alive) setLevelsLoading(false);
+      }
+    };
+    fetchLevels();
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const handleLogout = async () => {
     try {
       await logout();
-    } catch (err) {
-      logError("Ошибка при выходе:", err);
+      navigate("/", { replace: true });
+    } catch (error) {
+      logError("Ошибка при выходе:", error);
+      navigate("/", { replace: true });
     }
-    navigate("/", { replace: true });
   };
 
-  /* Профиль /profile/me — источник всех «личных» полей. Плоские поля
-   * (group, faculty) приходят из БД; вложенные ТПУ-данные authStore —
-   * только пока профиль не ответил (F36: без угадывающих фолбэков). */
-  const profileLevels = useMemo(
-    () =>
-      (Array.isArray(profile?.levels) ? profile.levels : []).map(
-        normalizeLevelFields,
-      ),
-    [profile],
-  );
+  const retryLevels = () => {
+    // Простой re-trigger того же useEffect: сброс состояния и повторный запрос.
+    setLevelsLoading(true);
+    setLevelsError(null);
+    apiRequest("/levels")
+      .then((data) => {
+        const normalized = normalizeLevels(data);
+        setAllLevels(normalized);
+        if (normalized.length === 0) {
+          setLevelsError("Справочник уровней пуст");
+        }
+      })
+      .catch((error) => {
+        logError("Ошибка загрузки уровней:", error);
+        setAllLevels([]);
+        setLevelsError(error?.message || "Не удалось загрузить уровни");
+      })
+      .finally(() => setLevelsLoading(false));
+  };
 
-  const sortedLevels = useMemo(
-    () =>
-      profileLevels
-        .filter((l) => Number.isFinite(l.minPoints))
-        .sort((a, b) => a.minPoints - b.minPoints),
-    [profileLevels],
-  );
+  // ФИО одной строкой
+  const userFullName = useMemo(() => {
+    const parts = [
+      mergedUser?.lastName,
+      mergedUser?.firstName,
+      mergedUser?.middleName,
+    ].filter(Boolean);
+    if (parts.length > 0) return parts.join(" ");
+    return mergedUser?.name || mergedUser?.email || "Пользователь";
+  }, [mergedUser]);
 
-  const totalPoints = Number(profile?.totalPoints ?? user?.totalPoints) || 0;
-  const lifetimePoints =
-    Number(profile?.lifetimePoints ?? user?.lifetimePoints) || 0;
-
-  // Текущий уровень — по lifetimePoints (покупки ступень не снижают).
-  // /profile/me отдаёт уже вычисленный level — доверяем ему, а локальный
-  // расчёт остаётся страховкой на случай отсутствия поля.
-  const currentLevel = useMemo(() => {
-    if (profile?.level) {
-      const normalized = normalizeLevelFields(profile.level);
-      if (sortedLevels.length === 0) return normalized;
-      const match = sortedLevels.find((l) => l.id === normalized.id);
-      return match ?? normalized;
-    }
-    const desc = [...sortedLevels].sort((a, b) => b.minPoints - a.minPoints);
-    return desc.find((l) => lifetimePoints >= l.minPoints) ?? null;
-  }, [profile, sortedLevels, lifetimePoints]);
-
-  const nextLevel = useMemo(
-    () => sortedLevels.find((l) => l.minPoints > lifetimePoints) || null,
-    [sortedLevels, lifetimePoints],
-  );
-
-  const userFullName =
-    profile?.fullName ||
-    [user?.lastName, user?.firstName, user?.middleName]
-      .filter(Boolean)
-      .join(" ") ||
-    user?.email ||
-    "Пользователь";
-
+  // Группа / институт — плоские поля User (group / faculty), с фолбэком
+  // на вложенные ТПУ-данные из authStore, если плоских полей ещё нет.
   const userGroup =
-    profile?.group ||
+    mergedUser?.group ||
     user?.userInfo?.studyInfo?.data?.studies?.[0]?.gruppa ||
     "—";
   const userFaculty =
-    profile?.faculty ||
+    mergedUser?.faculty ||
     user?.userInfo?.studyInfo?.data?.studies?.[0]?.department ||
     "—";
+  const userFacultyShort = userFaculty.includes(
+    "Инженерная школа информационных технологий",
+  )
+    ? "ИШИТР"
+    : userFaculty;
 
-  const ordersList = useMemo(
-    () => (Array.isArray(orders) ? orders : []),
-    [orders],
+  // Уровни по возрастанию порога — единый порядок для лестницы и прогресса.
+  const sortedLevels = useMemo(
+    () =>
+      [...allLevels]
+        .filter((l) => Number.isFinite(Number(l?.minPoints)))
+        .sort((a, b) => Number(a.minPoints) - Number(b.minPoints)),
+    [allLevels],
   );
 
-  /* CTA-каскад hero (см. комментарий шапки файла). */
-  const heroCta = useMemo(() => {
-    const hasReadyOrder = ordersList.some((o) => o.status === "ready");
-    if (hasReadyOrder) {
-      return { label: "Получить заказ", to: "/profile?tab=orders" };
-    }
-    return { label: "Записаться", to: "/events" };
-  }, [ordersList]);
-
-  /* Счётчики вкладок — из тех же запросов, что и контент (правило 9):
-   * достижения — полученные; заказы — активные; команды — заявки pending,
-   * ждущие решения капитана. */
-  const counters = useMemo(() => {
-    const earnedAchievements = Array.isArray(profile?.achievements)
-      ? profile.achievements.length
-      : null;
-    const activeOrders = ordersList.filter(
-      (o) => !FINISHED_ORDER_STATUSES.includes(o.status),
-    ).length;
-    const pendingRequests = (Array.isArray(teams) ? teams : []).reduce(
-      (sum, t) =>
-        sum +
-        (t?.myMembership?.isCaptain || t?.captainId === user?.id
-          ? Number(t?.pendingCount ?? 0)
-          : 0),
-      0,
+  // Текущий уровень считается по lifetimePoints (накопленному итогу), НЕ
+  // по totalPoints — баланс тратится в магазине, а ступень не должна
+  // падать после покупки.
+  const currentLevel = useMemo(() => {
+    const desc = [...sortedLevels].sort(
+      (a, b) => Number(b.minPoints) - Number(a.minPoints),
     );
-    return {
-      achievements: earnedAchievements,
-      orders: activeOrders,
-      teams: pendingRequests,
-    };
-  }, [profile, ordersList, teams, user?.id]);
+    return (
+      desc.find((l) => lifetimePoints >= Number(l.minPoints)) ||
+      sortedLevels[0] ||
+      null
+    );
+  }, [sortedLevels, lifetimePoints]);
 
+  const nextLevel = useMemo(
+    () =>
+      sortedLevels.find((l) => Number(l.minPoints) > lifetimePoints) || null,
+    [sortedLevels, lifetimePoints],
+  );
+
+  // Достижения — из GET /profile/me (B-031): компактный список ПОЛУЧЕННЫХ
+  // ачивок [{code, awardedAt}] — только личные факты, без справочника.
+  const achievementsData = useMemo(
+    () =>
+      Array.isArray(mergedUser?.achievements) ? mergedUser.achievements : [],
+    [mergedUser],
+  );
+
+  // История переходов по уровням (B-019: GET /profile/me → levelHistory).
+  const levelHistory = useMemo(
+    () =>
+      Array.isArray(mergedUser?.levelHistory) ? mergedUser.levelHistory : [],
+    [mergedUser],
+  );
+
+  // Счётчики на табах — из уже загруженных данных, без повторных запросов
+  // (спека профиля, правило 9). «Команды» — число заявок, ждущих решения
+  // капитана (pendingCount моих команд, где я капитан).
+  const counters = useMemo(() => {
+    const list = achievementsData || [];
+    const earned = list.filter(
+      (a) => a.achieved === undefined || a.achieved,
+    ).length;
+    const levelEarned = sortedLevels.filter(
+      (l) => lifetimePoints >= Number(l.minPoints),
+    ).length;
+    const teamPending = (teams || [])
+      .filter((t) => t?.myMembership?.isCaptain)
+      .reduce((sum, t) => sum + (Number(t?.pendingCount) || 0), 0);
+    return {
+      achievements: {
+        earned: list.length > 0 ? earned : levelEarned,
+        total: list.length,
+      },
+      orders: (orders || []).length,
+      teams: teamPending > 0 ? teamPending : null,
+    };
+  }, [achievementsData, orders, teams, sortedLevels, lifetimePoints]);
+
+  // Контекст профиля — единый объект для всех вкладок.
   const profileData = useMemo(
     () => ({
-      user: user,
-      profile,
+      user: mergedUser,
       userFullName,
       userGroup,
-      userFaculty,
+      userFaculty: userFacultyShort,
       totalPoints,
       lifetimePoints,
-      physEdBonus: Number(profile?.physEdBonus ?? 0) || 0,
-      physEdBonusSemester: Number(profile?.physEdBonusSemester ?? 0) || 0,
-      semesterLabel: profile?.semesterLabel || null,
-      pdConsent: profile?.pdConsent ?? null,
+      physEdBonus,
+      physEdBonusSemester,
+      semesterLabel,
       currentLevel,
       nextLevel,
       allLevels: sortedLevels,
-      levelHistory: Array.isArray(profile?.levelHistory)
-        ? profile.levelHistory
-        : [],
-      awardedPrizes: Array.isArray(profile?.awardedPrizes)
-        ? profile.awardedPrizes
-        : [],
-      achievements: Array.isArray(profile?.achievements)
-        ? profile.achievements
-        : [],
+      levelHistory,
       orders,
       ordersError,
-      reloadOrders,
+      refreshOrders: fetchOrders,
       teams,
       teamsError,
-      reloadTeams,
+      refreshTeams: fetchTeams,
+      achievements: achievementsData,
       logout: handleLogout,
       refreshProfile,
     }),
     [
-      user,
-      profile,
+      mergedUser,
       userFullName,
       userGroup,
-      userFaculty,
+      userFacultyShort,
       totalPoints,
       lifetimePoints,
+      physEdBonus,
+      physEdBonusSemester,
+      semesterLabel,
       currentLevel,
       nextLevel,
       sortedLevels,
+      levelHistory,
       orders,
       ordersError,
-      reloadOrders,
       teams,
       teamsError,
-      reloadTeams,
+      achievementsData,
       refreshProfile,
     ],
   );
 
-  /* F13: hero и таб-бар рендерятся, как только готов профиль; заказы,
-   * команды и счётчики приходят фоном и дополняют вкладки. */
-  if (loading || profileLoading) {
+  if (loading || profileLoading || levelsLoading || ordersLoading) {
     return (
       <div className={styles.profilePage}>
         <ProfileSkeleton />
@@ -330,66 +383,84 @@ function ProfilePage() {
     );
   }
 
+  // Ошибка профиля без данных — честная панель с retry, а не «пустой»
+  // кабинет из фолбэков (спека профиля, правило 5).
+  if (profileError && !profile) {
+    return (
+      <div className={styles.profilePage}>
+        <div className={styles.loadError} role="alert">
+          <span>
+            Не удалось загрузить профиль: {profileError}. Проверьте подключение
+            и повторите попытку.
+          </span>
+          <button
+            type="button"
+            className={styles.loadErrorButton}
+            onClick={refreshProfile}
+          >
+            <Retry size={13} />
+            Повторить
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Ошибка уровней без данных — отдельная панель. Контент профиля всё
+  // равно показывается (уровень — лишь часть данных), но hero-карточка
+  // получает понятное сообщение вместо сломанного кольца.
+  const levelsUnavailable = levelsError && sortedLevels.length === 0;
+
+  const bonusPercent = Number(currentLevel?.bonusPercent) || 0;
+
+  const tabsWithCounters = TABS.map((tab) => ({
+    ...tab,
+    counter:
+      tab.key === "achievements"
+        ? counters.achievements.earned
+        : tab.key === "orders"
+          ? counters.orders
+          : tab.key === "teams"
+            ? counters.teams
+            : null,
+  }));
+
   return (
     <div className={styles.profilePage}>
       {/* HERO-КАРТОЧКА: кольцо вокруг герба + валюты + справка + CTA */}
       <ProfileHero
+        user={mergedUser}
         userFullName={userFullName}
         userGroup={userGroup}
         userFaculty={userFaculty}
+        userFacultyShort={userFacultyShort}
         currentLevel={currentLevel}
         nextLevel={nextLevel}
         allLevels={sortedLevels}
         totalPoints={totalPoints}
         lifetimePoints={lifetimePoints}
-        physEdBonus={Number(profile?.physEdBonus ?? 0) || 0}
-        physEdBonusSemester={Number(profile?.physEdBonusSemester ?? 0) || 0}
-        semesterLabel={profile?.semesterLabel || null}
-        cta={heroCta}
+        physEdBonus={physEdBonus}
+        physEdBonusSemester={physEdBonusSemester}
+        semesterLabel={semesterLabel}
+        bonusPercent={bonusPercent}
+        levelsError={levelsUnavailable ? levelsError : null}
+        onRetryLevels={retryLevels}
       />
 
       {/* ВКЛАДКИ */}
       <div className={styles.tabsSection} data-search-scroll="profile-tabs">
-        <div {...tabsA11y.tablistProps} className={styles.tabList}>
-          {TABS.map((tab) => {
-            const isActive = activeTab === tab.key;
-            const Icon = tab.Icon;
-            const counter =
-              tab.key === "achievements"
-                ? counters.achievements
-                : tab.key === "orders"
-                  ? counters.orders
-                  : tab.key === "teams"
-                    ? counters.teams
-                    : null;
-            return (
-              <button
-                key={tab.key}
-                {...tabsA11y.tabProps(tab.key)}
-                className={`${styles.tab} ${isActive ? styles.tabActive : ""}`}
-                onClick={() => switchTab(tab.key)}
-              >
-                <span className={styles.tabIcon} aria-hidden="true">
-                  <Icon size={16} />
-                </span>
-                <span className={styles.tabLabel}>{tab.label}</span>
-                {counter !== null && counter !== undefined && counter > 0 && (
-                  <span
-                    className={`${styles.tabCounter} ${
-                      isActive ? styles.tabCounterActive : ""
-                    }`}
-                  >
-                    {counter}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <TabList
+          tabs={tabsWithCounters}
+          activeKey={activeTab}
+          onChange={switchTab}
+          ariaLabel="Разделы личного кабинета"
+          controlsId="profile-tab-content"
+        />
       </div>
 
-      <div
-        {...tabsA11y.tabpanelProps(activeTab)}
+      <TabPanel
+        id="profile-tab-content"
+        labelledBy={`tab-${activeTab}`}
         className={styles.tabPanel}
         data-search-scroll="profile-panel"
       >
@@ -397,11 +468,11 @@ function ProfilePage() {
           {activeTab === "overview" && <OverviewTab />}
           {activeTab === "points" && <PointsTab />}
           {activeTab === "achievements" && <AchievementsTab />}
-          {activeTab === "orders" && <OrdersTab />}
           {activeTab === "teams" && <TeamsTab />}
+          {activeTab === "orders" && <OrdersTab />}
           {activeTab === "settings" && <SettingsTab />}
         </ProfileDataProvider>
-      </div>
+      </TabPanel>
     </div>
   );
 }

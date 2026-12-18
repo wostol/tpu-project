@@ -353,7 +353,7 @@ export const TrophyForm = ({ form, category, earned, color, className }) => {
   const Svg = FORMS[kind];
   return (
     <span className={className} aria-hidden="true">
-      <Svg earned={!!earned} color={color || "#003465"} />
+      <Svg earned={!!earned} color={color || "#003466"} />
     </span>
   );
 };

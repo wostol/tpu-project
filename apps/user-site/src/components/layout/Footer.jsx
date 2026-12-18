@@ -323,7 +323,9 @@ const BackToTop = ({ enabled }) => {
 
 const Footer = () => {
   const rootRef = useRef(null);
-  const isMobile = useMediaQuery("(max-width: 767px)");
+  /* 768 — канонический брейкпоинт (DESIGN.md §4.3); совпадает с шапкой:
+     аккордеоны и drawer переключаются на одной ширине */
+  const isMobile = useMediaQuery("(max-width: 768px)");
   const [open, setOpen] = useState({
     club: false,
     shop: false,

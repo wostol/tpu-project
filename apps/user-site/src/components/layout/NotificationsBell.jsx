@@ -212,14 +212,16 @@ const kindFor = (n) => {
   return "info";
 };
 
+/* Оттенки типов уведомлений — только канонические токены (DESIGN.md §12):
+   инлайн-hex в JSX запрещён (А16). Производные — через var() из tokens.css. */
 const KIND_TINT = {
-  order: "#2563eb",
-  event: "#d97706",
-  level: "#7c3aed",
-  achievement: "#b45309",
-  team: "#0e7a2a",
-  points: "#0e7a2a",
-  info: "#64748b",
+  order: "var(--color-info-ink)",
+  event: "var(--color-warning-ink)",
+  level: "var(--color-brand)",
+  achievement: "var(--color-accent-text)",
+  team: "var(--color-brand-2)",
+  points: "var(--color-accent-text)",
+  info: "var(--color-muted)",
 };
 
 const NotificationsBell = ({ showLabel = false }) => {

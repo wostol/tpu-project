@@ -5,15 +5,6 @@ import cap from "../../image/cap.png";
 import styles from "./OrdersTab.module.css";
 import { useProfileData } from "../ProfileDataContext";
 import { pluralizePoints } from "./pointsUtils";
-// Аудит магазина, шаг 7: словарь статусов — из одного источника (lib),
-// 8 кодов БД → 4 пользовательские вехи; подписи совпадают на всех экранах.
-import {
-  statusLabel,
-  ORDER_MILESTONES,
-  milestoneIndex,
-  isTerminalStatus,
-  isCancelledStatus,
-} from "../../lib/orderStatus";
 import {
   ShoppingBag,
   Location,
@@ -22,6 +13,7 @@ import {
   X,
   ArrowRight,
   Calendar,
+  Retry,
 } from "./icons";
 
 /*
@@ -41,15 +33,37 @@ import {
  * Заказы берутся из ProfileDataContext (useProfileData) — пропсы не нужны.
  */
 
-/*
- * Статусы/вехи/подписи — из lib/orderStatus.js (шаг 7 аудита):
- * раньше здесь и в OrderDetailPage жили два разных словаря, которые
- * расходились в словах («Получен» против «Выдан», «Подготовка»
- * против «Готовится»). Теперь словарь один.
- */
+const statusLabels = {
+  cart: "Оформлен",
+  pending: "Оформлен",
+  processing: "В обработке",
+  preparing: "Подготовка",
+  ready: "Готов к выдаче",
+  picked_up: "Получен",
+  completed: "Завершён",
+  cancelled: "Отменён",
+  refunded: "Возврат",
+};
 
-const PICKUP_ADDRESS =
+const FINISHED_STATUSES = ["picked_up", "completed", "cancelled", "refunded"];
+
+const STEPS = [
+  { key: "created", label: "Оформлен", statuses: ["cart", "pending"] },
+  { key: "processing", label: "В обработке", statuses: ["processing"] },
+  { key: "preparing", label: "Подготовка", statuses: ["preparing"] },
+  { key: "ready", label: "Готов", statuses: ["ready"] },
+  { key: "received", label: "Получен", statuses: ["picked_up", "completed"] },
+];
+
+const PICKUP_ADDRESS_FALLBACK =
   "пр. Ленина 30, корпус 1, каб. 1 (Клуб «Сибирские Львы», ТПУ)";
+
+const getCurrentStep = (status) => {
+  const idx = STEPS.findIndex((s) => s.statuses.includes(status));
+  return idx;
+};
+
+const isCancelled = (status) => status === "cancelled" || status === "refunded";
 
 const formatPoints = (n) => Number(n).toLocaleString("ru-RU");
 
@@ -66,8 +80,9 @@ const pluralizeRu = (n, one, few, many) => {
 const positionsWord = (n) => pluralizeRu(n, "позиция", "позиции", "позиций");
 
 const OrdersTab = () => {
-  const { orders } = useProfileData();
+  const { orders, ordersError, refreshOrders } = useProfileData();
   const [expandedId, setExpandedId] = useState(null);
+  const [retrying, setRetrying] = useState(false);
 
   const toggleExpand = (id) =>
     setExpandedId((prev) => (prev === id ? null : id));
@@ -75,25 +90,49 @@ const OrdersTab = () => {
   const lists = useMemo(() => {
     const safe = Array.isArray(orders) ? orders : [];
     return {
-      current: safe.filter((o) => !isTerminalStatus(o.status)),
-      history: safe.filter((o) => isTerminalStatus(o.status)),
+      current: safe.filter((o) => !FINISHED_STATUSES.includes(o.status)),
+      history: safe.filter((o) => FINISHED_STATUSES.includes(o.status)),
     };
   }, [orders]);
+
+  const handleRetry = async () => {
+    setRetrying(true);
+    await refreshOrders?.();
+    setRetrying(false);
+  };
 
   if (!orders || orders.length === 0) {
     return (
       <div className={styles.ordersTab}>
-        <div className={styles.ordersEmpty}>
-          <h2 className={styles.ordersEmptyTitle}>Заказов пока нет</h2>
-          <p className={styles.ordersEmptyText}>
-            Оформите первый заказ в магазине за баллы — он появится здесь со
-            статусом и точкой выдачи в клубе.
-          </p>
-          <Link to="/shop" className={styles.ordersEmptyCta}>
-            Перейти в магазин
-            <ArrowRight size={14} />
-          </Link>
-        </div>
+        {ordersError ? (
+          <div className={styles.retryBar} role="alert">
+            <span className={styles.retryBarIcon}>
+              <Retry size={16} />
+            </span>
+            <span>Не удалось загрузить заказы: {ordersError}</span>
+            <button
+              type="button"
+              className={styles.retryBtn}
+              onClick={handleRetry}
+              disabled={retrying}
+            >
+              <Retry size={13} />
+              {retrying ? "Загрузка…" : "Повторить"}
+            </button>
+          </div>
+        ) : (
+          <div className={styles.ordersEmpty}>
+            <h2 className={styles.ordersEmptyTitle}>Заказов пока нет</h2>
+            <p className={styles.ordersEmptyText}>
+              Оформите первый заказ в магазине за баллы — он появится здесь со
+              статусом и точкой выдачи в клубе.
+            </p>
+            <Link to="/shop" className={styles.ordersEmptyCta}>
+              Перейти в магазин
+              <ArrowRight size={14} />
+            </Link>
+          </div>
+        )}
       </div>
     );
   }
@@ -101,8 +140,8 @@ const OrdersTab = () => {
   const renderReceipt = (order) => {
     const cover = imageUrl(order.coverImage) || cap;
     const extra = Math.max(Number(order.itemsCount) - 1, 0);
-    const currentStepIdx = milestoneIndex(order.status);
-    const cancelled = isCancelledStatus(order.status);
+    const currentStepIdx = getCurrentStep(order.status);
+    const cancelled = isCancelled(order.status);
 
     return (
       <article
@@ -182,7 +221,7 @@ const OrdersTab = () => {
           {cancelled ? (
             <div className={styles.cancelledBlock}>
               <X size={14} />
-              {statusLabel(order.status)}
+              {statusLabels[order.status]}
               {order.status === "refunded" &&
                 ` — ${formatPoints(order.totalPoints)} ${pluralizePoints(order.totalPoints)} вернулись на баланс`}
             </div>
@@ -190,9 +229,9 @@ const OrdersTab = () => {
             <>
               <ol
                 className={styles.statusStepper}
-                aria-label={`Статус заказа: ${statusLabel(order.status)}`}
+                aria-label={`Статус заказа: ${statusLabels[order.status]}`}
               >
-                {ORDER_MILESTONES.map((step, idx) => {
+                {STEPS.map((step, idx) => {
                   const isDone = idx < currentStepIdx;
                   const isCurrent = idx === currentStepIdx;
                   const isCurrentReady = isCurrent && order.status === "ready";
@@ -227,7 +266,8 @@ const OrdersTab = () => {
                   <span className={styles.pickupPointLabel}>Точка выдачи</span>
                   <br />
                   <span className={styles.pickupPointAddress}>
-                    {PICKUP_ADDRESS}
+                    {/* Снапшот заказа из API (спека §4), не подставный адрес */}
+                    {order.pickupAddress || PICKUP_ADDRESS_FALLBACK}
                   </span>
                 </span>
               </div>
@@ -247,7 +287,7 @@ const OrdersTab = () => {
     const cover = imageUrl(order.coverImage) || cap;
     const extra = Math.max(Number(order.itemsCount) - 1, 0);
     const isOpen = expandedId === order.id;
-    const cancelled = isCancelledStatus(order.status);
+    const cancelled = isCancelled(order.status);
 
     let statusClass = styles.historyRowStatusClosed;
     if (order.status === "ready") statusClass = styles.historyRowStatusReady;
@@ -297,7 +337,7 @@ const OrdersTab = () => {
             </span>
           </div>
           <span className={`${styles.historyRowStatus} ${statusClass}`}>
-            {statusLabel(order.status)}
+            {statusLabels[order.status] || order.status}
           </span>
           <span className={`${styles.historyRowAmount} ${amountClass}`}>
             {order.status === "refunded" ? "+" : "−"}
@@ -333,7 +373,7 @@ const OrdersTab = () => {
             <div className={styles.historyDetailCell}>
               <span className={styles.historyDetailLabel}>Статус</span>
               <span className={styles.historyDetailValue}>
-                {statusLabel(order.status)}
+                {statusLabels[order.status] || order.status}
               </span>
             </div>
             <div className={styles.historyDetailCell}>
@@ -344,10 +384,7 @@ const OrdersTab = () => {
                 {pluralizePoints(order.totalPoints)}
               </span>
             </div>
-            <div
-              className={styles.historyDetailCell}
-              style={{ gridColumn: "1 / -1" }}
-            >
+            <div className={styles.historyDetailCellFull}>
               <Link
                 to={`/profile/orders/${order.id}`}
                 className={styles.panelLink}
@@ -364,6 +401,23 @@ const OrdersTab = () => {
 
   return (
     <div className={styles.ordersTab}>
+      {ordersError && (
+        <div className={styles.retryBar} role="alert">
+          <span className={styles.retryBarIcon}>
+            <Retry size={16} />
+          </span>
+          <span>Заказы могли не обновиться: {ordersError}</span>
+          <button
+            type="button"
+            className={styles.retryBtn}
+            onClick={handleRetry}
+            disabled={retrying}
+          >
+            <Retry size={13} />
+            {retrying ? "Загрузка…" : "Повторить"}
+          </button>
+        </div>
+      )}
       <section className={styles.ordersSection} aria-label="Текущие заказы">
         <div className={styles.sectionHeader}>
           <h2 className={styles.sectionTitle}>

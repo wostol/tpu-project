@@ -1,104 +1,144 @@
 /* Р3 (F-133, D10): нижняя плашка согласия на обработку ПДн.
-   Фиксирована к низу страницы, выше контента, не перекрывает шапку. */
+   Фиксирована к низу страницы, выше контента, не перекрывает шапку.
+   Все значения — на токенах DESIGN.md §12. Акцент-полосы сбоку нет
+   (анти-паттерн «side-tab»): плашку держит полная рамка + жирный лид. */
 
 .consent-banner {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 18px;
-  z-index: 1250;
+  bottom: var(--space-md);
+  z-index: var(--z-modal);
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: var(--space-md);
   width: min(860px, calc(100vw - 32px));
   box-sizing: border-box;
-  padding: 16px 20px;
-  background: #ffffff;
-  border: 1px solid #d7e0ec;
-  border-left: 5px solid #003465;
-  border-radius: 14px;
-  box-shadow: 0 14px 40px rgba(0, 27, 62, 0.25);
+  padding: var(--space-md) var(--space-lg);
+  background: var(--color-paper);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--r-panel);
+  box-shadow: var(--shadow-overlay);
 }
 
 .consent-banner__text {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--text-sm);
   line-height: 1.55;
-  color: #374151;
+  color: var(--color-ink);
 }
 
 .consent-banner__text strong {
-  color: #003465;
+  color: var(--color-brand);
 }
 
 .consent-banner__link {
-  color: #003465;
-  font-weight: 600;
+  position: relative;
+  color: var(--color-link);
+  font-weight: var(--weight-bold);
   text-decoration: underline;
   text-underline-offset: 3px;
   white-space: nowrap;
 }
 
+/* Тач-цель 44px для ссылки внутри текста (паттерн hit-area) */
+.consent-banner__link::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
+
+.consent-banner__link:hover {
+  color: var(--color-link-hover);
+}
+
+.consent-banner__link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--r-tight);
+}
+
 .consent-banner__error {
-  color: #b91c1c;
+  color: var(--color-danger-ink);
 }
 
 .consent-banner__actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-xs);
   flex-shrink: 0;
 }
 
 .consent-banner__accept {
   border: 0;
-  border-radius: 999px;
-  background: #003465;
-  color: #ffffff;
+  border-radius: var(--r-pill);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
   font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  padding: 11px 24px;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  min-height: 44px; /* тач-цель, §10 */
+  padding: var(--space-xs) var(--space-lg);
   cursor: pointer;
-  transition: background-color 0.2s ease;
+  transition: background-color var(--dur-short) var(--ease-out);
 }
 
 .consent-banner__accept:hover:not(:disabled) {
-  background: #00509e;
+  background: var(--color-brand-hover);
+}
+
+.consent-banner__accept:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.consent-banner__accept:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .consent-banner__accept:disabled {
-  opacity: 0.65;
-  cursor: wait;
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .consent-banner__close {
   border: 0;
   background: transparent;
-  color: #6b7280;
-  width: 38px;
-  height: 38px;
+  color: var(--color-ink-2);
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
   cursor: pointer;
-  transition: color 0.2s ease, background-color 0.2s ease;
+  transition:
+    color var(--dur-short) var(--ease-out),
+    background-color var(--dur-short) var(--ease-out);
 }
 
 .consent-banner__close:hover:not(:disabled) {
-  color: #1f2937;
-  background: #f3f4f6;
+  color: var(--color-ink);
+  background: var(--color-paper-2);
 }
 
-@media (max-width: 640px) {
+.consent-banner__close:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
   .consent-banner {
     flex-direction: column;
     align-items: stretch;
-    gap: 12px;
-    bottom: 12px;
-    padding: 14px 16px;
+    gap: var(--space-sm);
+    bottom: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
   }
 
   .consent-banner__actions {

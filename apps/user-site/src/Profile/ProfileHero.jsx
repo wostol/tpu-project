@@ -85,51 +85,8 @@ export const ProfileHero = ({
   semesterLabel,
   bonusPercent,
 }) => {
-  /* Багфикс «пропали бонусы для физ-ры»: проп может не прийти, если
-     ProfilePage/ProfileHero разного поколения (дизайн героя — владельца,
-     обвязка данных — другая ревизия). Поэтому значения берём с фолбэками:
-     сначала проп, затем одноимённые поля объекта пользователя (их отдают
-     и GET /users, и GET /profile/me), у процента — ещё и поля уровня
-     (camelCase и snake_case). Итог: блок «Бонус к зачёту по физ-ре»
-     заполняется при любом раскладе обвязки.
-     Проверки на null/undefined (а не || 0) позволяют отличить «0 баллов»
-     от «данных нет». */
-  const pickNum = (prop, ...candidates) => {
-    const sources = [prop, ...candidates];
-    for (const s of sources) {
-      if (
-        s !== undefined &&
-        s !== null &&
-        s !== "" &&
-        Number.isFinite(Number(s))
-      ) {
-        return Number(s);
-      }
-    }
-    return 0;
-  };
-
-  const physEdBonusValue = pickNum(
-    physEdBonus,
-    user?.physEdBonus,
-    user?.phys_ed_bonus,
-  );
-  const physEdBonusSemesterValue = pickNum(
-    physEdBonusSemester,
-    user?.physEdBonusSemester,
-    user?.phys_ed_bonus_semester,
-  );
-  const semesterLabelValue =
-    semesterLabel ?? user?.semesterLabel ?? user?.semester_label ?? null;
-  const bonusPercentValue = pickNum(
-    bonusPercent,
-    user?.physEdBonusPercent,
-    user?.phys_ed_bonus_percent,
-    currentLevel?.bonusPercent,
-    currentLevel?.bonus_percent,
-  );
-
-  const levelColor = currentLevel?.color || "#003465";
+  // Фолбэк цвета уровня — бренд-navy (DESIGN.md §2.3: fallback = --color-brand)
+  const levelColor = currentLevel?.color || "#003466";
   const tier = getLevelTier(currentLevel, allLevels);
   const isMax = !nextLevel;
   const isStart = !tier; // стартовая ступень «Регистрация в клубе»
@@ -261,14 +218,9 @@ export const ProfileHero = ({
             )}
           </div>
 
-          <p className={styles.stageKicker}>
-            <span className={styles.stageDot} aria-hidden="true" />
-            {isMax
-              ? "Высшее звание"
-              : isStart
-                ? "Стартовая ступень"
-                : `Ступень ${tier}`}
-          </p>
+          {/* Тир ступени слит с остатком пути: отдельный кикер над
+              заголовком — генеративный паттерн (Impeccable kicker-above-
+              heading), информация работает в строке */}
           <h2 className={styles.levelName}>
             {currentLevel?.name || "Регистрация в клубе"}
           </h2>
@@ -283,7 +235,7 @@ export const ProfileHero = ({
             </p>
           ) : (
             <p className={styles.remain}>
-              {pointsToLevelText(left, nextLevel?.name)}
+              Ступень {tier} · {pointsToLevelText(left, nextLevel?.name)}
             </p>
           )}
 
@@ -295,7 +247,6 @@ export const ProfileHero = ({
 
         {/* ── идентичность + ЗОНА B: валюты с иерархией ───────────────── */}
         <div className={styles.side}>
-          <span className={styles.kicker}>Клуб «Сибирский лев» · ТПУ</span>
           <h1 className={styles.title}>Личный кабинет спортсмена</h1>
 
           <div className={styles.idRow}>
@@ -338,20 +289,18 @@ export const ProfileHero = ({
               <div className={styles.coinBonus}>
                 <p className={styles.coinLabel}>
                   Бонус к зачёту по физ-ре
-                  <span className={styles.percentChip}>
-                    +{bonusPercentValue}%
-                  </span>
+                  <span className={styles.percentChip}>+{bonusPercent}%</span>
                 </p>
                 <p className={styles.coinValue}>
-                  {formatBonus(physEdBonusValue)}
+                  {formatBonus(physEdBonus)}
                   <span className={styles.coinUnit}>
-                    {pluralizePoints(Math.round(physEdBonusValue))}
+                    {pluralizePoints(Math.round(physEdBonus))}
                   </span>
                 </p>
                 <p className={styles.coinSub}>
-                  {semesterLabelValue || "текущий семестр"}
-                  {physEdBonusSemesterValue > 0
-                    ? ` · за семестр +${formatBonus(physEdBonusSemesterValue)}`
+                  {semesterLabel || "текущий семестр"}
+                  {physEdBonusSemester > 0
+                    ? ` · за семестр +${formatBonus(physEdBonusSemester)}`
                     : ""}
                 </p>
               </div>

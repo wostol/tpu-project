@@ -758,6 +758,11 @@ const Header = () => {
   if (loading) {
     return (
       <header className="header" ref={headerRef}>
+        {/* Skip-link (WCAG 2.4.1): первый tab-stop страницы, виден только
+            при фокусе. Цель — <main id="app-main"> в App.jsx. */}
+        <a href="#app-main" className="skip-link">
+          К основному содержимому
+        </a>
         <div className="header__container">
           <div className="header__inner">
             <div className="brand brand--skeleton">{brand}</div>
@@ -772,6 +777,11 @@ const Header = () => {
       className={`header${isScrolled ? " is-scrolled" : ""}`}
       ref={headerRef}
     >
+      {/* Skip-link (WCAG 2.4.1): первый tab-stop страницы, виден только
+          при фокусе. Цель — <main id="app-main"> в App.jsx. */}
+      <a href="#app-main" className="skip-link">
+        К основному содержимому
+      </a>
       <div className="header__container">
         <div className="header__inner">
           {brand}

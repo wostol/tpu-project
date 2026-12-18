@@ -47,7 +47,7 @@ const LionShapes = () => (
 );
 
 const LionCrest = ({
-  color = "#003465",
+  color = "#003466",
   size = 120,
   progress = 1,
   outline = false,

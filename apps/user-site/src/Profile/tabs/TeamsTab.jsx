@@ -1,446 +1,357 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import styles from "./TeamsTab.module.css";
+import { apiRequest } from "../../auth/apiClient";
 import { useProfileData } from "../ProfileDataContext";
-import { apiList, apiRequest } from "../../auth/apiClient";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
-import { teamMemberStatusMeta } from "../../lib/statuses";
-import { formatDateRu } from "../../lib/format";
-import {
-  Check,
-  X,
-  ArrowRight,
-  Users,
-  Flag,
-  Retry,
-  ChevronRight,
-} from "./icons";
+import { formatEventDate } from "./pointsUtils";
+import { Flag, Check, X, ArrowRight, Retry, Users, Clock } from "./icons";
 
 /*
- * Вкладка «Команды» — заявка и состав (UX-спека, раздел 5).
+ * Вкладка «Команды» — заявка и состав (UI/UX-спека профиля, §5).
  *
- * «Я капитан» — мои команды на событиях: название, событие, дата,
- * состав (N из min–max, эффективные значения из teamConfig события),
- * заявки в ожидании с действиями [Одобрить] / [Отклонить].
+ * Цель: управление командой без админ-терминологии.
+ *   - «Я капитан»: мои команды — состав (N участников + M заявок),
+ *     одобрение/отклонение заявок (счётчик pending дублируется на табе);
+ *   - «Я в команде»: членства — статус (pending/approved/rejected/left),
+ *     кто решил и когда, [Выйти] через ConfirmDialog с конкретными
+ *     кнопками («Покинуть команду» / «Остаться», §8.10);
+ *   - создание команды — НЕ здесь: источник действия на странице
+ *     мероприятия, отсюда только ссылка.
  *
- * «Я в команде» — членства: статус (pending/approved…), кто решил и
- * когда (decidedAt + имя капитана), [Выйти] с подтверждением (слот
- * освобождается; повторное вступление — новая заявка).
+ * Данные: GET /teams/my (контекст ProfilePage — тот же запрос кормит
+ * счётчик таба, без повторов, спека правило 9). Мутации:
+ *   POST /teams/:id/members/:userId/approve|reject, DELETE /teams/:id/leave —
+ * после каждой обновляем список одним refreshTeams().
  *
- * Создание команды — НЕ здесь: источник действия там, где контекст,
- * на странице события (TeamPanel); вкладка даёт ссылку «Создать
- * команду на «…»» на ближайшее событие с командами.
- *
- * Правила: капитанство — факт команды (Team.captainId), не роль
- * пользователя; rejected/left — история, не ошибка; min/max состава —
- * эффективные значения (переопределение события, иначе дефолт вида
- * спорта) из GET /events/my.
- *
- * GET /teams/my существует давно — UI отсутствовал (таблица «что нужен
- * бэкенд» UX-спеки). Теперь есть.
+ * rejected/left — история, а не ошибка (спека §5): показываем нейтральным
+ * тоном. Статус не кодируется только цветом: текст + тон (§10).
  */
 
+const MEMBERSHIP_META = {
+  pending: { label: "Заявка рассматривается капитаном", tone: "waiting" },
+  approved: { label: "Вы в команде", tone: "ok" },
+  rejected: { label: "Капитан отклонил заявку", tone: "history" },
+  left: { label: "Вы вышли из команды", tone: "history" },
+};
+
+const MEMBER_STATUS_LABELS = {
+  pending: "Заявка",
+  approved: "В составе",
+  rejected: "Отклонён",
+  left: "Покинул команду",
+};
+
+const pluralizeRu = (n, one, few, many) => {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m100 >= 11 && m100 <= 14) return many;
+  if (m10 === 1) return one;
+  if (m10 >= 2 && m10 <= 4) return few;
+  return many;
+};
+
+const membersWord = (n) =>
+  pluralizeRu(n, "участник", "участника", "участников");
+const requestsWord = (n) => pluralizeRu(n, "заявка", "заявки", "заявок");
+
 const TeamsTab = () => {
-  const { teams, teamsError, reloadTeams, user } = useProfileData();
+  const { teams, teamsError, refreshTeams, user } = useProfileData();
+  const [busyMember, setBusyMember] = useState(null); // `${teamId}:${userId}`
+  const [leaveTeam, setLeaveTeam] = useState(null); // команда для ConfirmDialog
+  const [leaving, setLeaving] = useState(false);
 
-  /* Эффективные составы (min–max) и ближайшее событие с командами —
-   * из GET /events/my (там teamConfig уже вычислен бэкендом). */
-  const [myEvents, setMyEvents] = useState(null);
-
-  useEffect(() => {
-    let alive = true;
-    apiList("/events/my")
-      .then(({ items }) => alive && setMyEvents(items))
-      .catch(() => alive && setMyEvents([]));
-    return () => {
-      alive = false;
+  const lists = useMemo(() => {
+    const safe = Array.isArray(teams) ? teams : [];
+    return {
+      captain: safe.filter((t) => t?.myMembership?.isCaptain),
+      member: safe.filter((t) => t?.myMembership && !t.myMembership.isCaptain),
     };
-  }, []);
+  }, [teams]);
 
-  const teamConfigByEventId = useMemo(() => {
-    const map = new Map();
-    (myEvents ?? []).forEach((e) => {
-      map.set(Number(e.id), e.teamConfig ?? null);
-    });
-    return map;
-  }, [myEvents]);
-
-  const sizeLabel = (team) => {
-    const cfg = teamConfigByEventId.get(Number(team.eventId));
-    if (!cfg || !cfg.allowTeams) return null;
-    const { minSize, maxSize } = cfg;
-    if (minSize && maxSize) {
-      return minSize === maxSize
-        ? `${minSize} чел.`
-        : `${minSize}–${maxSize} чел.`;
-    }
-    if (minSize || maxSize) return `от ${minSize ?? maxSize} чел.`;
-    return "состав уточняется";
-  };
-
-  /* Ближайшее событие с командами — для ссылки «Создать команду». */
-  const teamableEvent = useMemo(() => {
-    const now = new Date();
-    return (myEvents ?? [])
-      .filter(
-        (e) =>
-          e.teamConfig?.allowTeams && !e.myTeam && new Date(e.startDate) > now,
-      )
-      .sort((a, b) => new Date(a.startDate) - new Date(b.startDate))[0];
-  }, [myEvents]);
-
-  /* Разделение: капитан / участник. Капитанство — факт команды. */
-  const { asCaptain, asMember } = useMemo(() => {
-    const list = Array.isArray(teams) ? teams : [];
-    const captains = [];
-    const members = [];
-    for (const t of list) {
-      if (t.myMembership?.isCaptain || t.captainId === user?.id) {
-        captains.push(t);
-      } else {
-        members.push(t);
-      }
-    }
-    return { asCaptain: captains, asMember: members };
-  }, [teams, user?.id]);
-
-  /* Заявки, ждущие решения капитана. */
-  const pendingRequests = useMemo(
-    () =>
-      asCaptain.flatMap((team) =>
-        (team.members ?? [])
-          .filter((m) => m.status === "pending")
-          .map((m) => ({ team, member: m })),
-      ),
-    [asCaptain],
-  );
-
-  /* ── Действия капитана: одобрить / отклонить заявку ─────────────────── */
-  const [busyKey, setBusyKey] = useState(null);
-  const [actionError, setActionError] = useState(null);
-
-  const decide = async (team, member, decision) => {
-    const key = `${decision}:${team.id}:${member.userId}`;
-    setBusyKey(key);
-    setActionError(null);
+  /* Решение по заявке: обновляем список одним запросом после мутации. */
+  const decide = async (team, member, action) => {
+    const key = `${team.id}:${member.userId}`;
+    setBusyMember(key);
     try {
-      await apiRequest(
-        `/teams/${team.id}/members/${member.userId}/${decision}`,
-        { method: "POST" },
-      );
-      await reloadTeams();
-    } catch (e) {
-      setActionError(e?.message || "Не удалось выполнить действие");
+      await apiRequest(`/teams/${team.id}/members/${member.userId}/${action}`, {
+        method: "POST",
+      });
+      await refreshTeams?.();
+    } catch {
+      // ошибка мутации: список не трогаем, кнопки снова доступны
     } finally {
-      setBusyKey(null);
+      setBusyMember(null);
     }
   };
-
-  /* ── Выход из команды ────────────────────────────────────────────────── */
-  const [leaveDialog, setLeaveDialog] = useState(null);
-  const [leaveBusy, setLeaveBusy] = useState(false);
-  const [leaveError, setLeaveError] = useState(null);
 
   const confirmLeave = async () => {
-    if (!leaveDialog || leaveBusy) return;
-    setLeaveBusy(true);
-    setLeaveError(null);
+    if (!leaveTeam) return;
+    setLeaving(true);
     try {
-      await apiRequest(`/teams/${leaveDialog.id}/leave`, { method: "DELETE" });
-      setLeaveDialog(null);
-      await reloadTeams();
-    } catch (e) {
-      setLeaveError(e?.message || "Не удалось выйти из команды");
+      await apiRequest(`/teams/${leaveTeam.id}/leave`, { method: "DELETE" });
+      await refreshTeams?.();
+      setLeaveTeam(null);
+    } catch {
+      setLeaveTeam(null);
     } finally {
-      setLeaveBusy(false);
+      setLeaving(false);
     }
   };
 
-  /* ── Состояния: скелетон / ошибка / пусто / данные ───────────────────── */
+  /* --- состояния --- */
 
-  if (teams === null) {
+  if (teams === null && !teamsError) {
     return (
       <div className={styles.teamsTab} aria-busy="true" aria-live="polite">
         {[0, 1].map((i) => (
-          <span
-            key={i}
-            className={`${styles.skeleton} ${styles.skeletonCard}`}
-          />
+          <div key={i} className={styles.skeletonCard}>
+            <span
+              className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineMedium}`}
+            />
+            <span
+              className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineShort}`}
+            />
+            <span className={`${styles.skeleton} ${styles.skeletonBlock}`} />
+          </div>
         ))}
       </div>
     );
   }
 
-  if (teamsError) {
+  if (teamsError && (!teams || teams.length === 0)) {
     return (
       <div className={styles.teamsTab}>
-        <div className={styles.teamsError} role="alert">
-          <p className={styles.teamsErrorText}>
-            Не удалось загрузить команды: {teamsError}
-          </p>
+        <div className={styles.retryBar} role="alert">
+          <span className={styles.retryBarIcon}>
+            <Retry size={16} />
+          </span>
+          <span>Не удалось загрузить команды: {teamsError}</span>
           <button
             type="button"
-            className={styles.teamsErrorRetry}
-            onClick={reloadTeams}
+            className={styles.retryBtn}
+            onClick={() => refreshTeams?.()}
           >
-            <Retry size={13} /> Повторить
+            <Retry size={13} />
+            Повторить
           </button>
         </div>
       </div>
     );
   }
 
-  const isEmpty = asCaptain.length === 0 && asMember.length === 0;
-
-  return (
-    <div className={styles.teamsTab}>
-      {actionError && (
-        <p className={styles.actionError} role="alert">
-          {actionError}
-        </p>
-      )}
-
-      {isEmpty && (
+  if (lists.captain.length === 0 && lists.member.length === 0) {
+    return (
+      <div className={styles.teamsTab}>
         <div className={styles.teamsEmpty}>
-          <h2 className={styles.teamsEmptyTitle}>Пока без команды</h2>
+          <h2 className={styles.teamsEmptyTitle}>Команд пока нет</h2>
           <p className={styles.teamsEmptyText}>
-            Команды собираются на странице мероприятия: выберите событие с
-            командным форматом и создайте команду как капитан или подайте заявку
-            в существующую.
+            Команды собираются на странице мероприятия: запишитесь на командный
+            старт и создайте свою или подайте заявку в чужую.
           </p>
           <Link to="/events" className={styles.teamsEmptyCta}>
-            К афише мероприятий
+            Найти мероприятие
             <ArrowRight size={14} />
           </Link>
         </div>
-      )}
+      </div>
+    );
+  }
 
-      {/* ── Я КАПИТАН ───────────────────────────────────────────────────── */}
-      {asCaptain.length > 0 && (
-        <section
-          className={styles.teamsSection}
-          aria-label="Мои команды (капитан)"
-        >
-          <div className={styles.sectionHeader}>
-            <h2 className={styles.sectionTitle}>
-              <Flag size={15} /> Я капитан
-              {pendingRequests.length > 0 && (
-                <span className={styles.pendingBadge}>
-                  {pendingRequests.length}
-                </span>
-              )}
-            </h2>
+  const renderTeamCard = (team, isCaptain) => {
+    const membership = team.myMembership;
+    // Моя строка в составе — по UUID пользователя (myMembership несёт только
+    // статус, decidedAt живёт в записи участника)
+    const myEntry = (team.members || []).find((m) => m.userId === user?.id);
+    const decidedAt =
+      !isCaptain && membership && membership.status !== "pending"
+        ? myEntry?.decidedAt
+        : null;
+    const meta = membership ? MEMBERSHIP_META[membership.status] : null;
+
+    return (
+      <article
+        key={team.id}
+        className={styles.teamCard}
+        aria-label={`Команда ${team.name}`}
+      >
+        <header className={styles.teamHead}>
+          <div className={styles.teamHeadMain}>
+            <h3 className={styles.teamName}>{team.name}</h3>
+            {isCaptain && <span className={styles.captainBadge}>Капитан</span>}
           </div>
-
-          <ul className={styles.teamList}>
-            {asCaptain.map((team) => {
-              const size = sizeLabel(team);
-              const pending = (team.members ?? []).filter(
-                (m) => m.status === "pending",
-              );
-              const approved = (team.members ?? []).filter(
-                (m) => m.status === "approved",
-              );
-              return (
-                <li key={team.id} className={styles.teamCard}>
-                  <div className={styles.teamCardHead}>
-                    <div className={styles.teamCardTitles}>
-                      <h3 className={styles.teamName}>{team.name}</h3>
-                      <Link
-                        to={`/event/${team.eventId}`}
-                        className={styles.teamEvent}
-                      >
-                        {team.eventTitle}
-                        <ChevronRight size={12} />
-                      </Link>
-                    </div>
-                    <span className={styles.teamSize}>
-                      <Users size={13} />
-                      {approved.length}
-                      {size ? ` из ${size}` : " в составе"}
-                    </span>
-                  </div>
-
-                  {pending.length > 0 && (
-                    <div className={styles.pendingBlock}>
-                      <p className={styles.pendingLabel}>Заявки в ожидании</p>
-                      <ul className={styles.pendingList}>
-                        {pending.map((m) => {
-                          const key = `busy:${team.id}:${m.userId}`;
-                          return (
-                            <li key={m.id} className={styles.pendingRow}>
-                              <span className={styles.pendingName}>
-                                {m.userName}
-                              </span>
-                              <span className={styles.pendingDate}>
-                                {formatDateRu(m.joinedAt)}
-                              </span>
-                              <span className={styles.pendingActions}>
-                                <button
-                                  type="button"
-                                  className={styles.approveBtn}
-                                  onClick={() => decide(team, m, "approve")}
-                                  disabled={busyKey !== null}
-                                >
-                                  <Check size={12} />
-                                  {busyKey === `approve:${team.id}:${m.userId}`
-                                    ? "…"
-                                    : "Одобрить"}
-                                </button>
-                                <button
-                                  type="button"
-                                  className={styles.rejectBtn}
-                                  onClick={() => decide(team, m, "reject")}
-                                  disabled={busyKey !== null}
-                                >
-                                  <X size={12} />
-                                  {busyKey === `reject:${team.id}:${m.userId}`
-                                    ? "…"
-                                    : "Отклонить"}
-                                </button>
-                              </span>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-                  )}
-
-                  {approved.length > 0 && (
-                    <ul className={styles.memberList}>
-                      {approved.map((m) => (
-                        <li key={m.id} className={styles.memberRow}>
-                          <span className={styles.memberName}>
-                            {m.userName}
-                            {m.isCaptain && (
-                              <span className={styles.captainChip}>
-                                капитан
-                              </span>
-                            )}
-                          </span>
-                          <span className={styles.memberDate}>
-                            в составе с {formatDateRu(m.joinedAt)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      {/* ── Я В КОМАНДЕ ─────────────────────────────────────────────────── */}
-      {asMember.length > 0 && (
-        <section
-          className={styles.teamsSection}
-          aria-label="Членства в командах"
-        >
-          <div className={styles.sectionHeader}>
-            <h2 className={styles.sectionTitle}>
-              <Users size={15} /> Я в команде
-            </h2>
-          </div>
-
-          <ul className={styles.teamList}>
-            {asMember.map((team) => {
-              const meta = teamMemberStatusMeta(team.myMembership?.status);
-              const decidedAt = (team.members ?? []).find(
-                (m) => m.userId === user?.id,
-              )?.decidedAt;
-              return (
-                <li key={team.id} className={styles.teamCard}>
-                  <div className={styles.teamCardHead}>
-                    <div className={styles.teamCardTitles}>
-                      <h3 className={styles.teamName}>{team.name}</h3>
-                      <Link
-                        to={`/event/${team.eventId}`}
-                        className={styles.teamEvent}
-                      >
-                        {team.eventTitle}
-                        <ChevronRight size={12} />
-                      </Link>
-                    </div>
-                    <span
-                      className={`${styles.membershipStatus} ${
-                        styles[`status_${team.myMembership?.status}`] ?? ""
-                      }`}
-                    >
-                      {meta.label}
-                    </span>
-                  </div>
-
-                  <div className={styles.membershipMeta}>
-                    <span className={styles.membershipCaptain}>
-                      Капитан: {team.captainName}
-                    </span>
-                    {decidedAt && (
-                      <span className={styles.membershipDecided}>
-                        решение капитана — {formatDateRu(decidedAt)}
-                      </span>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    className={styles.leaveBtn}
-                    onClick={() => {
-                      setLeaveError(null);
-                      setLeaveDialog(team);
-                    }}
-                  >
-                    Выйти из команды
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      {/* ── Создание команды — на странице события ─────────────────────── */}
-      {teamableEvent && (
-        <div className={styles.createHint}>
-          <p className={styles.createHintText}>
-            Командный формат доступен на «{teamableEvent.title}».
-          </p>
           <Link
-            to={`/event/${teamableEvent.id}`}
-            className={styles.createHintLink}
+            to={`/event/${team.eventId}`}
+            className={styles.teamEventLink}
+            aria-label={
+              team.eventTitle
+                ? `Открыть мероприятие «${team.eventTitle}»`
+                : "Открыть страницу мероприятия"
+            }
           >
-            Создать команду на «{teamableEvent.title}»
+            {team.eventTitle || "Мероприятие"}
             <ArrowRight size={13} />
           </Link>
+        </header>
+
+        <p className={styles.teamComposition}>
+          <Users size={14} />
+          <span>
+            {team.approvedCount} {membersWord(team.approvedCount)} в составе
+          </span>
+          {isCaptain && team.pendingCount > 0 && (
+            <span className={styles.teamPending}>
+              · {team.pendingCount} {requestsWord(team.pendingCount)} ждут
+              решения
+            </span>
+          )}
+        </p>
+
+        {isCaptain ? (
+          <ul className={styles.memberList} aria-label="Состав команды">
+            {(team.members || []).map((m) => {
+              const busy = busyMember === `${team.id}:${m.userId}`;
+              return (
+                <li key={m.userId} className={styles.memberRow}>
+                  <span className={styles.memberName}>{m.userName}</span>
+                  {m.isCaptain && (
+                    <span className={styles.memberCaptainTag}>капитан</span>
+                  )}
+                  <span
+                    className={`${styles.memberStatus} ${
+                      styles[`memberStatus_${m.status}`] || ""
+                    }`}
+                  >
+                    {MEMBER_STATUS_LABELS[m.status] || m.status}
+                  </span>
+                  {m.status === "pending" && (
+                    <span className={styles.memberActions}>
+                      <button
+                        type="button"
+                        className={styles.approveBtn}
+                        onClick={() => decide(team, m, "approve")}
+                        disabled={busy}
+                        aria-label={`Одобрить заявку: ${m.userName}, команда ${team.name}`}
+                      >
+                        <Check size={13} />
+                        Одобрить
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.rejectBtn}
+                        onClick={() => decide(team, m, "reject")}
+                        disabled={busy}
+                        aria-label={`Отклонить заявку: ${m.userName}, команда ${team.name}`}
+                      >
+                        <X size={13} />
+                        Отклонить
+                      </button>
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <div className={styles.membershipBlock}>
+            <p
+              className={`${styles.membershipStatus} ${
+                styles[`membership_${meta?.tone || "waiting"}`] || ""
+              }`}
+            >
+              {meta?.label || "Статус неизвестен"}
+            </p>
+            <p className={styles.membershipMeta}>
+              Капитан: {team.captainName || "—"}
+              {decidedAt && (
+                <>
+                  {" · "}
+                  <Clock size={12} /> решение принято{" "}
+                  {formatEventDate(decidedAt)}
+                </>
+              )}
+            </p>
+            {membership?.status !== "left" && (
+              <button
+                type="button"
+                className={styles.leaveBtn}
+                onClick={() => setLeaveTeam(team)}
+              >
+                Покинуть команду
+              </button>
+            )}
+          </div>
+        )}
+      </article>
+    );
+  };
+
+  return (
+    <div className={styles.teamsTab}>
+      {teamsError && (
+        <div className={styles.retryBar} role="alert">
+          <span className={styles.retryBarIcon}>
+            <Retry size={16} />
+          </span>
+          <span>Команды могли не обновиться: {teamsError}</span>
+          <button
+            type="button"
+            className={styles.retryBtn}
+            onClick={() => refreshTeams?.()}
+          >
+            <Retry size={13} />
+            Повторить
+          </button>
         </div>
       )}
 
-      {/* Выход из команды: слот освобождается сразу, повторное вступление —
-          новая заявка на одобрение капитана, поэтому подтверждение. */}
+      {lists.captain.length > 0 && (
+        <section className={styles.teamsSection} aria-label="Мои команды">
+          <div className={styles.sectionHeader}>
+            <h2 className={styles.sectionTitle}>
+              Я капитан
+              <span className={styles.sectionCount}>
+                {lists.captain.length}
+              </span>
+            </h2>
+          </div>
+          {lists.captain.map((team) => renderTeamCard(team, true))}
+        </section>
+      )}
+
+      {lists.member.length > 0 && (
+        <section
+          className={styles.teamsSection}
+          aria-label="Членство в командах"
+        >
+          <div className={styles.sectionHeader}>
+            <h2 className={styles.sectionTitle}>
+              Я в команде
+              <span className={styles.sectionCount}>{lists.member.length}</span>
+            </h2>
+          </div>
+          {lists.member.map((team) => renderTeamCard(team, false))}
+        </section>
+      )}
+
+      <p className={styles.createHint}>
+        <Flag size={14} />
+        Создать команду можно на странице мероприятия, куда открыта запись.
+      </p>
+
       <ConfirmDialog
-        isOpen={leaveDialog !== null}
-        title="Выход из команды"
-        destructive
+        isOpen={Boolean(leaveTeam)}
+        title="Покинуть команду"
         message={
-          leaveDialog
-            ? `Выйти из команды «${leaveDialog.name}»? Слот в составе освободится сразу; чтобы вернуться, придётся подать новую заявку и дождаться решения капитана.`
+          leaveTeam
+            ? `Вы выходите из команды «${leaveTeam.name}». Капитан увидит это в составе команды; слот освободится для другого участника.`
             : ""
         }
         onConfirm={confirmLeave}
-        onCancel={() => {
-          setLeaveDialog(null);
-          setLeaveError(null);
-        }}
-        confirmText={leaveBusy ? "Выходим…" : "Выйти"}
+        onCancel={() => setLeaveTeam(null)}
+        confirmText="Покинуть команду"
         cancelText="Остаться"
-        isLoading={leaveBusy}
       />
-      {leaveError && (
-        <p className={styles.actionError} role="alert">
-          {leaveError}
-        </p>
-      )}
     </div>
   );
 };
