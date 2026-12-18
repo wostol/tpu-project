@@ -55,13 +55,21 @@ a {
   width: 100%;
   box-sizing: border-box;
 }
+/* Главная страница сама управляет своей сеткой: секции с фоном тянут
+   его на всю ширину окна, контент держит класс .container из base.css.
+   max-width: none вместо старого трюка width: 100vw в HomePage.module.css
+   (гейт Hallmark 34: 100vw создаёт горизонтальный скролл при скроллбаре). */
 .container-page:has(.page-home) {
   padding: 0;
+  max-width: none;
 }
-/* Страница «Правила и уровни» сама управляет полями: секции с фоном
-   тянут его на всю ширину окна, контент держит общий контейнер .inner. */
+/* Страница «Правила и уровни» сама управляет своей сеткой: секции с фоном
+   тянут его на всю ширину окна, контент держит класс .container из base.css.
+   max-width: none вместо трюка width: 100vw в LevelsPage.module.css
+   (гейт Hallmark 34: 100vw создаёт горизонтальный скролл при скроллбаре). */
 .container-page:has(.page-levels) {
   padding: 0;
+  max-width: none;
 }
 /* Скроллбар */
 ::-webkit-scrollbar {

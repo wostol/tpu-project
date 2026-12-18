@@ -1,0 +1,123 @@
+/* Hallmark · base, scoped to the landing roots (.page-home, .page-levels).
+   The scaffold's element rules wrapped in :where() so CSS-module
+   classes (specificity 0,1,0) always win over the element defaults.
+   html/body rules stay in the app's own App.css. */
+:where(.page-home, .page-levels) *,
+:where(.page-home, .page-levels) *::before,
+:where(.page-home, .page-levels) *::after {
+  box-sizing: border-box;
+}
+:is(.page-home, .page-levels) ::selection {
+  background: color-mix(in oklab, var(--color-accent) 22%, transparent);
+  color: var(--color-ink);
+}
+:is(.page-home, .page-levels) :focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+:where(.page-home, .page-levels) a {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.16em;
+}
+:where(.page-home, .page-levels) h1,
+:where(.page-home, .page-levels) h2,
+:where(.page-home, .page-levels) h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+  font-synthesis: none;
+  letter-spacing: var(--tracking-display);
+  line-height: 1.05;
+  overflow-wrap: break-word;
+  min-width: 0;
+  text-wrap: balance;
+}
+:where(.page-home, .page-levels) h1 {
+  max-width: 20ch;
+  font-size: var(--text-display);
+}
+:where(.page-home, .page-levels) h2 {
+  max-width: 30ch;
+  font-size: var(--text-section);
+}
+:where(.page-home, .page-levels) h3 {
+  max-width: 40ch;
+  font-size: var(--text-title);
+  line-height: 1.2;
+}
+:where(.page-home, .page-levels) .lead {
+  font-size: var(--text-lead);
+  line-height: 1.45;
+  max-width: 52ch;
+}
+:where(.page-home, .page-levels) p {
+  margin: 0;
+  text-wrap: pretty;
+}
+:where(.page-home, .page-levels) p:not([class]) {
+  max-width: 65ch;
+}
+:where(.page-home, .page-levels) img,
+:where(.page-home, .page-levels) video {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+:where(.page-home, .page-levels) svg {
+  display: block;
+}
+:where(.page-home, .page-levels) [hidden] {
+  display: none !important;
+}
+:where(.page-home, .page-levels) button,
+:where(.page-home, .page-levels) input,
+:where(.page-home, .page-levels) select,
+:where(.page-home, .page-levels) textarea {
+  font: inherit;
+}
+:where(.page-home, .page-levels) .container {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+  box-sizing: border-box;
+}
+:where(.page-home, .page-levels) .num,
+:where(.page-home, .page-levels) .figure {
+  font-variant-numeric: tabular-nums;
+}
+:where(.page-home, .page-levels) .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 60rem) {
+  :is(.page-home, .page-levels) {
+    --gutter: 24px;
+    --section-gap-s: 80px;
+    --section-gap: 96px;
+    --section-gap-l: 120px;
+  }
+}
+@media (max-width: 40rem) {
+  :is(.page-home, .page-levels) {
+    --gutter: 16px;
+    --section-gap-s: 56px;
+    --section-gap: 72px;
+    --section-gap-l: 96px;
+    --gap-columns: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.page-home, .page-levels) *:not(.keep-motion),
+  :is(.page-home, .page-levels) *:not(.keep-motion)::before,
+  :is(.page-home, .page-levels) *:not(.keep-motion)::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

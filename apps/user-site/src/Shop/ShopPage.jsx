@@ -18,6 +18,14 @@ import { useCartStore, migrateLegacyCart } from "./cartStore";
 import { mediaForColor } from "./productMedia";
 import ProductModal from "./ProductModal";
 import SizeTableModal from "./SizeTableModal";
+// Единое правило скидки «Платинового льва» (шаг 1): один источник для
+// карточки, модалки и корзины вместо трёх дублирующихся констант.
+import {
+  isFocService,
+  isPlatinumLevel,
+  platinumUnit,
+  discountPercentLabel,
+} from "./discount";
 
 /* ─── Подписи категорий (код БД → подпись на фронте) ─────────────────── */
 const CATEGORY_LABELS = {
@@ -85,12 +93,14 @@ const ProductCard = ({
   product,
   isAuthenticated,
   userPoints,
+  isPlatinum,
   onOpen,
   onQuickAdd,
   onOpenSizeTable,
 }) => {
   const colors = productColors(product);
   const hasSizes = (product.variants ?? []).some((v) => v.sizeCode !== "none");
+  const isFoc = isFocService(product);
 
   // A2 (аудит): swatches — реальный переключатель SKU, а не декор.
   // Выбранный цвет меняет титул, остаток, бейдж и то, что уйдёт в корзину.
@@ -103,26 +113,39 @@ const ProductCard = ({
     colors.find((c) => c.colorId === selectedColorId) ?? null;
 
   const stock = colorStock(product, selectedColorId);
-  const notEnough =
-    isAuthenticated && userPoints != null ? product.points - userPoints : null;
-  const cantAfford = notEnough != null && notEnough > 0;
   const outOfStock = stock === 0;
+  // Шаг 2 (аудит §2): янтарный бейдж — только новость (≤ 3), не шум.
+  const lowStock = !outOfStock && stock <= 3;
+
+  // Шаг 1 (аудит §0): скидка — только на строке цены ФОЦ. Неплатина
+  // видит базу + чип-обещание; платина — зачёркнутую базу, итог и чип
+  // «применён». Нехватка считается от честной (итоговой) цены.
+  const focFinal = isFoc && isPlatinum ? platinumUnit(product.points) : null;
+  const unitPrice = focFinal ?? product.points;
+  const notEnough =
+    isAuthenticated && userPoints != null ? unitPrice - userPoints : null;
+  const cantAfford = notEnough != null && notEnough > 0;
 
   // Аудит (P2): точка-разделитель не склеивает SKU-атрибут в заголовок —
   // цвет живёт в подписи swatch-группы (cardColorsLabel), H3 — только товар.
   const displayName = product.name;
 
-  // Единая модель размеров (см. sizesInStockLabel) — чип показывает
-  // доступные размеры, а не «пожелание». Фактура услуги — из названия.
+  // Шаг 4 (аудит §4): одна мета-строка на КАЖДОЙ карточке —
+  // размеры / фактура услуги / количество цветов (мультицвет без сетки).
   const serviceMatch = product.name.match(/\(([^)]+)\)/);
   const sizesLabel = hasSizes ? sizesInStockLabel(product) : null;
+  const colorCountLabel =
+    colors.length > 1
+      ? `${colors.length} ${colors.length >= 5 ? "цветов" : "цвета"}`
+      : null;
   const metaText =
     sizesLabel ??
     (serviceMatch
       ? /^(месяц|неделя|год|полгода|день)$/i.test(serviceMatch[1].trim())
         ? `на ${serviceMatch[1].trim()}`
         : serviceMatch[1].trim()
-      : null);
+      : null) ??
+    colorCountLabel;
 
   const handleAdd = (e) => {
     e.stopPropagation();
@@ -138,43 +161,72 @@ const ProductCard = ({
   // корзину, проверка проходит при оформлении (когда баллы появятся).
   // Кнопка дизейблится только при отсутствии варианта.
   const buttonLabel = outOfStock ? "Нет в наличии" : "В корзину";
+  const mediaLabel = `Открыть: ${product.name}${
+    selectedColor ? ` · ${selectedColor.colorName}` : ""
+  }`;
 
   return (
     <article
       className={styles.productCard}
+      data-category={product.categoryName ?? "other"}
       onClick={() => onOpen(product, selectedColorId)}
     >
-      {/* MEDIA 4:3 — светлый фон #F4F7FB: чёрный и белый товар читаются
-          одинаково; синий остаётся цветом кнопок и шапки. Изображение
-          следует за выбранным цветом (mediaForColor): у мультицветных
-          товаров — силуэт в цвете, у одноцветных — фото каталога. */}
-      <div className={styles.productImage}>
-        <div className={styles.imagePlaceholder}>
-          <SafeImage
-            src={mediaForColor(product, selectedColorId)}
-            alt={product.name}
-            fallback={
-              <ProductGlyph
-                name={product.name}
-                colorHex={selectedColor?.colorHex ?? null}
-                className={styles.productGlyph}
-              />
-            }
-          />
-        </div>
-        {/* Бейдж остатка: только новости — «Осталось N» и «Нет».
-            Константный «В наличии» на каждой карточке шум и не читается
-            (аудит §2.4). */}
-        {stock > 0 && stock <= 5 && (
+      {/* MEDIA 4:3 — tint-фон категории (шаг 5): чёрный и белый товар
+          читаются одинаково; синий остаётся цветом кнопок и шапки.
+          Изображение следует за выбранным цветом (mediaForColor): у
+          мультицветных товаров — нейтральный силуэт + подпись цвета.
+          Вся карточка кликабельна мышью; фокус-стоп для клавиатуры —
+          кнопка медиа-зоны (шаг 4: hover не единственный носитель). */}
+      <div
+        className={styles.productImage}
+        data-category={product.categoryName ?? "other"}
+      >
+        <button
+          type="button"
+          className={styles.cardMediaBtn}
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen(product, selectedColorId);
+          }}
+          aria-label={mediaLabel}
+        >
+          <span className={styles.imagePlaceholder}>
+            <SafeImage
+              src={mediaForColor(product, selectedColorId)}
+              alt={product.name}
+              fallback={
+                <ProductGlyph
+                  name={product.name}
+                  colorHex={selectedColor?.colorHex ?? null}
+                  className={styles.productGlyph}
+                />
+              }
+            />
+          </span>
+          {/* Шеврон «открыть» — проявляется на hover/focus (шаг 4);
+              в покое и на тач ничего не значит, поэтому aria-hidden. */}
+          <span className={styles.cardChevron} aria-hidden="true">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </span>
+        </button>
+        {/* Бейджи остатка (шаг 2): только новости — янтарное «Осталось N»
+            при ≤ 3 и красное «Нет». Константного «В наличии» нет. */}
+        {lowStock && (
           <span className={styles.stockBadgeLow}>Осталось {stock}</span>
         )}
-        {stock === 0 && (
+        {outOfStock && (
           <span className={styles.stockBadgeOut}>Нет в наличии</span>
-        )}
-        {/* Скидка платинового уровня — только услуги ФОЦ (B-021).
-            Левый верхний угол: правый занят бейджем остатка. */}
-        {product.categoryName === "foc_services" && (
-          <span className={styles.platinumBadge}>−10 % · Платиновый лев</span>
         )}
       </div>
 
@@ -192,7 +244,7 @@ const ProductCard = ({
         <h3 className={styles.productName}>{displayName}</h3>
         <p className={styles.productDescription}>{product.description}</p>
 
-        {/* Строка опций: swatches-SKU для товаров с выбором цвета;
+        {/* Мета-строка (шаг 4): зарезервирована на каждой карточке,
             слот постоянной высоты — карточки не разъезжаются. */}
         <div className={styles.cardOptionsRow}>
           {colors.length > 1 && (
@@ -227,27 +279,20 @@ const ProductCard = ({
           {metaText && <span className={styles.metaChip}>{metaText}</span>}
         </div>
 
-        <div className={styles.productFooter}>
-          <div className={styles.productPriceWrapper}>
-            <div className={styles.productPoints}>
-              {formatPoints(product.points)}
-            </div>
-            {product.price ? (
-              <div className={styles.productRubles}>
-                розница ≈ {product.price.toLocaleString("ru-RU")} ₽
-              </div>
-            ) : null}
-          </div>
-          {/* Одна главная кнопка на всех карточках (аудит). Нехватка
-              баллов не блокирует: добавить можно всегда, проверка — при
-              оформлении заказа (см. CartPage). */}
-          <button
-            className={styles.addToCartBtn}
-            onClick={handleAdd}
-            disabled={outOfStock}
-          >
-            <span aria-hidden="true">+</span> {buttonLabel}
-          </button>
+        {/* Слот «Таблица размеров» (шаг 4): постоянной высоты, НАД футером
+            — цена прижата к низу карточки одинаково везде. */}
+        <div className={styles.cardLinkRow}>
+          {hasSizes ? (
+            <button
+              className={styles.sizeTableLink}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenSizeTable();
+              }}
+            >
+              Таблица размеров
+            </button>
+          ) : null}
         </div>
 
         {/* «Не хватает N» — информационная строка, а не блокировка:
@@ -268,20 +313,51 @@ const ProductCard = ({
           </div>
         )}
 
-        {/* Строка «Таблица размеров» — постоянной высоты (аудит):
-            карточки с размером и без не разъезжаются. */}
-        <div className={styles.sizeTableRow}>
-          {hasSizes ? (
-            <button
-              className={styles.sizeTableLink}
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenSizeTable();
-              }}
-            >
-              Таблица размеров
-            </button>
-          ) : null}
+        {/* Футер (шаг 4): margin-top:auto прижимает цену к низу карточки
+            одинаково на всех карточках. Скидка — только на строке цены
+            ФОЦ (шаг 1): платина — зачёркнутая база + итог + «применён». */}
+        <div className={styles.productFooter}>
+          <div className={styles.productPriceWrapper}>
+            {focFinal != null ? (
+              <>
+                <div className={styles.productPointsStruck}>
+                  {formatPoints(product.points)}
+                </div>
+                <div className={styles.productPoints}>
+                  {formatPoints(focFinal)}
+                </div>
+                <span className={styles.discountChipApplied}>
+                  {discountPercentLabel()} применён
+                </span>
+              </>
+            ) : (
+              <>
+                <div className={styles.productPoints}>
+                  {formatPoints(product.points)}
+                </div>
+                {isFoc && (
+                  <span className={styles.discountChipPromise}>
+                    {discountPercentLabel()} для Платинового льва
+                  </span>
+                )}
+              </>
+            )}
+            {product.price ? (
+              <div className={styles.productRubles}>
+                розница ≈ {product.price.toLocaleString("ru-RU")} ₽
+              </div>
+            ) : null}
+          </div>
+          {/* Одна главная кнопка на всех карточках (аудит). Нехватка
+              баллов не блокирует: добавить можно всегда, проверка — при
+              оформлении заказа (см. CartPage). */}
+          <button
+            className={styles.addToCartBtn}
+            onClick={handleAdd}
+            disabled={outOfStock}
+          >
+            <span aria-hidden="true">+</span> {buttonLabel}
+          </button>
         </div>
       </div>
     </article>
@@ -312,9 +388,12 @@ const ShopPage = () => {
   const syncWithCatalog = useCartStore((s) => s.syncWithCatalog);
 
   // Баланс пользователя — для состояния «не хватает баллов» на карточках.
+  // Платина — для превью скидки на строках цены ФОЦ (шаг 1; сервер решает
+  // на checkout сам — B-021).
   const { isAuthenticated } = useAuth();
   const { profile } = useProfile();
   const userPoints = isAuthenticated ? (profile?.totalPoints ?? 0) : null;
+  const isPlatinum = isPlatinumLevel(profile);
 
   const loadProducts = useCallback(async () => {
     setStatus("loading");
@@ -387,7 +466,12 @@ const ShopPage = () => {
   /* Янтарный баннер (макет 2, оставлен условным): баланс не покрывает
      даже самый доступный доступный товар. */
   const cheapestAvailable = useMemo(() => {
-    const available = products.filter((p) => (p.stock ?? 0) > 0);
+    // Багфикс: раньше фильтровали по p.stock — у ShopItem нет такого поля
+    // (остатки живут на вариантах, D16), фильтр всегда был пуст и баннер
+    // не показывался никогда. Наличие = любой вариант с остатком.
+    const available = products.filter((p) =>
+      (p.variants ?? []).some((v) => (v.stock ?? 0) > 0),
+    );
     return available.length
       ? Math.min(...available.map((p) => p.points))
       : null;
@@ -450,34 +534,17 @@ const ShopPage = () => {
         onClose={removeNotification}
       />
 
-      {/* Slim head (аудит §1): магазин — целевая страница, полноценный
-          hero не нужен. Одна строка: слева H1 + содержание витрины,
-          справа чип баланса и «Как копятся баллы». Баланс живёт на
-          СТРАНИЦЕ, а не в шапке сайта (решение владельца). Водяной знак
-          льва удалён — он конкурировал с чипом баланса и ссылкой.
-          Правило оплаты живёт в сноске модалки — здесь только состав
-          витрины (аудит: одно правило — один носитель). */}
+      {/* Slim head (аудит §1 + шаг 1): магазин — целевая страница, полный
+          hero не нужен. Одна строка: H1 + состав витрины. Чип баланса и
+          «Как копятся баллы» убраны отсюда: пилюля баланса переехала в
+          шапку сайта (персистентно, как валюта), вход в правила — поповер
+          пилюли. Одно правило — один носитель. */}
       <div className={styles.shopHead}>
         <div className={styles.shopHeadMain}>
           <h1 className={styles.shopTitle}>Магазин</h1>
           <p className={styles.shopTagline}>
             Мерч клуба и услуги ФОЦ за заработанные баллы
           </p>
-        </div>
-        <div className={styles.shopHeadSide}>
-          {isAuthenticated && (
-            <span className={styles.balanceChip} title="Ваш баланс">
-              {/* «1 100 баллов»: разделитель разрядов + правильная форма
-                  слова — formatPoints (plural.js). Знака $ нет и не было
-                  с ревизии: баллы — единственная валюта витрины. */}
-              <span className={styles.balanceValue}>
-                {formatPoints(profile?.totalPoints ?? 0)}
-              </span>
-            </span>
-          )}
-          <Link to="/levels#how-to" className={styles.howToLink}>
-            Как копятся баллы
-          </Link>
         </div>
       </div>
 
@@ -504,21 +571,26 @@ const ShopPage = () => {
           <div className={styles.shopEmpty}>Товары скоро появятся</div>
         ) : (
           <>
-            <div
-              className={styles.filterBar}
-              role="group"
-              aria-label="Фильтр по категориям"
-            >
+            <div className={styles.filterBar} role="tablist">
               {categories.map((c) => (
                 <button
                   key={c.key}
-                  type="button"
-                  aria-pressed={activeCategory === c.key}
+                  role="tab"
+                  aria-selected={activeCategory === c.key}
                   className={`${styles.filterTab} ${
                     activeCategory === c.key ? styles.filterTabActive : ""
                   }`}
                   onClick={() => setActiveCategory(c.key)}
                 >
+                  {/* Шаг 5: чипы фильтра несут те же цветовые точки, что и
+                      карточки, — фильтр и витрина читаются одной системой. */}
+                  {c.key !== "all" && (
+                    <span
+                      className={styles.filterDot}
+                      data-category={c.key}
+                      aria-hidden="true"
+                    />
+                  )}
                   {c.label}
                   <span className={styles.filterCount}>{c.count}</span>
                 </button>
@@ -549,6 +621,7 @@ const ShopPage = () => {
                   product={product}
                   isAuthenticated={isAuthenticated}
                   userPoints={userPoints}
+                  isPlatinum={isPlatinum}
                   onOpen={handleOpenProduct}
                   onQuickAdd={handleQuickAdd}
                   onOpenSizeTable={() => setSizeTableOpen(true)}
@@ -564,6 +637,7 @@ const ShopPage = () => {
           product={modalProduct}
           initialColorId={modalColorId}
           userPoints={userPoints}
+          isPlatinum={isPlatinum}
           onClose={handleCloseModal}
           onAdd={handleAddFromModal}
           onOpenSizeTable={() => setSizeTableOpen(true)}

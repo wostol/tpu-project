@@ -27,6 +27,14 @@ import {
   migrateLegacyCart,
   cartTotalCount,
 } from "../Shop/cartStore";
+// Единое правило скидки «Платинового льва» (шаг 1): один источник
+// вместо локальных констант-зеркал.
+import {
+  isFocService,
+  isPlatinumLevel,
+  platinumUnit,
+  discountPercentLabel,
+} from "../Shop/discount";
 
 /* ─── Страница корзины (аудит: экран подтверждения сделки, не «панель
    управления»). Правила аудита:
@@ -44,7 +52,6 @@ import {
      баллы дважды (аудит §6). ───────────────────────────────────────── */
 
 const FOC_SERVICES = "foc_services";
-const FOC_DISCOUNT_PERCENT = 10; // зеркало create-order.use-case (B-021)
 
 /** UUID ключа идемпотентности (IsUUID на DTO — фолбэк формата v4). */
 const uuid4 = () =>
@@ -80,7 +87,6 @@ const isServiceRow = (row) => row.product.categoryName === FOC_SERVICES;
 function CartPage() {
   const cartItems = useCartStore((s) => s.items);
   const setQuantity = useCartStore((s) => s.setQuantity);
-  const addItem = useCartStore((s) => s.add);
   const removeItem = useCartStore((s) => s.remove);
   const changeVariant = useCartStore((s) => s.changeVariant);
   const clearCart = useCartStore((s) => s.clear);
@@ -96,6 +102,10 @@ function CartPage() {
   // F-023: toast из общего хука (раньше локальные state+компонент).
   const { notifications, addNotification, removeNotification } =
     useNotifications();
+  const [deleteDialog, setDeleteDialog] = useState({
+    isOpen: false,
+    variantId: null,
+  });
   const [checkoutDialog, setCheckoutDialog] = useState({
     isOpen: false,
     totalPointsCost: 0,
@@ -188,20 +198,17 @@ function CartPage() {
 
   /* Скидка платины — ПРЕВЬЮ зеркально серверу (create-order.use-case:
      по строке ФОЦ: unit = max(0, round(points × 0.9)); скидка строки =
-     (points − unit) × qty). Финальное решение — на checkout. */
-  const isPlatinum = profile?.level?.code === "platinum";
+     (points − unit) × qty). Финальное решение — на checkout.
+     Шаг 1: правило живёт в Shop/discount.js — один источник для
+     карточки, модалки и корзины. */
+  const isPlatinum = isPlatinumLevel(profile);
   const platinumDiscount = isPlatinum
     ? rows
-        .filter((r) => r.product.categoryName === FOC_SERVICES)
+        .filter((r) => isFocService(r.product))
         .reduce(
           (sum, r) =>
             sum +
-            (r.product.points -
-              Math.max(
-                0,
-                Math.round(r.product.points * (1 - FOC_DISCOUNT_PERCENT / 100)),
-              )) *
-              r.quantity,
+            (r.product.points - platinumUnit(r.product.points)) * r.quantity,
           0,
         )
     : 0;
@@ -270,35 +277,12 @@ function CartPage() {
     }
   };
 
-  /* ─── Количество / удаление — ЕДИНАЯ политика (F9) ──────────────────
-   * Удаление строки (крестик или минус из 1) мгновенное и отменяемое:
-   * undo-тост на 7 секунд возвращает строку с прежним количеством.
-   * Подтверждение-диалог остаётся только у необратимого (оформление). */
-  const removeWithUndo = (variantId) => {
-    const row = cartItems.find((i) => i.variantId === variantId);
-    if (!row) return;
-    removeItem(variantId);
-    addNotification("Удалено из корзины", rowTitleById(variantId) || "Товар", {
-      variant: "info",
-      duration: 7000,
-      action: {
-        label: "Вернуть",
-        onClick: () => addItem(row.productId, variantId, row.quantity),
-      },
-    });
-  };
-
-  /* Название строки для тоста — до удаления (после строки уже нет). */
-  const rowTitleById = (variantId) => {
-    const row = rows.find((r) => r.variantId === variantId);
-    return row ? rowTitle(row) : null;
-  };
-
+  /* ─── Количество / удаление ────────────────────────────────────────── */
   const handleDecreaseQuantity = (variantId) => {
     const row = cartItems.find((i) => i.variantId === variantId);
     if (!row) return;
     if (row.quantity <= 1) {
-      removeWithUndo(variantId);
+      setDeleteDialog({ isOpen: true, variantId });
       return;
     }
     setQuantity(variantId, row.quantity - 1);
@@ -316,6 +300,17 @@ function CartPage() {
       return;
     }
     setQuantity(variantId, row.quantity + 1);
+  };
+
+  const confirmDeleteItem = () => {
+    if (deleteDialog.variantId !== null) {
+      removeItem(deleteDialog.variantId);
+    }
+    setDeleteDialog({ isOpen: false, variantId: null });
+  };
+
+  const cancelDeleteItem = () => {
+    setDeleteDialog({ isOpen: false, variantId: null });
   };
 
   /* ─── Checkout (хотфикс Р0 + идемпотентность §6) ───────────────────── */
@@ -412,6 +407,16 @@ function CartPage() {
       });
 
       clearCart();
+      // Шаг 6 (аудит): факт о списании говорит ЭКРАН, где произошло
+      // действие. Списание баллов — при оформлении (create-order), не при
+      // подтверждении админом; отмена возможна, пока заказ ждёт подтверждения.
+      addNotification(
+        "Баллы списаны",
+        "Заказ ждёт подтверждения — отменить можно до него",
+      );
+      // Тост живёт на ЭТОЙ странице: даём 2.5 с прочитать его до
+      // перехода на страницу заказа (иначе он умирает вместе с корзиной).
+      await new Promise((resolve) => setTimeout(resolve, 2500));
       await refreshProfile(); // обновляет useProfile (для профиля)
       await refreshUser(); // обновляет authStore (для Header) — багфикс фазы 4
       navigate(`/profile/orders/${order.id}`);
@@ -614,8 +619,8 @@ function CartPage() {
                           }
                         >
                           {maxStock >= row.quantity
-                            ? `В наличии: ${maxStock} шт.`
-                            : `В наличии только ${maxStock} шт.`}
+                            ? `Осталось ${maxStock}`
+                            : `Осталось только ${maxStock} — уменьшите количество`}
                         </span>
                       </>
                     )}
@@ -646,16 +651,41 @@ function CartPage() {
                     )}
 
                     {/* Одна цена строки (справа) — без дубля в степпере
-                        и без розничной строки. */}
-                    <div className={styles.cartItemTotal}>
-                      {formatPoints(row.product.points * row.quantity)}
+                        и без розничной строки. Скидка — на строке цены ФОЦ
+                        (шаг 1): платина — зачёркнутая база + итог +
+                        «применён»; неплатина — база + чип-обещание. */}
+                    <div className={styles.cartItemTotalWrap}>
+                      {service && isPlatinum ? (
+                        <>
+                          <span className={styles.cartItemTotalStruck}>
+                            {formatPoints(row.product.points * row.quantity)}
+                          </span>
+                          <span className={styles.cartItemTotal}>
+                            {formatPoints(
+                              platinumUnit(row.product.points) * row.quantity,
+                            )}
+                          </span>
+                          <span className={styles.discountChipApplied}>
+                            {discountPercentLabel()} применён
+                          </span>
+                        </>
+                      ) : (
+                        <span className={styles.cartItemTotal}>
+                          {formatPoints(row.product.points * row.quantity)}
+                        </span>
+                      )}
+                      {service && !isPlatinum && (
+                        <span className={styles.discountChipPromise}>
+                          {discountPercentLabel()} для Платинового льва
+                        </span>
+                      )}
                     </div>
 
                     {/* «Убрать» — иконкой, серым: удаление строки не
                         требует тревоги (аудит). */}
                     <button
                       className={styles.removeBtn}
-                      onClick={() => removeWithUndo(row.variantId)}
+                      onClick={() => removeItem(row.variantId)}
                       aria-label={`Убрать: ${rowTitle(row)}`}
                       title="Убрать из корзины"
                     >
@@ -711,25 +741,30 @@ function CartPage() {
             )}
 
             <div className={styles.cartSummaryItem}>
-              <span className={styles.summaryLabel}>Самовывоз</span>
-              {/* F8: «Доставка: Бесплатно» лгала про курьера — выдача
-                  клубная; деньги не участвуют, баллы — единственная валюта. */}
-              <span className={styles.summaryValue}>включено</span>
+              <span className={styles.summaryLabel}>Выдача</span>
+              {/* «Бесплатно» лжёт: денег нет, баллы — единственная валюта. */}
+              <span className={styles.summaryValue}>
+                0 {pluralizePoints(0)}
+              </span>
             </div>
 
             <div className={styles.totalDivider} aria-hidden="true" />
 
             <div className={`${styles.cartSummaryItem} ${styles.totalRow}`}>
-              <span className={styles.summaryLabel}>К оплате</span>
+              {/* Шаг 6 (аудит): «Итого к списанию» — сумма и момент в одном
+                  месте; «спишем при оформлении» — ниже, у кнопки. */}
+              <span className={styles.summaryLabel}>Итого к списанию</span>
               <span className={styles.summaryValue}>
                 {grandTotal} {pluralizePoints(grandTotal)}
               </span>
             </div>
 
-            {/* Выводимая строка (не источник): баланс живёт один раз. */}
+            {/* Тихая строка (шаг 1): «ваш баланс N · после покупки M» —
+              выводимая строка, не второй источник. */}
             {canAfford && (
               <p className={styles.balanceAfter}>
-                Баланс после: {userPoints - grandTotal}{" "}
+                Ваш баланс: {userPoints} {pluralizePoints(userPoints)} · после
+                покупки: {userPoints - grandTotal}{" "}
                 {pluralizePoints(userPoints - grandTotal)}
               </p>
             )}
@@ -766,7 +801,7 @@ function CartPage() {
 
             {canAfford && (
               <p className={styles.checkoutHint}>
-                Спишем {grandTotal} {pluralizePoints(grandTotal)}
+                Спишем при оформлении
                 {selectedPickup ? ` · заберёте: ${selectedPickup.name}` : ""}
               </p>
             )}
@@ -864,6 +899,15 @@ function CartPage() {
         </div>
       )}
 
+      <ConfirmDialog
+        isOpen={deleteDialog.isOpen}
+        title="Удаление товара"
+        message="Удалить выбранный товар? Отменить действие будет невозможно."
+        onConfirm={confirmDeleteItem}
+        onCancel={cancelDeleteItem}
+        confirmText="Удалить"
+        cancelText="Отмена"
+      />
       <ConfirmDialog
         isOpen={checkoutDialog.isOpen}
         title="Подтверждение оплаты"

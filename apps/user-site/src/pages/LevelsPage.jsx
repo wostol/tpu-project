@@ -1,36 +1,39 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import styles from "./LevelsPage.module.css";
+import "./tokens.css";
+import "./base.css";
 import { apiRequest } from "../auth/apiClient";
-import { normalizeLevels, EXTRA_BONUSES, PE_RULES } from "./levelsData";
-import { eventTierLabel, scoringResultLabel } from "../lib/statuses";
-import { pluralizePoints } from "../Profile/tabs/pointsUtils.js";
+import {
+  EXTRA_BONUSES,
+  PE_RULES,
+  normalizeLevels,
+  normalizeScoringRules,
+} from "./levelsData";
+import { pluralizePoints, getLevelTier } from "../Profile/tabs/pointsUtils.js";
 
 /*
- * Публичная страница «Правила и уровни» (/levels) — свёрстана по фрейму
- * «Правила начисления баллов и уровней».
- *
- * Ключевые решения после ревью макета:
- *  — страница НЕ персонализируется: уровень и прогресс пользователь
- *    смотрит в личном кабинете, здесь только публичный протокол;
- *  — секции с фоном (hero, шкала, правило, подписка, итоги) тянут фон
- *    на всю ширину окна, контент выровнен в общем контейнере .inner;
- *  — секции «Каталог призов» нет: она дублировала страницу магазина;
- *  — шкала уровней — честная ось от 0 до верхнего порога: точка каждого
- *    уровня стоит ровно на его границе (позиция = minPoints / порог),
- *    подписи лежат прямо на фоне секции, призы — квадратные блоки;
- *    на узких экранах шкала превращается в вертикальную лестницу.
- *
- * Якоря для ссылок футера сохранены: #levels-table, #how-to, #reglament-title.
- * Данные уровней — из GET /levels, матрица начислений — из публичного
- * GET /levels/scoring-rules (хардкод-каталоги удалены, slop-аудит);
- * при ошибке API страница показывает честную заглушку. Страница
- * работает и без бэкенда.
- */
+  Публичная страница «Правила и уровни» (/levels).
+
+  ФИКС ПАДЕНИЯ: страница импортировала LEVELS_FALLBACK и POINTS_MATRIX,
+  которых больше нет в levelsData.js (удалены slop-аудитом как фронтовые
+  копии данных БД). Отсюда SyntaxError при lazy-загрузке роута.
+
+  Теперь оба набора datang из API и только из API:
+    • GET /levels               → шкала уровней (порог, бонус, приз, цвет);
+    • GET /levels/scoring-rules → матрица начислений (tier × result,
+                                  basePoints, appliesToPhysEd).
+  Никаких фолбэк-значений: загрузка = скелетон, ошибка = сообщение + повтор,
+  пустой ответ = честная заглушка. Тексты регламента (надбавки, физ-ра,
+  FAQ) остаются в levelsData.js — у них нет справочника в БД.
+
+  Тексты вкладок «За что дают баллы» больше не содержат захардкоженных
+  чисел: они собираются из той же матрицы, что показана выше, — иначе
+  страница снова стала бы вторым источником правды.
+*/
 
 import heroImg from "../image/rules/hero-basketball.png";
 import trophyWinnerImg from "../image/rules/trophy-winner.png";
-import teamCheerImg from "../image/rules/team-cheer.png";
 import studentsGroupImg from "../image/rules/students-group.png";
 import athleteMedalsImg from "../image/rules/athlete-medals.png";
 import prizePenImg from "../image/rules/prize-pen.png";
@@ -42,7 +45,7 @@ import medalClubImg from "../image/trophies/medal-club.png";
 
 const fmt = (n) => Number(n || 0).toLocaleString("ru-RU");
 
-/* Квадратные миниатюры призов для шкалы: 6 ступеней по порядку порогов. */
+/* Квадратные миниатюры призов для таблицы уровней — по порядку порогов. */
 const LEVEL_THUMBS = [
   medalClubImg,
   prizePenImg,
@@ -52,58 +55,19 @@ const LEVEL_THUMBS = [
   prizeHoodieImg,
 ];
 
-/*
- * Вкладки «За что дают баллы» — строятся из РЕАЛЬНОЙ матрицы начислений
- * (GET /levels/scoring-rules): числа в текстах больше не хардкодятся и не
- * расходятся с БД. F30: у панели одно действие, а не пара дублей.
- */
-const buildEarnTabs = (rules) => {
-  const byPoints = (tier, result) =>
-    rules.find((r) => r.tier === tier && r.result === result)?.basePoints;
-  return [
-    {
-      key: "trainings",
-      icon: "dumbbell",
-      title: "ТРЕНИРОВКИ И КЛУБНЫЕ СТАРТЫ",
-      text: `Каждое событие спортклуба приносит баллы за участие — ${byPoints("dorm", "participation")} баллов. Посещение отмечает организатор или тренер.`,
-      cta: { to: "/events", label: "Записаться" },
-    },
-    {
-      key: "inst",
-      icon: "whistle",
-      title: "ТУРНИРЫ МЕЖДУ ИНСТИТУТАМИ",
-      text: `Турниры между институтами ценятся выше клубных: участие — ${byPoints("inst", "participation")}, призёр — ${byPoints("inst", "prize")}, победитель — ${byPoints("inst", "winner")} баллов.`,
-      cta: { to: "/events", label: "Записаться" },
-    },
-    {
-      key: "univ",
-      icon: "whistle",
-      title: "УНИВЕРСИТЕТСКИЕ СОБЫТИЯ",
-      text: `Университетские турниры и спартакиады: участие — ${byPoints("univ", "participation")}, призёр — ${byPoints("univ", "prize")}, победитель — ${byPoints("univ", "winner")} баллов.`,
-      cta: { to: "/events", label: "Записаться" },
-    },
-    {
-      key: "top",
-      icon: "city",
-      title: "ТОП-МЕРОПРИЯТИЯ СЕЗОНА",
-      text: `Городские и межвузовские старты дают максимум: участие — ${byPoints("top", "participation")}, призёр — ${byPoints("top", "prize")}, победитель — ${byPoints("top", "winner")} баллов. Призовые места идут в зачёт физ-ры.`,
-      cta: { to: "/events", label: "Записаться" },
-    },
-    {
-      key: "extra",
-      icon: "plus",
-      title: "НАДБАВКИ",
-      text: "Надбавки к любой строке матрицы: капитан команды +30 за событие, номинация +70, разовый бонус за вхождение в сборную ТПУ +100. Баллы приходят в течение 48 часов после события.",
-      cta: { to: "/profile", label: "Мой профиль" },
-    },
-  ];
-};
+/* Вкладки «За что дают баллы»: tier привязывает вкладку к строке матрицы. */
+const EARN_TABS = [
+  { key: "trainings", icon: "dumbbell", title: "Тренировки", tier: "dorm" },
+  { key: "matches", icon: "whistle", title: "Матчи и турниры", tier: "univ" },
+  { key: "events", icon: "city", title: "События", tier: "top" },
+  { key: "prizes", icon: "medal", title: "Призовые места", tier: null },
+  { key: "extra", icon: "plus", title: "Дополнительно", tier: null },
+];
 
-/* FAQ-аккордеон. */
 const FAQ_ITEMS = [
   {
     q: "Как проверить свой баланс?",
-    a: "Баланс, уровень и история начислений — в личном кабинете на вкладке «Баллы». Обновляем в течение двух дней после события.",
+    a: "Баланс, уровень и история начислений хранятся в личном кабинете на вкладке «Баллы». Обновляем в течение двух дней после события.",
   },
   {
     q: "Можно ли потерять уровень?",
@@ -111,529 +75,741 @@ const FAQ_ITEMS = [
   },
   {
     q: "Кто начисляет баллы?",
-    a: "Организатор события после подтверждения участия — по матрице начислений из этого регламента. Спорные случаи решает спортклуб на основании протоколов событий.",
+    a: "Организатор события после подтверждения участия, по матрице начислений из этого регламента. Спорные случаи решает спортклуб на основании протоколов событий.",
   },
   {
     q: "Как работает бонус к физре?",
-    a: "Баллы с мероприятий дублируются в баллы по физической культуре. Процент зависит от уровня: от 2% при регистрации в клубе до 20% у «Сибирского льва». Итоговый бонус за семестр округляется до 0,5 балла.",
+    a: "Баллы с мероприятий дублируются в баллы по физической культуре. Процент зависит от уровня и фиксируется в момент начисления. Итоговый бонус за семестр округляется до 0,5 балла.",
   },
   {
     q: "Что делать, если баллы не пришли?",
-    a: "Напишите в сообщество клуба во ВКонтакте — проверим протокол события и доначислим в течение двух дней.",
+    a: "Напишите в сообщество клуба во ВКонтакте: проверим протокол события и доначислим в течение двух дней.",
   },
 ];
 
-/* Пункты блока «Уровень не отнимут». */
 const RULE_POINTS = [
   {
-    title: "АВТОМАТИЧЕСКИ И НАВСЕГДА",
+    title: "Автоматически и навсегда",
     text: "Как только вы набираете порог, система сама присваивает новый уровень. Никаких заявлений и подтверждений.",
   },
   {
-    title: "ДО КОНЦА ОБУЧЕНИЯ",
+    title: "До конца обучения",
     text: "Уровень закрепляется за вами до выпуска. Лев не отступает.",
   },
   {
-    title: "ОБМЕН НЕ ПОНИЖАЕТ",
-    text: "Потратили баллы на футболку или бутылку — уровень остался. Бонус к физкультуре тоже сохраняется.",
+    title: "Обмен не понижает",
+    text: "Потратили баллы на футболку или бутылку: уровень остался. Бонус к физкультуре тоже сохраняется.",
   },
 ];
 
-const SectionKicker = ({ children }) => (
-  <p className={styles.kicker}>{children}</p>
-);
+/* Состояния загрузки/ошибки самодостаточны: не зависят от module.css,
+   которого может не быть под рукой при правке страницы. */
+const stateBox = {
+  border: "1.5px dashed #d6dae0",
+  borderRadius: 14,
+  background: "#f8fafc",
+  padding: "26px 22px",
+  textAlign: "center",
+  color: "#5b6b80",
+  fontSize: 14.5,
+  lineHeight: 1.55,
+};
+const stateTitle = {
+  display: "block",
+  color: "#003466",
+  fontSize: 16,
+  fontWeight: 700,
+  marginBottom: 6,
+};
+const retryBtn = {
+  marginTop: 14,
+  padding: "10px 18px",
+  borderRadius: 10,
+  border: "none",
+  background: "#003466",
+  color: "#fff",
+  fontSize: 14.5,
+  fontWeight: 600,
+  fontFamily: "inherit",
+  cursor: "pointer",
+};
+const skelLine = (w, h = 14) => ({
+  height: h,
+  width: w,
+  borderRadius: 7,
+  background: "linear-gradient(90deg,#eef2f7 25%,#f8fbfe 50%,#eef2f7 75%)",
+  backgroundSize: "200% 100%",
+  animation: "levelsSkel 1.3s linear infinite",
+});
 
 const LevelsPage = () => {
-  const [levels, setLevels] = useState(null);
-  /* Матрица начислений — из публичного GET /levels/scoring-rules
-   * (slop-7: единственный источник — БД; хардкод POINTS_MATRIX удалён). */
-  const [scoringRules, setScoringRules] = useState(null);
-  const [scoringError, setScoringError] = useState(false);
+  const [levels, setLevels] = useState([]);
+  const [matrix, setMatrix] = useState({ rows: [], columns: [], total: 0 });
+  const [status, setStatus] = useState("loading"); // loading | ready | error
+  const [matrixStatus, setMatrixStatus] = useState("loading");
+  const [errorText, setErrorText] = useState("");
+  const [nonce, setNonce] = useState(0);
 
-  /* Калькулятор: масштаб события × результат + надбавки. */
-  const [calcType, setCalcType] = useState(0);
-  const [calcResult, setCalcResult] = useState(2);
+  const [calcRow, setCalcRow] = useState(0);
+  const [calcCol, setCalcCol] = useState(0);
   const [bonuses, setBonuses] = useState(() =>
     Object.fromEntries(EXTRA_BONUSES.map((b) => [b.key, false])),
   );
-
-  /* Блок «Уровень не отнимут»: активный пункт. */
   const [rulePoint, setRulePoint] = useState(0);
-
-  /* Вкладки «За что дают баллы». */
   const [earnTab, setEarnTab] = useState(0);
-
-  /* FAQ. */
   const [faqOpen, setFaqOpen] = useState(0);
+
+  const reload = useCallback(() => setNonce((n) => n + 1), []);
 
   useEffect(() => {
     let alive = true;
-    apiRequest("/levels")
+    setStatus("loading");
+    setMatrixStatus("loading");
+    setErrorText("");
+
+    const loadLevels = apiRequest("/levels", { method: "GET" })
       .then((data) => {
         if (!alive) return;
-        const normalized = normalizeLevels(data);
-        if (normalized.length > 0) setLevels(normalized);
+        setLevels(normalizeLevels(data));
+        setStatus("ready");
       })
-      .catch(() => {
-        /* ошибка = честная заглушка ниже, фолбэк-каталога больше нет */
+      .catch((err) => {
+        if (!alive) return;
+        setLevels([]);
+        setStatus("error");
+        setErrorText(err?.message || "Не удалось загрузить шкалу уровней");
       });
-    apiRequest("/levels/scoring-rules")
+
+    const loadMatrix = apiRequest("/levels/scoring-rules", { method: "GET" })
       .then((data) => {
         if (!alive) return;
-        const rules = Array.isArray(data) ? data : [];
-        if (rules.length > 0) setScoringRules(rules);
-        else setScoringError(true);
+        setMatrix(normalizeScoringRules(data));
+        setMatrixStatus("ready");
       })
       .catch(() => {
-        if (alive) setScoringError(true);
+        if (!alive) return;
+        setMatrix({ rows: [], columns: [], total: 0 });
+        setMatrixStatus("error");
       });
+
+    Promise.allSettled([loadLevels, loadMatrix]);
     return () => {
       alive = false;
     };
-  }, []);
+  }, [nonce]);
 
-  const sorted = useMemo(
-    () =>
-      [...(levels ?? [])].sort(
-        (a, b) => Number(a.minPoints) - Number(b.minPoints),
-      ),
-    [levels],
-  );
-
+  const sorted = levels; // normalizeLevels уже сортирует по порогу
   const topThreshold = Number(sorted[sorted.length - 1]?.minPoints ?? 0);
-  const topBonus = Math.max(
+  const topBonus = sorted.reduce(
+    (max, l) => Math.max(max, Number(l?.bonusPercent ?? 0)),
     0,
-    ...sorted.map((l) => Number(l?.bonusPercent ?? 0)),
   );
 
-  /*
-   * Матрица → строки калькулятора: реальные масштабы из БД
-   * (4 масштаба; раньше хардкод имел только 3 и пропускал inst).
-   */
-  const matrixTiers = useMemo(() => {
-    if (!scoringRules) return [];
-    const byTier = new Map();
-    for (const r of scoringRules) {
-      if (!byTier.has(r.tier)) byTier.set(r.tier, []);
-      byTier.get(r.tier).push(r);
-    }
-    return [...byTier.entries()].map(([tier, rules]) => ({
-      key: tier,
-      title: eventTierLabel(tier).toUpperCase(),
-      values: {
-        participation: rules.find((r) => r.result === "participation")
-          ?.basePoints,
-        prize: rules.find((r) => r.result === "prize")?.basePoints,
-        winner: rules.find((r) => r.result === "winner")?.basePoints,
-      },
-    }));
-  }, [scoringRules]);
+  const rows = matrix.rows;
+  const cols = matrix.columns;
+  const hasMatrix = rows.length > 0 && cols.length > 0;
 
-  const CALC_RESULTS = ["participation", "prize", "winner"];
+  /* Индексы выбора не должны вылезать за границы после перезагрузки данных. */
+  const safeRow = Math.min(calcRow, Math.max(0, rows.length - 1));
+  const safeCol = Math.min(calcCol, Math.max(0, cols.length - 1));
+  const activeCell = hasMatrix ? (rows[safeRow]?.cells[safeCol] ?? null) : null;
 
-  /* Итог калькулятора: базовые баллы + включённые надбавки. */
-  const calcBase =
-    Number(matrixTiers[calcType]?.values[CALC_RESULTS[calcResult]]) || 0;
+  const calcBase = activeCell ? Number(activeCell.points) : 0;
   const calcBonusSum = EXTRA_BONUSES.reduce(
     (sum, b) => sum + (bonuses[b.key] ? b.points : 0),
     0,
   );
   const calcTotal = calcBase + calcBonusSum;
 
-  const earnTabs = useMemo(
-    () => buildEarnTabs(scoringRules ?? []),
-    [scoringRules],
-  );
-
-  /* Подпись ступени шкалы: короткий текст из данных уровня. */
-  const scaleNote = (level) => {
-    const min = Number(level.minPoints);
-    if (min <= 0)
-      return "Старт. Первые баллы за участие в событии спортклуба или университета.";
-    const prize = level.prize ? ` Приз — ${level.prize.toLowerCase()}.` : "";
-    return `Бонус +${Number(level.bonusPercent)}% к физ-ре. Уровень «${level.name}».${prize}`;
-  };
-
-  /* Доля верхней границы уровня на оси: 0…1 (позиция точки честная,
-     пропорциональна баллам, а не номеру ступени). */
   const railFraction = (min) =>
     topThreshold > 0 ? Math.min(1, Math.max(0, Number(min) / topThreshold)) : 0;
 
+  const gridCols = {
+    display: "grid",
+    gridTemplateColumns: `minmax(150px, 1.5fr) repeat(${Math.max(
+      1,
+      cols.length,
+    )}, minmax(74px, 1fr))`,
+    gap: 8,
+    alignItems: "stretch",
+  };
+
+  /* Текст вкладки собирается из живой матрицы — без вторых копий чисел. */
+  const earnText = useMemo(() => {
+    const tab = EARN_TABS[earnTab];
+    const row = tab.tier ? rows.find((r) => r.key === tab.tier) : null;
+    const named = (resultKey) => {
+      const idx = cols.findIndex((c) => c.key === resultKey);
+      if (idx < 0 || !row) return null;
+      const value = row.values[idx];
+      return value == null
+        ? null
+        : `${cols[idx].label.toLowerCase()} — ${value}`;
+    };
+
+    if (row) {
+      const parts = ["participation", "prize", "winner"]
+        .map(named)
+        .filter(Boolean);
+      if (parts.length === 0) {
+        return `Для масштаба «${row.label}» правила начисления пока не заданы организатором. Актуальные значения всегда видны в матрице выше.`;
+      }
+      return `${row.label}: ${parts.join(", ")} баллов. Значения берутся из матрицы начислений и обновляются вместе с ней.`;
+    }
+
+    if (tab.key === "prizes") {
+      const nomination = EXTRA_BONUSES.find((b) => b.key === "nomination");
+      return `Призёры и победители получают повышенные баллы по матрице начислений. Индивидуальные номинации — MVP, лучший бомбардир, «открытие турнира» — добавляют +${
+        nomination?.points ?? 0
+      } сверху базового значения.`;
+    }
+
+    const list = EXTRA_BONUSES.map(
+      (b) => `${b.title.toLowerCase()} +${b.points}`,
+    ).join(", ");
+    return `Надбавки прибавляются к любой строке матрицы и суммируются между собой: ${list}. Баллы приходят в течение 48 часов после события.`;
+  }, [earnTab, rows, cols]);
+
+  const earnPrimary = earnTab >= 3 ? "Матрица баллов" : "Записаться";
+  const earnSecondary = earnTab >= 3 ? "Уровни" : "Расписание";
+
   return (
     <div className={`${styles.page} page-levels`}>
-      {/* ========== HERO: тёмно-синий во всю ширину, без персонализации ========== */}
+      <style>{`@keyframes levelsSkel{from{background-position:200% 0}to{background-position:-200% 0}}`}</style>
+
+      <a className={styles.skipLink} href="#levels-table">
+        К шкале уровней
+      </a>
+
+      {/* ========== HERO ========== */}
       <header className={styles.hero}>
-        <div className={styles.inner}>
-          <div className={styles.heroGrid}>
-            <div className={styles.heroText}>
-              <p className={styles.heroKicker}>
-                Программа лояльности спортклуба ТПУ «Сибирские львы»
-              </p>
-              <h1 className={styles.heroTitle}>
-                Правила начисления баллов и&nbsp;уровней
-              </h1>
-              <p className={styles.heroLead}>
-                Здесь вы узнаете, как начисляются баллы за мероприятия, как
-                растут уровни и что даёт бонус по физическому воспитанию.
-                Документ открыт для всех, ссылкой можно делиться без
-                авторизации.
-              </p>
-              <div className={styles.heroActions}>
-                <a href="#how-to" className={styles.heroBtnPrimary}>
-                  Как копить баллы
-                </a>
-                <a href="#reglament-title" className={styles.heroBtnGhost}>
-                  Регламент
-                </a>
-              </div>
-            </div>
-            <div className={styles.heroMedia}>
-              <img
-                src={heroImg}
-                alt="Баскетбольная команда спортклуба в игре"
-                className={styles.heroImg}
-                loading="eager"
-              />
+        <div className={`container ${styles.heroInner}`}>
+          <div className={styles.heroText}>
+            <p className={styles.heroByline}>
+              Программа лояльности спортклуба ТПУ «Сибирские львы»
+            </p>
+            <h1 className={styles.heroTitle}>
+              Правила начисления баллов и&nbsp;уровней
+            </h1>
+            <p className={`${styles.heroLead} lead`}>
+              Как начисляются баллы за события, растут уровни и считается бонус
+              к физическому воспитанию.
+            </p>
+            <div className={styles.heroActions}>
+              <a href="#how-to" className={styles.btnPrimary}>
+                Как копить баллы
+              </a>
+              <a href="#reglament-title" className={styles.btnGhost}>
+                Регламент
+              </a>
             </div>
           </div>
+          <figure className={styles.heroPhoto}>
+            <img
+              src={heroImg}
+              alt="Баскетбольная команда спортклуба в игре"
+              className={styles.heroImg}
+              loading="eager"
+              fetchpriority="high"
+            />
+          </figure>
         </div>
       </header>
 
-      {/* ========== ШКАЛА УРОВНЕЙ (якорь #levels-table) ==========
-          Серый фон во всю ширину окна. Точки стоят ровно на границах
-          уровней: позиция пропорциональна порогу баллов. Подписи —
-          прямо на фоне, призы — квадратные блоки. На узких экранах —
-          вертикальная лестница. */}
+      {/* ========== ПРОГРАММА В ЧЕТЫРЁХ ЧИСЛАХ ========== */}
+      <section className={styles.numbers} aria-labelledby="numbers-title">
+        <div className="container">
+          <div className={styles.numbersGrid}>
+            <div className={styles.head}>
+              <h2 id="numbers-title">Программа в четырёх числах</h2>
+              <p className="lead">
+                Ступени программы, верхний порог, максимум бонуса и отсутствие
+                барьеров для входа.
+              </p>
+            </div>
+            <ul className={styles.figures} role="list">
+              <li className={styles.figureItem}>
+                <b className="num">
+                  {status === "ready" ? sorted.length : "—"}
+                </b>
+                <span>ступеней в программе</span>
+              </li>
+              <li className={styles.figureItem}>
+                <b className="num">
+                  {status === "ready" ? fmt(topThreshold) : "—"}
+                </b>
+                <span>баллов, верхний порог</span>
+              </li>
+              <li className={styles.figureItem}>
+                <b className="num">
+                  {status === "ready" ? `+${topBonus}%` : "—"}
+                </b>
+                <span>максимум бонуса к физ-ре</span>
+              </li>
+              <li className={styles.figureItem}>
+                <b className="num">0</b>
+                <span>барьеров для входа</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      {/* ========== ШКАЛА УРОВНЕЙ ========== */}
       <section
         id="levels-table"
-        className={styles.scale}
+        className={styles.ladder}
         aria-labelledby="scale-title"
+        aria-busy={status === "loading"}
       >
-        <div className={styles.inner}>
-          <div className={styles.scaleHead}>
-            <SectionKicker>Путь</SectionKicker>
-            <h2 id="scale-title" className={styles.sectionTitle}>
-              Шкала от нуля до {fmt(topThreshold)}
+        <div className="container">
+          <div className={styles.head}>
+            <h2 id="scale-title">
+              {status === "ready" && topThreshold > 0
+                ? `Шкала от нуля до ${fmt(topThreshold)}`
+                : "Шкала уровней"}
             </h2>
-            <p className={styles.sectionLead}>
-              Каждый уровень — ступень: порог, бонус к физ-ре и приз. Точки
-              стоят на оси ровно там, где начинается уровень. Баллы копятся за
-              события, а уровень не падает, даже если обменять баллы на приз.
+            <p className="lead">
+              Порог, бонус к физ-ре и приз за переход — из справочника уровней
+              клуба.
             </p>
           </div>
 
-          <ol className={styles.scaleTrack} role="list">
-            {sorted.map((level, index) => {
-              const min = Number(level.minPoints);
-              return (
-                <li
-                  key={level.id}
-                  className={`${styles.scaleItem} ${
-                    index % 2 === 1 ? styles.scaleItemBelow : ""
-                  }`}
-                  style={{ "--rail": railFraction(min) }}
-                >
-                  <span className={styles.scaleDot} aria-hidden="true" />
-                  <div className={styles.scaleBlock}>
-                    <span className={styles.scalePrize}>
-                      <img
-                        src={LEVEL_THUMBS[index % LEVEL_THUMBS.length]}
-                        alt={level.prize || "Медаль спортклуба"}
-                        loading="lazy"
-                      />
-                    </span>
-                    <span className={styles.scaleBlockText}>
-                      <span className={styles.scalePoints}>
-                        {fmt(min)}
-                        <span className={styles.scaleUnit}>баллов</span>
-                      </span>
-                      <span className={styles.scaleNote}>
-                        {scaleNote(level)}
-                      </span>
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
+          {status === "loading" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <div key={i} style={skelLine("100%", 44)} />
+              ))}
+            </div>
+          )}
 
-          <p className={styles.scaleCaption}>
-            Ось размечена по баллам: от 0 до {fmt(topThreshold)}. Свой уровень и
-            прогресс до следующей ступени — в личном кабинете.
-          </p>
-        </div>
-      </section>
+          {status === "error" && (
+            <div style={stateBox} role="alert">
+              <b style={stateTitle}>Шкала уровней недоступна</b>
+              {errorText}. Данные приходят из справочника клуба — подставлять
+              выдуманные пороги мы не будем.
+              <div>
+                <button type="button" style={retryBtn} onClick={reload}>
+                  Повторить загрузку
+                </button>
+              </div>
+            </div>
+          )}
 
-      {/* ========== УРОВЕНЬ НЕ ОТНИМУТ (тёмный, во всю ширину) ========== */}
-      <section className={styles.rule} aria-labelledby="rule-title">
-        <div className={styles.inner}>
-          <div className={styles.ruleGrid}>
-            <div className={styles.ruleText}>
-              <SectionKicker>Правило</SectionKicker>
-              <h2 id="rule-title" className={styles.sectionTitleLight}>
-                Уровень не отнимут
-              </h2>
-              <p className={styles.sectionLeadLight}>
-                Уровень присваивается автоматически по сумме баллов за всё
-                время. Он остаётся с вами до конца обучения, даже если вы
-                обменяете баллы на приз.
-              </p>
-              <ul className={styles.ruleList}>
-                {RULE_POINTS.map((point, index) => {
-                  const active = rulePoint === index;
-                  return (
-                    <li key={point.title}>
-                      <button
-                        type="button"
-                        className={`${styles.ruleItem} ${
-                          active ? styles.ruleItemActive : ""
-                        }`}
-                        aria-expanded={active}
-                        aria-controls={`rule-panel-${index}`}
-                        id={`rule-button-${index}`}
-                        onClick={() => setRulePoint(index)}
+          {status === "ready" && sorted.length === 0 && (
+            <div style={stateBox}>
+              <b style={stateTitle}>Справочник уровней пуст</b>
+              Администратор ещё не задал ступени программы. Как только они
+              появятся, шкала заполнится автоматически.
+            </div>
+          )}
+
+          {status === "ready" && sorted.length > 0 && (
+            <>
+              <table className={styles.ladderTable}>
+                <caption className={styles.tableCaption}>
+                  Уровни программы: порог в баллах, бонус и приз за переход
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Порог</th>
+                    <th scope="col">Ступень</th>
+                    <th scope="col">Уровень</th>
+                    <th scope="col">Бонус к физ-ре</th>
+                    <th scope="col">Приз за переход</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sorted.map((level, index) => {
+                    const tier = getLevelTier(level, sorted);
+                    const isTop = index === sorted.length - 1;
+                    return (
+                      <tr
+                        key={level.id}
+                        className={isTop ? styles.ladderTop : ""}
                       >
-                        <span className={styles.ruleItemTitle}>
-                          {point.title}
-                        </span>
-                        <span
-                          className={styles.ruleItemArrow}
-                          aria-hidden="true"
+                        <th scope="row" className={styles.cellThreshold}>
+                          <span className={`num ${styles.thresholdNum}`}>
+                            {fmt(level.minPoints)}
+                          </span>
+                          <span className={styles.cellUnit}>баллов</span>
+                        </th>
+                        <td data-label="Ступень" className={styles.cellTier}>
+                          {tier || "Старт"}
+                        </td>
+                        <td data-label="Уровень" className={styles.cellName}>
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              display: "inline-block",
+                              width: 10,
+                              height: 10,
+                              borderRadius: "50%",
+                              background: level.color,
+                              marginRight: 8,
+                              verticalAlign: "middle",
+                            }}
+                          />
+                          {level.name}
+                        </td>
+                        <td
+                          data-label="Бонус к физ-ре"
+                          className={styles.cellBonus}
                         >
-                          ›
-                        </span>
-                      </button>
-                      {active && (
-                        <p
-                          id={`rule-panel-${index}`}
-                          role="region"
-                          aria-labelledby={`rule-button-${index}`}
-                          className={styles.ruleItemText}
+                          <span className={styles.bonusChip}>
+                            +{Number(level.bonusPercent)}%
+                          </span>
+                        </td>
+                        <td
+                          data-label="Приз за переход"
+                          className={styles.cellPrize}
                         >
-                          {point.text}
-                        </p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-            <div className={styles.ruleMedia}>
-              <img
-                src={trophyWinnerImg}
-                alt="Студент спортклуба с золотым кубком"
-                className={styles.ruleImg}
-                loading="lazy"
-              />
-            </div>
-          </div>
+                          {level.prize ? (
+                            <>
+                              <img
+                                src={LEVEL_THUMBS[index % LEVEL_THUMBS.length]}
+                                alt=""
+                                className={styles.prizeThumb}
+                                loading="lazy"
+                              />
+                              <span>{level.prize}</span>
+                            </>
+                          ) : (
+                            <span className={styles.prizeNone}>
+                              Приз за эту ступень не назначен
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+
+              <figure className={styles.axis}>
+                <span className={styles.axisTrack} aria-hidden="true">
+                  {sorted.map((level) => (
+                    <span
+                      key={level.id}
+                      className={styles.axisTick}
+                      style={{ "--rail": railFraction(level.minPoints) }}
+                    />
+                  ))}
+                </span>
+                <figcaption className={styles.axisCaption}>
+                  Позиция метки пропорциональна порогу: от 0 до{" "}
+                  {fmt(topThreshold)} баллов. Свой уровень и прогресс до
+                  следующей ступени видны в личном кабинете.
+                </figcaption>
+              </figure>
+            </>
+          )}
         </div>
       </section>
 
-      {/* ========== ТРИ НА ТРИ: матрица-калькулятор (якорь #how-to) ========== */}
+      {/* ========== УРОВЕНЬ НЕ ОТНИМУТ ========== */}
+      <section className={styles.rule} aria-labelledby="rule-title">
+        <div className={`container ${styles.ruleGrid}`}>
+          <div className={styles.ruleText}>
+            <h2 id="rule-title">Уровень не отнимут</h2>
+            <p className={`${styles.leadLight} lead`}>
+              Уровень присваивается автоматически по сумме баллов за всё время.
+              Он остаётся с вами до конца обучения, даже если вы обменяете баллы
+              на приз.
+            </p>
+            <ul className={styles.ruleList}>
+              {RULE_POINTS.map((point, index) => {
+                const active = rulePoint === index;
+                return (
+                  <li key={point.title} className={styles.ruleItem}>
+                    <button
+                      type="button"
+                      className={`${styles.ruleButton} ${
+                        active ? styles.ruleButtonActive : ""
+                      }`}
+                      aria-expanded={active}
+                      aria-controls={`rule-panel-${index}`}
+                      id={`rule-button-${index}`}
+                      onClick={() => setRulePoint(index)}
+                    >
+                      <span className={styles.ruleTitle}>{point.title}</span>
+                      <svg
+                        className={`${styles.chevron} ${
+                          active ? styles.chevronOpen : ""
+                        }`}
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </button>
+                    {active && (
+                      <p
+                        id={`rule-panel-${index}`}
+                        role="region"
+                        aria-labelledby={`rule-button-${index}`}
+                        className={styles.ruleTextPanel}
+                      >
+                        {point.text}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <figure className={styles.rulePhoto}>
+            <img
+              src={trophyWinnerImg}
+              alt="Студент спортклуба с золотым кубком"
+              loading="lazy"
+            />
+          </figure>
+        </div>
+      </section>
+
+      {/* ========== МАТРИЦА-КАЛЬКУЛЯТОР ========== */}
       <section
         id="how-to"
         className={styles.matrix}
         aria-labelledby="matrix-title"
+        aria-busy={matrixStatus === "loading"}
       >
-        <div className={styles.inner}>
-          <div className={styles.matrixHead}>
-            <SectionKicker>Матрица</SectionKicker>
-            <h2 id="matrix-title" className={styles.sectionTitle}>
-              Матрица начислений
-            </h2>
-            <p className={styles.sectionLead}>
-              Выберите масштаб события и результат — калькулятор посчитает
-              баллы. Надбавки прибавляются к базовым и суммируются между собой.
+        <div className="container">
+          <div className={styles.head}>
+            <h2 id="matrix-title">Матрица начислений</h2>
+            <p className="lead">
+              Выберите масштаб события и результат: пересечение покажет баллы.
+              Надбавки прибавляются к базовым и суммируются между собой.
             </p>
           </div>
 
-          <div className={styles.matrixBody}>
-            <div className={styles.matrixPickers}>
-              <div
-                className={styles.pickerGroup}
-                role="radiogroup"
-                aria-label="Масштаб события"
-              >
-                {matrixTiers.map((type, index) => (
-                  <button
-                    key={type.key}
-                    type="button"
-                    role="radio"
-                    aria-checked={calcType === index}
-                    className={`${styles.typeCard} ${
-                      calcType === index ? styles.typeCardActive : ""
-                    }`}
-                    onClick={() => setCalcType(index)}
+          {matrixStatus === "loading" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} style={skelLine("100%", 56)} />
+              ))}
+            </div>
+          )}
+
+          {matrixStatus === "error" && (
+            <div style={stateBox} role="alert">
+              <b style={stateTitle}>Матрица начислений недоступна</b>
+              Правила приходят из справочника клуба. Показать «примерные»
+              значения нельзя — они разойдутся с реальным начислением.
+              <div>
+                <button type="button" style={retryBtn} onClick={reload}>
+                  Повторить загрузку
+                </button>
+              </div>
+            </div>
+          )}
+
+          {matrixStatus === "ready" && !hasMatrix && (
+            <div style={stateBox}>
+              <b style={stateTitle}>Правила начисления ещё не заданы</b>
+              Администратор клуба заполняет матрицу «масштаб × результат». Пока
+              она пуста, баллы за события не начисляются.
+            </div>
+          )}
+
+          {matrixStatus === "ready" && hasMatrix && (
+            <div className={styles.matrixBody}>
+              <div className={styles.matrixGrid}>
+                <div
+                  className={styles.matrixHeadRow}
+                  role="radiogroup"
+                  aria-label="Результат"
+                  style={gridCols}
+                >
+                  <span className={styles.matrixCorner} aria-hidden="true" />
+                  {cols.map((col, index) => (
+                    <button
+                      key={col.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={safeCol === index}
+                      title={col.hint}
+                      className={`${styles.colHead} ${
+                        safeCol === index ? styles.colHeadActive : ""
+                      }`}
+                      onClick={() => setCalcCol(index)}
+                    >
+                      {col.label}
+                    </button>
+                  ))}
+                </div>
+
+                {rows.map((row, index) => (
+                  <div
+                    className={styles.matrixRow}
+                    key={row.key}
+                    style={gridCols}
                   >
-                    <span className={styles.typeTitle}>{type.title}</span>
-                    <span className={styles.typeHint}>
-                      Участие {type.values.participation} · призёр{" "}
-                      {type.values.prize} · победитель {type.values.winner}
-                    </span>
-                    <span className={styles.typeChoose}>Выбрать ›</span>
-                  </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={safeRow === index}
+                      className={`${styles.rowHead} ${
+                        safeRow === index ? styles.rowHeadActive : ""
+                      }`}
+                      onClick={() => setCalcRow(index)}
+                    >
+                      <span className={styles.rowTitle}>{row.label}</span>
+                      {row.hint && (
+                        <span className={styles.rowHint}>{row.hint}</span>
+                      )}
+                    </button>
+                    {row.cells.map((cell, cIndex) => {
+                      const active = safeRow === index && safeCol === cIndex;
+                      return (
+                        <span
+                          key={cols[cIndex].key}
+                          className={`${styles.cell} ${
+                            active ? styles.cellActive : ""
+                          }`}
+                          title={
+                            cell
+                              ? `${row.label} · ${cols[cIndex].label}: ${cell.points} баллов${
+                                  cell.appliesToPhysEd
+                                    ? " · идёт в зачёт физ-ры"
+                                    : ""
+                                }`
+                              : "Правило не задано"
+                          }
+                        >
+                          {cell ? (
+                            <>
+                              <span className={`num ${styles.cellNum}`}>
+                                {cell.points}
+                              </span>
+                              {cell.appliesToPhysEd && (
+                                <span
+                                  aria-hidden="true"
+                                  style={{
+                                    display: "block",
+                                    fontSize: 10,
+                                    fontWeight: 700,
+                                    letterSpacing: ".06em",
+                                    textTransform: "uppercase",
+                                    color: "#28be46",
+                                    marginTop: 2,
+                                  }}
+                                >
+                                  физ-ра
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span
+                              className={`num ${styles.cellNum}`}
+                              style={{ opacity: 0.4 }}
+                            >
+                              —
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })}
+                  </div>
                 ))}
-                {scoringError && (
-                  <p className={styles.matrixError} role="alert">
-                    Матрица начислений не загрузилась — калькулятор временно
-                    недоступен. Обновите страницу.
+              </div>
+
+              <aside className={styles.receipt} aria-label="Расчёт за событие">
+                <h3 className={styles.receiptTitle}>
+                  {cols[safeCol].label}, {rows[safeRow].label.toLowerCase()}
+                </h3>
+
+                {activeCell ? (
+                  <p className={styles.receiptBase}>
+                    Базовые за результат: <b className="num">{calcBase}</b>
+                  </p>
+                ) : (
+                  <p className={styles.receiptBase}>
+                    Для этой пары правило не задано — базовые баллы не
+                    начисляются.
                   </p>
                 )}
-              </div>
-            </div>
 
-            <div className={styles.calcCard}>
-              <p className={styles.calcKicker}>Пример</p>
-              <h3 className={styles.calcTitle}>
-                {scoringResultLabel(CALC_RESULTS[calcResult]).toUpperCase()} ·{" "}
-                {matrixTiers[calcType]?.title ?? "—"}
-              </h3>
-              <div
-                className={styles.calcResults}
-                role="radiogroup"
-                aria-label="Результат"
-              >
-                {CALC_RESULTS.map((result, index) => (
-                  <button
-                    key={result}
-                    type="button"
-                    role="radio"
-                    aria-checked={calcResult === index}
-                    className={`${styles.calcChip} ${
-                      calcResult === index ? styles.calcChipActive : ""
-                    }`}
-                    onClick={() => setCalcResult(index)}
-                  >
-                    {scoringResultLabel(result)}
-                  </button>
-                ))}
-              </div>
-              <ul className={styles.calcBonuses}>
-                {EXTRA_BONUSES.map((b) => (
-                  <li key={b.key}>
-                    <label className={styles.calcBonus}>
-                      <input
-                        type="checkbox"
-                        checked={bonuses[b.key]}
-                        onChange={(e) =>
-                          setBonuses((prev) => ({
-                            ...prev,
-                            [b.key]: e.target.checked,
-                          }))
-                        }
-                      />
-                      <span className={styles.calcBonusName}>{b.title}</span>
-                      <span className={styles.calcBonusPoints}>
-                        +{b.points}
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-              <p className={styles.calcTotal} aria-live="polite">
-                <span className={styles.calcTotalValue}>{calcTotal}</span>
-                <span className={styles.calcTotalLabel}>
-                  {" "}
-                  {pluralizePoints(calcTotal)} за событие
-                </span>
-              </p>
-              <p className={styles.calcBreakdown}>
-                Базовые за результат: {calcBase}
-                {calcBonusSum > 0 ? ` · надбавки: +${calcBonusSum}` : ""}
-              </p>
-            </div>
-          </div>
+                <ul className={styles.receiptBonuses}>
+                  {EXTRA_BONUSES.map((b) => (
+                    <li key={b.key}>
+                      <label className={styles.receiptBonus} title={b.hint}>
+                        <input
+                          type="checkbox"
+                          checked={bonuses[b.key]}
+                          onChange={(e) =>
+                            setBonuses((prev) => ({
+                              ...prev,
+                              [b.key]: e.target.checked,
+                            }))
+                          }
+                        />
+                        <span className={styles.bonusName}>{b.title}</span>
+                        <span className={`num ${styles.bonusPoints}`}>
+                          +{b.points}
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
 
-          <div className={styles.matrixPhoto}>
-            <img
-              src={teamCheerImg}
-              alt="Команда спортклуба празднует победу на трибуне"
-              loading="lazy"
-            />
-          </div>
+                <p className={styles.receiptTotal} aria-live="polite">
+                  <span className={`num ${styles.receiptTotalNum}`}>
+                    {calcTotal}
+                  </span>
+                  <span className={styles.receiptTotalLabel}>
+                    {pluralizePoints(calcTotal)} за событие
+                  </span>
+                </p>
+
+                {calcBonusSum > 0 && (
+                  <p className={styles.receiptBreakdown}>
+                    Надбавки: +<span className="num">{calcBonusSum}</span>
+                  </p>
+                )}
+
+                {activeCell?.appliesToPhysEd && (
+                  <p className={styles.receiptBreakdown}>
+                    Это начисление идёт в зачёт по физическому воспитанию.
+                  </p>
+                )}
+              </aside>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Каталог призов удалён: он дублировал страницу магазина. */}
-
-      {/* ========== ПОДПИСКА / АНОНСЫ (тёмный, во всю ширину) ========== */}
-      <section className={styles.subscribe} aria-labelledby="subscribe-title">
-        <div className={styles.inner}>
-          <div className={styles.subscribeGrid}>
-            <div className={styles.subscribeText}>
-              <h2 id="subscribe-title" className={styles.sectionTitleLight}>
-                Не пропустите события
-              </h2>
-              <p className={styles.sectionLeadLight}>
-                Анонсы мероприятий и обновления регламента публикуем в
-                сообществе клуба во ВКонтакте. Без спама, отписка в один клик.
-              </p>
-              <a
-                href="https://vk.com/sib_lions"
-                target="_blank"
-                rel="noreferrer noopener"
-                className={styles.subscribeBtn}
-              >
-                Подписаться во ВКонтакте
-              </a>
-            </div>
-            <div className={styles.subscribeMedia}>
-              <img
-                src={studentsGroupImg}
-                alt="Студенты спортклуба в спортивном зале"
-                loading="lazy"
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ========== ЗА ЧТО ДАЮТ БАЛЛЫ (вкладки) ========== */}
+      {/* ========== ЗА ЧТО ДАЮТ БАЛЛЫ ========== */}
       <section className={styles.earn} aria-labelledby="earn-title">
-        <div className={styles.inner}>
-          <div className={styles.earnHead}>
-            <SectionKicker>Виды</SectionKicker>
-            <h2 id="earn-title" className={styles.sectionTitle}>
-              За что дают баллы
-            </h2>
-            <p className={styles.sectionLead}>
-              Все виды активности — от клубных тренировок до городских стартов.
+        <div className="container">
+          <div className={styles.head}>
+            <h2 id="earn-title">За что дают баллы</h2>
+            <p className="lead">
+              Все виды активности, от клубных тренировок до городских стартов.
               Баллы приходят в течение 48 часов после события.
             </p>
           </div>
-
           <div className={styles.earnBody}>
-            <div
-              className={styles.earnPanel}
-              role="tabpanel"
-              aria-labelledby={`earn-tab-${earnTab}`}
-            >
-              <span className={styles.earnIcon} aria-hidden="true">
-                <EarnIcon name={earnTabs[earnTab]?.icon ?? "plus"} />
-              </span>
-              <h3 className={styles.earnPanelTitle}>
-                {earnTabs[earnTab]?.title}
-              </h3>
-              <p className={styles.earnPanelText}>{earnTabs[earnTab]?.text}</p>
-              {/* F30: одно действие у панели, а не пара почти одинаковых */}
-              <div className={styles.earnPanelActions}>
-                <Link
-                  to={earnTabs[earnTab]?.cta?.to ?? "/events"}
-                  className={styles.earnBtnPrimary}
-                >
-                  {earnTabs[earnTab]?.cta?.label ?? "Записаться"}
-                </Link>
-              </div>
-            </div>
             <ul
               className={styles.earnTabs}
               role="tablist"
               aria-label="Виды активности"
               aria-orientation="vertical"
             >
-              {earnTabs.map((tab, index) => (
-                <li key={tab.key} role="presentation">
+              {EARN_TABS.map((tab, index) => (
+                <li
+                  key={tab.key}
+                  role="presentation"
+                  className={styles.earnTabItem}
+                >
                   <button
                     type="button"
                     role="tab"
@@ -646,16 +822,16 @@ const LevelsPage = () => {
                     }`}
                     onClick={() => setEarnTab(index)}
                     onKeyDown={(e) => {
-                      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                        e.preventDefault();
-                        const dir = e.key === "ArrowDown" ? 1 : -1;
-                        const next =
-                          (earnTab + dir + earnTabs.length) % earnTabs.length;
-                        setEarnTab(next);
-                        e.currentTarget.parentNode?.parentNode
-                          ?.querySelectorAll('[role="tab"]')
-                          ?.[next]?.focus();
-                      }
+                      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+                      e.preventDefault();
+                      const dir = e.key === "ArrowDown" ? 1 : -1;
+                      const next =
+                        (earnTab + dir + EARN_TABS.length) % EARN_TABS.length;
+                      setEarnTab(next);
+                      const list = e.currentTarget
+                        .closest('[role="tablist"]')
+                        ?.querySelectorAll('[role="tab"]');
+                      list?.[next]?.focus();
                     }}
                   >
                     {tab.title}
@@ -663,201 +839,236 @@ const LevelsPage = () => {
                 </li>
               ))}
             </ul>
-          </div>
-        </div>
-      </section>
-
-      {/* ========== ИТОГИ (тёмный, во всю ширину) ========== */}
-      <section className={styles.summary} aria-labelledby="summary-title">
-        <div className={styles.inner}>
-          <div className={styles.summaryGrid}>
-            <div className={styles.summaryText}>
-              <SectionKicker>Итоги</SectionKicker>
-              <h2 id="summary-title" className={styles.sectionTitleLight}>
-                Что вы получаете в конце
-              </h2>
-              <p className={styles.sectionLeadLight}>
-                Баллы превращаются в уровень, мерч и бонус к физвоспитанию. Весь
-                путь виден в личном кабинете — от первой тренировки до выпуска.
-              </p>
-              <ul className={styles.summaryNumbers}>
-                <li>
-                  <span className={styles.summaryValue}>
-                    {fmt(topThreshold)}
-                  </span>
-                  <span className={styles.summaryLabel}>
-                    баллов — потолок программы
-                  </span>
-                </li>
-                <li>
-                  <span className={styles.summaryValue}>+{topBonus}%</span>
-                  <span className={styles.summaryLabel}>
-                    максимум бонуса к&nbsp;физ-ре
-                  </span>
-                </li>
-              </ul>
-              <div className={styles.summaryActions}>
-                <Link to="/profile" className={styles.heroBtnPrimary}>
-                  В кабинет
+            <div
+              className={styles.earnPanel}
+              role="tabpanel"
+              id="earn-panel"
+              aria-labelledby={`earn-tab-${earnTab}`}
+            >
+              <div className={styles.earnPanelHead}>
+                <span className={styles.earnIcon} aria-hidden="true">
+                  <EarnIcon name={EARN_TABS[earnTab].icon} />
+                </span>
+                <h3 className={styles.earnPanelTitle}>
+                  {EARN_TABS[earnTab].title}
+                </h3>
+              </div>
+              <p className={styles.earnPanelText}>{earnText}</p>
+              <div className={styles.earnActions}>
+                <Link
+                  to={earnTab >= 3 ? "/levels#how-to" : "/events"}
+                  className={styles.btnOutline}
+                >
+                  {earnPrimary}
                 </Link>
-                <a href="#levels-table" className={styles.heroBtnGhost}>
-                  Подробнее ›
+                <a
+                  href={earnTab >= 3 ? "#levels-table" : "#how-to"}
+                  className={styles.earnLink}
+                >
+                  {earnSecondary}
                 </a>
               </div>
             </div>
-            <div className={styles.summaryMedia}>
-              <img
-                src={athleteMedalsImg}
-                alt="Спортсмен с медалями и золотым кубком"
-                loading="lazy"
-              />
-            </div>
           </div>
         </div>
       </section>
 
-      {/* ========== РЕГЛАМЕНТ (якорь #reglament-title) ========== */}
-      <section
-        id="reglament-title"
-        className={styles.faq}
-        aria-labelledby="faq-title"
-      >
-        <div className={styles.inner}>
-          <div className={styles.faqHead}>
-            <h2 id="faq-title" className={styles.sectionTitle}>
-              Регламент
-            </h2>
-            <p className={styles.sectionLead}>
-              Ответы на частые вопросы о баллах, уровнях и призах.
-            </p>
-          </div>
-
-          <ul className={styles.faqList}>
-            {FAQ_ITEMS.map((item, index) => {
-              const open = faqOpen === index;
-              return (
-                <li key={item.q} className={styles.faqItem}>
-                  <button
-                    type="button"
-                    className={styles.faqButton}
-                    aria-expanded={open}
-                    aria-controls={`faq-panel-${index}`}
-                    id={`faq-button-${index}`}
-                    onClick={() => setFaqOpen(open ? -1 : index)}
-                  >
-                    <span>{item.q}</span>
-                    <span
-                      className={`${styles.faqChevron} ${
-                        open ? styles.faqChevronOpen : ""
-                      }`}
-                      aria-hidden="true"
-                    >
-                      ⌄
-                    </span>
-                  </button>
-                  {open && (
-                    <p
-                      id={`faq-panel-${index}`}
-                      role="region"
-                      aria-labelledby={`faq-button-${index}`}
-                      className={styles.faqAnswer}
-                    >
-                      {item.a}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-
-          {/* Зачёт по физ-ре: серая карточка с просторными полями */}
-          <div className={styles.peCard}>
-            <h3 className={styles.peCardTitle}>
-              Зачёт по физическому воспитанию
-            </h3>
-            <p className={styles.peCardLead}>
-              Баллы за отдельные типы событий также засчитываются в дисциплину
-              «Физическая культура и спорт».
-            </p>
-            <ul className={styles.peCardList} role="list">
-              {PE_RULES.countable.map((item) => (
-                <li key={item.point}>
-                  <strong>{item.point}</strong> {item.text}
-                </li>
-              ))}
-            </ul>
-            <p className={styles.peCardNote}>
-              {PE_RULES.rounding}. {PE_RULES.fixation}.
-            </p>
-          </div>
-
-          <div className={styles.faqCta}>
-            <h3 className={styles.faqCtaTitle}>Остались вопросы?</h3>
-            <p className={styles.faqCtaText}>
-              Пишите в сообщество клуба — отвечаем в течение дня.
+      {/* ========== ПОДПИСКА ========== */}
+      <section className={styles.subscribe} aria-labelledby="subscribe-title">
+        <div className={`container ${styles.subscribeGrid}`}>
+          <figure className={styles.subscribePhoto}>
+            <img
+              src={studentsGroupImg}
+              alt="Студенты спортклуба в спортивном зале"
+              loading="lazy"
+            />
+          </figure>
+          <div className={styles.subscribeText}>
+            <h2 id="subscribe-title">Не пропустите события</h2>
+            <p className={`${styles.lead} lead`}>
+              Анонсы мероприятий и обновления регламента публикуем в сообществе
+              клуба во ВКонтакте. Без спама, отписка в один клик.
             </p>
             <a
               href="https://vk.com/sib_lions"
               target="_blank"
               rel="noreferrer noopener"
-              className={styles.faqCtaBtn}
+              className={styles.btnOutline}
+            >
+              Подписаться во ВКонтакте
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* ========== РЕГЛАМЕНТ ========== */}
+      <section
+        id="reglament-title"
+        className={styles.reglament}
+        aria-labelledby="faq-title"
+      >
+        <div className="container">
+          <div className={styles.reglamentGrid}>
+            <div className={styles.reglamentLeft}>
+              <h2 id="faq-title">Регламент</h2>
+              <p className="lead">
+                Ответы на частые вопросы о баллах, уровнях и призах. Документ
+                открыт для всех: ссылкой можно делиться без авторизации.
+              </p>
+            </div>
+            <ul className={styles.faqList}>
+              {FAQ_ITEMS.map((item, index) => {
+                const open = faqOpen === index;
+                return (
+                  <li key={item.q} className={styles.faqItem}>
+                    <button
+                      type="button"
+                      className={styles.faqButton}
+                      aria-expanded={open}
+                      aria-controls={`faq-panel-${index}`}
+                      id={`faq-button-${index}`}
+                      onClick={() => setFaqOpen(open ? -1 : index)}
+                    >
+                      <span className={styles.faqQuestion}>{item.q}</span>
+                      <svg
+                        className={`${styles.chevron} ${
+                          open ? styles.chevronOpen : ""
+                        }`}
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </button>
+                    {open && (
+                      <p
+                        id={`faq-panel-${index}`}
+                        role="region"
+                        aria-labelledby={`faq-button-${index}`}
+                        className={styles.faqAnswer}
+                      >
+                        {item.a}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <div className={styles.peCard}>
+            <h3>Зачёт по физическому воспитанию</h3>
+            <p className={styles.peLead}>
+              Баллы за отдельные типы событий также засчитываются в дисциплину
+              «Физическая культура и спорт». В матрице выше такие правила
+              помечены отметкой «физ-ра».
+            </p>
+            <ul className={styles.peList} role="list">
+              {PE_RULES.countable.map((item) => (
+                <li key={item.point} className={styles.peItem}>
+                  <strong className={styles.pePoint}>{item.point}</strong>
+                  <span>{item.text}</span>
+                </li>
+              ))}
+            </ul>
+            <p className={styles.peNote}>
+              {PE_RULES.rounding}. {PE_RULES.fixation}.
+            </p>
+          </div>
+
+          <div className={styles.ask}>
+            <div className={styles.askText}>
+              <h3>Остались вопросы?</h3>
+              <p className={styles.askLead}>
+                Пишите в сообщество клуба: отвечаем в течение дня.
+              </p>
+            </div>
+            <a
+              href="https://vk.com/sib_lions"
+              target="_blank"
+              rel="noreferrer noopener"
+              className={styles.btnOutline}
             >
               Написать во ВКонтакте
             </a>
           </div>
         </div>
       </section>
+
+      {/* ========== ИТОГИ ========== */}
+      <section className={styles.summary} aria-labelledby="summary-title">
+        <div className={`container ${styles.summaryGrid}`}>
+          <div className={styles.summaryText}>
+            <h2 id="summary-title">Что вы получаете в конце</h2>
+            <p className={`${styles.leadLight} lead`}>
+              Баллы превращаются в уровень, мерч и бонус к физвоспитанию. Весь
+              путь, от первой тренировки до выпуска, виден в личном кабинете.
+            </p>
+            <div className={styles.summaryActions}>
+              <Link to="/profile" className={styles.btnPrimary}>
+                В кабинет
+              </Link>
+              <a href="#levels-table" className={styles.btnGhost}>
+                К шкале уровней
+              </a>
+            </div>
+          </div>
+          <figure className={styles.summaryPhoto}>
+            <img
+              src={athleteMedalsImg}
+              alt="Спортсмен с медалями и золотым кубком"
+              loading="lazy"
+            />
+          </figure>
+        </div>
+      </section>
     </div>
   );
 };
 
-/* Иконки вкладок «За что дают баллы» — инлайн-SVG, цвет currentColor. */
+/* Иконки вкладок — инлайн-SVG, цвет currentColor. */
 const EarnIcon = ({ name }) => {
-  const common = {
-    width: 40,
-    height: 40,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.8,
-    strokeLinecap: "round",
-    strokeLinejoin: "round",
-    "aria-hidden": true,
+  const paths = {
+    dumbbell: <path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11" />,
+    whistle: (
+      <>
+        <path d="M12 3v3M12 18v3M4.2 7.2l2.1 2.1M17.7 14.7l2.1 2.1M3 12h3M18 12h3" />
+        <circle cx="12" cy="12" r="4.5" />
+      </>
+    ),
+    city: (
+      <path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h.01M9 12h.01M9 15h.01M15 9h.01M15 12h.01M15 15h.01" />
+    ),
+    medal: (
+      <>
+        <circle cx="12" cy="14" r="5.5" />
+        <path d="M12 12.5l.9 1.8 2 .3-1.4 1.4.3 2-1.8-1-1.8 1 .3-2-1.4-1.4 2-.3zM8.5 8.5L7 4l5 2.5L17 4l-1.5 4.5" />
+      </>
+    ),
+    plus: <path d="M12 5v14M5 12h14" />,
   };
-  switch (name) {
-    case "dumbbell":
-      return (
-        <svg {...common}>
-          <path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11" />
-        </svg>
-      );
-    case "whistle":
-      return (
-        <svg {...common}>
-          <path d="M12 3v3M12 18v3M4.2 7.2l2.1 2.1M17.7 14.7l2.1 2.1M3 12h3M18 12h3" />
-          <circle cx="12" cy="12" r="4.5" />
-        </svg>
-      );
-    case "city":
-      return (
-        <svg {...common}>
-          <path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h.01M9 12h.01M9 15h.01M15 9h.01M15 12h.01M15 15h.01" />
-        </svg>
-      );
-    case "medal":
-      return (
-        <svg {...common}>
-          <circle cx="12" cy="14" r="5.5" />
-          <path d="M12 12.5l.9 1.8 2 .3-1.4 1.4.3 2-1.8-1-1.8 1 .3-2-1.4-1.4 2-.3zM8.5 8.5L7 4l5 2.5L17 4l-1.5 4.5" />
-        </svg>
-      );
-    default:
-      return (
-        <svg {...common}>
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-      );
-  }
+  return (
+    <svg
+      width="40"
+      height="40"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {paths[name] || paths.plus}
+    </svg>
+  );
 };
 
 export default LevelsPage;

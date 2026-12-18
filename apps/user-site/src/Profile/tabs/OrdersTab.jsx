@@ -1,11 +1,19 @@
 import React, { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { imageUrl } from "../../config";
 import cap from "../../image/cap.png";
 import styles from "./OrdersTab.module.css";
 import { useProfileData } from "../ProfileDataContext";
 import { pluralizePoints } from "./pointsUtils";
-import { apiRequest } from "../../auth/apiClient";
+// Аудит магазина, шаг 7: словарь статусов — из одного источника (lib),
+// 8 кодов БД → 4 пользовательские вехи; подписи совпадают на всех экранах.
+import {
+  statusLabel,
+  ORDER_MILESTONES,
+  milestoneIndex,
+  isTerminalStatus,
+  isCancelledStatus,
+} from "../../lib/orderStatus";
 import {
   ShoppingBag,
   Location,
@@ -14,163 +22,72 @@ import {
   X,
   ArrowRight,
   Calendar,
-  Retry,
 } from "./icons";
-import ConfirmDialog from "../../components/ui/ConfirmDialog";
-import {
-  ORDER_STATUS_STEPS,
-  FINISHED_ORDER_STATUSES,
-  canCancelOrder,
-  orderStatusMeta,
-  orderStepIndex,
-} from "../../lib/statuses";
-import { orderNumberText } from "../../lib/format";
 
 /*
- * Вкладка «Заказы» — квитанция и трек (UX-спека, раздел 4).
+ * Вкладка «Заказы» — квитанция с перфорацией и степпером статуса.
  *
- * Текущий заказ = receipt-квитанция с перфорацией:
- *   - номер — человекочитаемый order.number («TPU-2026-014»), не raw id;
- *   - степпер — все 6 шагов state machine (pending → processing →
- *     preparing → ready → picked_up → completed);
- *   - точка выдачи — СНАПШОТ заказа (order.pickupAddress), а не константа
- *     клуба (slop: хардкод адреса дублировал справочник и врал для
- *     второй точки выдачи);
- *   - CTA отмены — только из pending (D8: возврат баллов), с причиной;
- *     подтверждение — диалогом (необратимое действие).
+ * Текущий заказ = receipt-карточка: шапка с номером и суммой, перфорация
+ * между обложкой и телом, обложка со стопкой мини-карточек (+N), статус-
+ * степпер (Оформлен → В обработке → Подготовка → Готов → Получен), точка
+ * выдачи = адрес клуба. На мобильном степпер вертикальный.
  *
- * История = компактные строки, раскрываются в карточку; deep-link
- * ?order=<id> открывает конкретную строку (правило 8 спеки).
+ * История = компактные десатурированные строки, раскрываются в полную
+ * карточку с деталями (дата, позиции, статус, сумма, признак архива).
  *
- * F2 (P1): ошибка загрузки заказов не глотается — честный стейт с
- * кнопкой повтора (данные и ошибка приходят из контекста профиля).
+ * Тоны: ожидание — steel, готов — green с пульсом 2 с, закрыт — серый,
+ * отмена/возврат — red.
  *
- * Тоны: ожидание steel, готов — accent с пульсом 2 с, закрыт серый,
- * отмена/возврат red; статусы — из единого словаря lib/statuses.
+ * Заказы берутся из ProfileDataContext (useProfileData) — пропсы не нужны.
  */
 
-const STEP_LABELS = {
-  pending: "Оформлен",
-  processing: "В обработке",
-  preparing: "Подготовка",
-  ready: "Готов",
-  picked_up: "Получен",
-  completed: "Завершён",
-};
+/*
+ * Статусы/вехи/подписи — из lib/orderStatus.js (шаг 7 аудита):
+ * раньше здесь и в OrderDetailPage жили два разных словаря, которые
+ * расходились в словах («Получен» против «Выдан», «Подготовка»
+ * против «Готовится»). Теперь словарь один.
+ */
 
-const positionsWord = (n) => {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m100 >= 11 && m100 <= 14) return "позиций";
-  if (m10 === 1) return "позиция";
-  if (m10 >= 2 && m10 <= 4) return "позиции";
-  return "позиций";
-};
+const PICKUP_ADDRESS =
+  "пр. Ленина 30, корпус 1, каб. 1 (Клуб «Сибирские Львы», ТПУ)";
 
 const formatPoints = (n) => Number(n).toLocaleString("ru-RU");
 
-const OrdersTab = () => {
-  const { orders, ordersError, reloadOrders } = useProfileData();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const expandedId = searchParams.get("order");
+/* Русское склонение для слов, отличных от «балл». */
+const pluralizeRu = (n, one, few, many) => {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m100 >= 11 && m100 <= 14) return many;
+  if (m10 === 1) return one;
+  if (m10 >= 2 && m10 <= 4) return few;
+  return many;
+};
 
-  const [cancelDialog, setCancelDialog] = useState(null); // order | null
-  const [cancelReason, setCancelReason] = useState("");
-  const [cancelBusy, setCancelBusy] = useState(false);
-  const [cancelError, setCancelError] = useState(null);
+const positionsWord = (n) => pluralizeRu(n, "позиция", "позиции", "позиций");
+
+const OrdersTab = () => {
+  const { orders } = useProfileData();
+  const [expandedId, setExpandedId] = useState(null);
 
   const toggleExpand = (id) =>
-    setSearchParams(
-      (prev) => {
-        const params = new URLSearchParams(prev);
-        if (String(id) === expandedId) params.delete("order");
-        else params.set("order", String(id));
-        return params;
-      },
-      { replace: true },
-    );
+    setExpandedId((prev) => (prev === id ? null : id));
 
   const lists = useMemo(() => {
     const safe = Array.isArray(orders) ? orders : [];
     return {
-      current: safe.filter((o) => !FINISHED_ORDER_STATUSES.includes(o.status)),
-      history: safe.filter((o) => FINISHED_ORDER_STATUSES.includes(o.status)),
+      current: safe.filter((o) => !isTerminalStatus(o.status)),
+      history: safe.filter((o) => isTerminalStatus(o.status)),
     };
   }, [orders]);
 
-  /* Отмена заказа из pending: POST /orders/:id/transition
-   * (status=cancelled + причина обязательна — D8/D20, инвариант кода). */
-  const confirmCancel = async () => {
-    if (!cancelDialog || cancelBusy) return;
-    setCancelBusy(true);
-    setCancelError(null);
-    try {
-      await apiRequest(`/orders/${cancelDialog.id}/transition`, {
-        method: "POST",
-        body: JSON.stringify({
-          status: "cancelled",
-          reason: cancelReason.trim() || "Отменено пользователем",
-        }),
-      });
-      setCancelDialog(null);
-      setCancelReason("");
-      await reloadOrders();
-    } catch (e) {
-      setCancelError(e?.message || "Не удалось отменить заказ");
-    } finally {
-      setCancelBusy(false);
-    }
-  };
-
-  /* --- состояния (F2: скелетон / ошибка+retry / пусто / данные) --- */
-
-  if (orders === null) {
-    return (
-      <div className={styles.ordersTab} aria-busy="true" aria-live="polite">
-        <section className={styles.ordersSection} aria-label="Текущие заказы">
-          <div className={styles.sectionHeader}>
-            <h2 className={styles.sectionTitle}>Текущие</h2>
-          </div>
-          <div className={styles.ordersSkeleton}>
-            {[0, 1].map((i) => (
-              <span
-                key={i}
-                className={`${styles.skeleton} ${styles.skeletonOrderCard}`}
-              />
-            ))}
-          </div>
-        </section>
-      </div>
-    );
-  }
-
-  if (ordersError) {
-    return (
-      <div className={styles.ordersTab}>
-        <div className={styles.ordersError} role="alert">
-          <p className={styles.ordersErrorText}>
-            Не удалось загрузить заказы: {ordersError}
-          </p>
-          <button
-            type="button"
-            className={styles.ordersErrorRetry}
-            onClick={reloadOrders}
-          >
-            <Retry size={13} /> Повторить
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (orders.length === 0) {
+  if (!orders || orders.length === 0) {
     return (
       <div className={styles.ordersTab}>
         <div className={styles.ordersEmpty}>
           <h2 className={styles.ordersEmptyTitle}>Заказов пока нет</h2>
           <p className={styles.ordersEmptyText}>
             Оформите первый заказ в магазине за баллы — он появится здесь со
-            статусом и точкой выдачи.
+            статусом и точкой выдачи в клубе.
           </p>
           <Link to="/shop" className={styles.ordersEmptyCta}>
             Перейти в магазин
@@ -184,21 +101,19 @@ const OrdersTab = () => {
   const renderReceipt = (order) => {
     const cover = imageUrl(order.coverImage) || cap;
     const extra = Math.max(Number(order.itemsCount) - 1, 0);
-    const currentStepIdx = orderStepIndex(order.status);
-    const cancelled =
-      order.status === "cancelled" || order.status === "refunded";
-    const cancellable = canCancelOrder(order.status);
+    const currentStepIdx = milestoneIndex(order.status);
+    const cancelled = isCancelledStatus(order.status);
 
     return (
       <article
         key={order.id}
         className={styles.receipt}
-        aria-label={`Заказ ${orderNumberText(order)}`}
+        aria-label={`Заказ номер ${order.id}`}
       >
         <header className={styles.receiptHeader}>
           <span className={styles.receiptNumber}>
             <span className={styles.receiptNumberHash}>№</span>
-            {order.number || order.id}
+            {order.id}
           </span>
           <span className={styles.receiptHeaderAmount}>
             −{formatPoints(order.totalPoints)}{" "}
@@ -223,9 +138,6 @@ const OrdersTab = () => {
                 alt={order.coverName || "Товар заказа"}
                 className={styles.coverStackImg}
                 loading="lazy"
-                onError={(e) => {
-                  if (e.currentTarget.src !== cap) e.currentTarget.src = cap;
-                }}
               />
             </div>
             {extra > 0 && (
@@ -270,22 +182,21 @@ const OrdersTab = () => {
           {cancelled ? (
             <div className={styles.cancelledBlock}>
               <X size={14} />
-              {orderStatusMeta(order.status).label}
-              {order.cancelReason ? ` — ${order.cancelReason}` : ""}
+              {statusLabel(order.status)}
               {order.status === "refunded" &&
-                ` · ${formatPoints(order.totalPoints)} ${pluralizePoints(order.totalPoints)} вернулись на баланс`}
+                ` — ${formatPoints(order.totalPoints)} ${pluralizePoints(order.totalPoints)} вернулись на баланс`}
             </div>
           ) : (
             <>
-              {/* Степпер: все 6 шагов state machine (спека, раздел 4) */}
               <ol
                 className={styles.statusStepper}
-                aria-label={`Статус заказа: ${orderStatusMeta(order.status).label}`}
+                aria-label={`Статус заказа: ${statusLabel(order.status)}`}
               >
-                {ORDER_STATUS_STEPS.map((step, idx) => {
+                {ORDER_MILESTONES.map((step, idx) => {
                   const isDone = idx < currentStepIdx;
                   const isCurrent = idx === currentStepIdx;
                   const isCurrentReady = isCurrent && order.status === "ready";
+                  const isPending = idx > currentStepIdx;
                   const cls = `${styles.statusStep} ${
                     isDone
                       ? styles.statusStepDone
@@ -296,19 +207,18 @@ const OrdersTab = () => {
                         : styles.statusStepPending
                   }`;
                   return (
-                    <li key={step} className={cls}>
+                    <li key={step.key} className={cls}>
                       <span className={styles.statusStepDot} aria-hidden="true">
                         {isDone || isCurrent ? <Check size={10} /> : null}
                       </span>
                       <span className={styles.statusStepLabel}>
-                        {STEP_LABELS[step]}
+                        {step.label}
                       </span>
                     </li>
                   );
                 })}
               </ol>
 
-              {/* Точка выдачи — СНАПШОТ заказа (order.pickupAddress) */}
               <div className={styles.pickupPoint}>
                 <span className={styles.pickupPointIcon}>
                   <Location size={14} />
@@ -317,25 +227,10 @@ const OrdersTab = () => {
                   <span className={styles.pickupPointLabel}>Точка выдачи</span>
                   <br />
                   <span className={styles.pickupPointAddress}>
-                    {order.pickupAddress || "адрес уточнит администратор"}
+                    {PICKUP_ADDRESS}
                   </span>
                 </span>
               </div>
-
-              {/* Отмена — только из pending (D8: возврат баллов) */}
-              {cancellable && (
-                <button
-                  type="button"
-                  className={styles.cancelBtn}
-                  onClick={() => {
-                    setCancelError(null);
-                    setCancelReason("");
-                    setCancelDialog(order);
-                  }}
-                >
-                  Отменить заказ
-                </button>
-              )}
             </>
           )}
 
@@ -351,15 +246,15 @@ const OrdersTab = () => {
   const renderHistoryRow = (order) => {
     const cover = imageUrl(order.coverImage) || cap;
     const extra = Math.max(Number(order.itemsCount) - 1, 0);
-    const isOpen = String(order.id) === expandedId;
-    const cancelled =
-      order.status === "cancelled" || order.status === "refunded";
-    const meta = orderStatusMeta(order.status);
+    const isOpen = expandedId === order.id;
+    const cancelled = isCancelledStatus(order.status);
 
     let statusClass = styles.historyRowStatusClosed;
     if (order.status === "ready") statusClass = styles.historyRowStatusReady;
     else if (cancelled) statusClass = styles.historyRowStatusCancelled;
-    else if (["pending", "processing", "preparing"].includes(order.status))
+    else if (
+      ["cart", "pending", "processing", "preparing"].includes(order.status)
+    )
       statusClass = styles.historyRowStatusWaiting;
 
     let amountClass = styles.historyRowAmount;
@@ -389,14 +284,11 @@ const OrdersTab = () => {
               alt=""
               className={styles.historyRowCoverImg}
               loading="lazy"
-              onError={(e) => {
-                if (e.currentTarget.src !== cap) e.currentTarget.src = cap;
-              }}
             />
           </div>
           <div className={styles.historyRowTitle}>
             <span className={styles.historyRowName}>
-              {orderNumberText(order)}
+              Заказ №{order.id}
               {extra > 0 && ` · ${order.coverName || "товар"} +${extra}`}
             </span>
             <span className={styles.historyRowDate}>
@@ -405,7 +297,7 @@ const OrdersTab = () => {
             </span>
           </div>
           <span className={`${styles.historyRowStatus} ${statusClass}`}>
-            {meta.label}
+            {statusLabel(order.status)}
           </span>
           <span className={`${styles.historyRowAmount} ${amountClass}`}>
             {order.status === "refunded" ? "+" : "−"}
@@ -440,7 +332,9 @@ const OrdersTab = () => {
             </div>
             <div className={styles.historyDetailCell}>
               <span className={styles.historyDetailLabel}>Статус</span>
-              <span className={styles.historyDetailValue}>{meta.label}</span>
+              <span className={styles.historyDetailValue}>
+                {statusLabel(order.status)}
+              </span>
             </div>
             <div className={styles.historyDetailCell}>
               <span className={styles.historyDetailLabel}>Сумма</span>
@@ -450,17 +344,6 @@ const OrdersTab = () => {
                 {pluralizePoints(order.totalPoints)}
               </span>
             </div>
-            {order.cancelReason && (
-              <div
-                className={styles.historyDetailCell}
-                style={{ gridColumn: "1 / -1" }}
-              >
-                <span className={styles.historyDetailLabel}>Причина</span>
-                <span className={styles.historyDetailValue}>
-                  {order.cancelReason}
-                </span>
-              </div>
-            )}
             <div
               className={styles.historyDetailCell}
               style={{ gridColumn: "1 / -1" }}
@@ -516,53 +399,6 @@ const OrdersTab = () => {
           </div>
         )}
       </section>
-
-      {/* Подтверждение отмены: причина обязательна (D8), действие
-          необратимо — поэтому диалог, а не undo-тост. */}
-      <ConfirmDialog
-        isOpen={cancelDialog !== null}
-        title="Отмена заказа"
-        destructive
-        message={
-          cancelDialog ? (
-            <>
-              <p className={styles.cancelDialogText}>
-                Отменить заказ {orderNumberText(cancelDialog)}? Баллы (
-                {formatPoints(cancelDialog.totalPoints)}{" "}
-                {pluralizePoints(cancelDialog.totalPoints)}) вернутся на баланс.
-              </p>
-              <label
-                className={styles.cancelReasonLabel}
-                htmlFor="order-cancel-reason"
-              >
-                Причина (запишется в историю заказа)
-              </label>
-              <input
-                id="order-cancel-reason"
-                type="text"
-                className={styles.cancelReasonInput}
-                value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                placeholder="Например: передумал, ошибся с размером"
-                maxLength={500}
-              />
-              {cancelError && (
-                <p className={styles.cancelErrorText} role="alert">
-                  {cancelError}
-                </p>
-              )}
-            </>
-          ) : null
-        }
-        onConfirm={confirmCancel}
-        onCancel={() => {
-          setCancelDialog(null);
-          setCancelError(null);
-        }}
-        confirmText={cancelBusy ? "Отменяем…" : "Отменить заказ"}
-        cancelText="Оставить"
-        isLoading={cancelBusy}
-      />
     </div>
   );
 };

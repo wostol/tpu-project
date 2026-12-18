@@ -1,27 +1,47 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import styles from "./ShopPage.module.css";
 import SafeImage from "../components/ui/SafeImage";
 import ProductGlyph from "./ProductGlyph";
 import { resolveProductMedia } from "./productMedia";
 import { formatPoints } from "../lib/plural";
+import { isFocService, platinumUnit, discountPercentLabel } from "./discount";
 
 /**
- * ProductModal — детальная карточка товара «крупнее».
+ * ProductModal — детальная карточка товара (аудит магазина, шаг 3:
+ * «плотность и честность», двухколоновый скелет остаётся).
  *
- * Аудит (мобильная ревизия + P0):
- *   • всё содержимое — на одном экране, без прокрутки: окно шире
- *     (до 960px), медиа — в рамке, покупки (степпер + кнопка) — одной
- *     строкой, компактные отступы;
- *   • изображение СЛЕДУЕТ за выбранным цветом (mediaForColor): у
- *     мультицветных товаров без фото по цветам — силуэт в цвете;
- *   • размер — одна модель: склад на варианте (размер × цвет), чипы
- *     дизейблят нулевые, начальный цвет приходит с карточки.
+ * Геометрия (CSS): ширина min(1060px, 94vw), сетка 46/54, мин-высота
+ * ~520px, максимум 88vh, внутренний скролл — у правой колонки, строка
+ * покупки липит к низу. Медиа — полный bleed: без внутренней белой
+ * рамки, tint-фон категории, товар занимает 70–80 % площади.
+ *
+ * Честность содержимого:
+ *   • селектор цвета — только при ≥ 2 цветах; один цвет — строка
+ *     атрибута «Цвет: …» (селектор из одной опции не рисуем);
+ *   • «осталось N» у степпера — ВСЕГДА (никаких «из 8»); потолок
+ *     остатка, минус дизейблится на 1, подсказка при попытке превысить;
+ *   • размеры с нулевым остатком — disabled + зачёркивание;
+ *   • услуги ФОЦ — без степпера (qty = 1), как в корзине;
+ *   • наличие — бейдж в углу медиа (≤ 3 янтарный, 0 — красный);
+ *   • «Самовывоз» — одна строка с раскрытием; выбор точки живёт в checkout;
+ *   • сноска — одна строка «Размер и цвет можно поменять в корзине.»
+ *     БЕЗ половины про оплату: списание происходит при оформлении
+ *     (create-order), а не при подтверждении админом — про деньги
+ *     говорят корзина и итог, не модалка (шаг 6);
+ *   • скидка — только на строке цены ФОЦ (шаг 1): неплатина видит базу +
+ *     чип-обещание, платина — зачёркнутую базу + итог + «применён»;
+ *   • у CTA — тихая строка «ваш баланс N · после покупки M» (шаг 1).
+ *
+ * A11y: фокус-трап по Tab, Esc, блокировка скролла фона, возврат фокуса
+ * на триггер (кнопку медиа карточки), role=dialog/aria-modal на карточке.
+ * Мобильная шторка (≤768px): медиа ~38vh, липкая CTA — см. CSS.
  */
 const ProductModal = ({
   product,
   initialColorId = null,
   userPoints,
+  isPlatinum = false,
   onClose,
   onAdd,
   onOpenSizeTable,
@@ -39,7 +59,10 @@ const ProductModal = ({
     ],
     [variants],
   );
-  const hasColors = colors.length > 0;
+  // Шаг 3: селектор цвета — только при ≥ 2 цветах.
+  const hasColorSelector = colors.length >= 2;
+  // Услуги ФОЦ: qty = 1 без степпера (шаг 3; та же политика, что в корзине).
+  const isFoc = isFocService(product);
 
   const sizes = useMemo(() => {
     // Уникальные размеры товара (в порядке sortOrder каталога).
@@ -50,7 +73,7 @@ const ProductModal = ({
   // Начальный цвет — с карточки (та же непрерывность выбора), иначе
   // первый цвет с остатком.
   const [selectedColorId, setSelectedColorId] = useState(() => {
-    if (!hasColors) return null;
+    if (colors.length === 0) return null;
     if (
       initialColorId != null &&
       colors.some((c) => c.colorId === initialColorId)
@@ -66,7 +89,7 @@ const ProductModal = ({
   // первый размер с остатком выбранного цвета (пользователь может сменить).
   const initialVariant =
     variants.find(
-      (v) => (!hasColors || v.colorId === selectedColorId) && v.stock > 0,
+      (v) => (!colors.length || v.colorId === selectedColorId) && v.stock > 0,
     ) ?? null;
   const [selectedSizeId, setSelectedSizeId] = useState(
     !hasRealSizes && sizes.length === 1
@@ -77,31 +100,78 @@ const ProductModal = ({
   );
   const [quantity, setQuantity] = useState(1);
 
-  // Esc закрывает модалку; блокируем прокрутку фона.
+  const cardRef = useRef(null);
+  // Возврат фокуса (шаг 3): запоминаем триггер (кнопку медиа карточки),
+  // возвращаем фокус на него при закрытии любым путём.
+  const triggerRef = useRef(null);
+
+  /* Esc + фокус-трап + блокировка скролла фона. */
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
+    triggerRef.current = document.activeElement ?? null;
+
+    const focusablesIn = () =>
+      Array.from(
+        cardRef.current?.querySelectorAll(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      );
+
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const focusables = focusablesIn();
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const current = document.activeElement;
+      if (e.shiftKey) {
+        if (current === first || !focusables.includes(current)) {
+          e.preventDefault();
+          last.focus({ preventScroll: true });
+        }
+      } else if (current === last || !focusables.includes(current)) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
+      }
     };
-  }, [onClose]);
+
+    document.addEventListener("keydown", onKeyDown);
+    document.body.style.overflow = "hidden";
+    // Стартовый фокус — кнопка закрытия: первый контрол диалога.
+    cardRef.current
+      ?.querySelector(".modalClose")
+      ?.focus({ preventScroll: true });
+
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = "";
+      // Возврат фокуса на триггер (кнопку медиа карточки), если он жив.
+      const trigger = triggerRef.current;
+      if (trigger && trigger.isConnected) {
+        trigger.focus({ preventScroll: true });
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const sizesForColor = useMemo(() => {
-    const pool = hasColors
+    const pool = colors.length
       ? variants.filter((v) => v.colorId === selectedColorId)
       : variants;
     return [...new Map(pool.map((v) => [v.sizeId, v])).values()];
-  }, [variants, hasColors, selectedColorId]);
+  }, [variants, colors.length, selectedColorId]);
 
   const selectedVariant = useMemo(() => {
-    const pool = hasColors
+    const pool = colors.length
       ? variants.filter((v) => v.colorId === selectedColorId)
       : variants;
     // Точное совпадение размера: без выбора размера варианта нет.
     return pool.find((v) => v.sizeId === selectedSizeId) ?? null;
-  }, [variants, hasColors, selectedColorId, selectedSizeId]);
+  }, [variants, colors.length, selectedColorId, selectedSizeId]);
 
   useEffect(() => {
     // После смены цвета размер мог стать недоступным — сбрасываем.
@@ -121,18 +191,21 @@ const ProductModal = ({
 
   const stock = selectedVariant ? selectedVariant.stock : 0;
   const selectedColor = colors.find((c) => c.colorId === selectedColorId);
-  const notEnough = userPoints != null ? product.points - userPoints : null;
+  // Шаг 1: честная цена со скидкой платины на ФОЦ (превью; сервер решает).
+  const focFinal = isFoc && isPlatinum ? platinumUnit(product.points) : null;
+  const unitPrice = focFinal ?? product.points;
+  const lineTotal = unitPrice * (isFoc ? 1 : quantity);
+  const notEnough = userPoints != null ? lineTotal - userPoints : null;
 
-  /* Медиа по выбранному цвету (баг-репорт): фото варианта, если оно есть;
-  мультицветный товар без фото — нейтральный силуэт + бейдж с названием
-  цвета и точкой-свотчем (не битая картинка и не фото другого цвета);
-  одноцветный/безцветный — фото каталога, а при его отсутствии — глиф. */
+  /* Медиа по выбранному цвету (шаг 3): фото варианта, если оно есть;
+     мультицветный товар без фото — нейтральный силуэт + бейдж «Цвет: …»;
+     один цвет/без цвета — фото каталога, при его отсутствии — глиф. */
   const media = useMemo(
     () => resolveProductMedia(product, selectedColorId),
     [product, selectedColorId],
   );
   const colorNeedsBadge =
-    hasColors && selectedColor != null && !media.dedicated;
+    colors.length > 1 && selectedColor != null && !media.dedicated;
 
   const canAdd =
     selectedVariant != null &&
@@ -141,26 +214,38 @@ const ProductModal = ({
 
   const handleAdd = () => {
     if (!canAdd || !selectedVariant) return;
-    onAdd(product, selectedVariant, Math.min(quantity, stock));
+    onAdd(product, selectedVariant, isFoc ? 1 : Math.min(quantity, stock));
     onClose();
   };
 
-  /* Наличие — только новости (аудит §2.4): «Осталось N» и «Нет».
-     Константное «В наличии» не несло информации. */
+  /* Наличие — бейдж в углу медиа (шаг 2/3): только новости. */
   const availability = !selectedVariant
     ? null
-    : stock > 0 && stock <= 5
-      ? `Осталось ${stock} ${stock === 1 ? "штука" : "шт."}`
+    : stock > 0 && stock <= 3
+      ? `Осталось ${stock}`
       : stock === 0
         ? "Нет в наличии"
         : null;
 
+  /* Тихая строка у CTA (шаг 1): «ваш баланс N · после покупки M».
+     Когда баллов не хватает, говорит блок «Не хватает» — без дубля. */
+  const quietBalance =
+    userPoints != null && notEnough != null && notEnough <= 0
+      ? { before: userPoints, after: userPoints - lineTotal }
+      : null;
+
+  const maxQty = Math.max(1, stock);
+
   return (
-    <div className={styles.modalOverlay} onClick={onClose} role="dialog">
+    <div className={styles.modalOverlay} onClick={onClose}>
       <div
         className={styles.modalCard}
-        onClick={(e) => e.stopPropagation()}
+        ref={cardRef}
+        role="dialog"
+        aria-modal="true"
         aria-label={product.name}
+        onClick={(e) => e.stopPropagation()}
+        tabIndex={-1}
       >
         <button
           className={styles.modalClose}
@@ -170,61 +255,101 @@ const ProductModal = ({
           ×
         </button>
 
-        {/* Медиа: светлый фон + РАМКА вокруг фото/глифа (запрос владельца:
-            «рамку на контейнер с фотографией»). Изображение следует за
-            выбранным цветом; когда фото именно этого цвета нет — нейтральный
-            силуэт и бейдж «Цвет: …» со свотчем (баг-репорт про фолбэк). */}
-        <div className={styles.modalMedia}>
-          <div className={styles.modalMediaFrame}>
-            <SafeImage
-              src={media.src}
-              alt={product.name}
-              className={styles.modalImage}
-              fallback={
-                <ProductGlyph
-                  name={product.name}
-                  colorHex={selectedColor?.colorHex ?? null}
-                  size={180}
-                  className={styles.modalGlyph}
-                />
+        {/* Медиа: полный bleed без внутренней рамки (шаг 3), tint-фон
+            категории, товар 70–80 % площади. Изображение следует за
+            выбранным цветом; бейдж «Цвет: …» — когда фото именно этого
+            цвета нет. Наличие — бейдж в углу (янтарный ≤ 3 / красный 0). */}
+        <div
+          className={styles.modalMedia}
+          data-category={product.categoryName ?? "other"}
+        >
+          <SafeImage
+            src={media.src}
+            alt={product.name}
+            className={styles.modalImage}
+            fallback={
+              <ProductGlyph
+                name={product.name}
+                colorHex={selectedColor?.colorHex ?? null}
+                size={190}
+                className={styles.modalGlyph}
+              />
+            }
+          />
+          {colorNeedsBadge && (
+            <span className={styles.modalColorBadge}>
+              <span
+                className={styles.modalColorBadgeDot}
+                style={{ background: selectedColor?.colorHex ?? "#ccc" }}
+                aria-hidden="true"
+              />
+              Цвет: {selectedColor?.colorName}
+            </span>
+          )}
+          {availability && (
+            <span
+              className={
+                stock === 0 ? styles.stockBadgeOut : styles.stockBadgeLow
               }
-            />
-            {colorNeedsBadge && (
-              <span className={styles.modalColorBadge}>
-                <span
-                  className={styles.modalColorBadgeDot}
-                  style={{ background: selectedColor?.colorHex ?? "#ccc" }}
-                  aria-hidden="true"
-                />
-                Цвет: {selectedColor?.colorName}
-              </span>
-            )}
-          </div>
+            >
+              {availability}
+            </span>
+          )}
         </div>
 
         <div className={styles.modalBody}>
           <h2 className={styles.modalTitle}>{product.name}</h2>
           <p className={styles.modalDescription}>{product.description}</p>
 
+          {/* Цена (шаг 1/шаг 3): скидка — только на строке цены ФОЦ. */}
           <div className={styles.modalPrice}>
-            <span className={styles.modalPricePoints}>
-              {formatPoints(product.points)}
-            </span>
+            {focFinal != null ? (
+              <>
+                <span className={styles.modalPriceStruck}>
+                  {formatPoints(product.points)}
+                </span>
+                <span className={styles.modalPricePoints}>
+                  {formatPoints(focFinal)}
+                </span>
+                <span className={styles.discountChipApplied}>
+                  {discountPercentLabel()} применён
+                </span>
+              </>
+            ) : (
+              <>
+                <span className={styles.modalPricePoints}>
+                  {formatPoints(product.points)}
+                </span>
+                {isFoc && (
+                  <span className={styles.discountChipPromise}>
+                    {discountPercentLabel()} для Платинового льва
+                  </span>
+                )}
+              </>
+            )}
             {product.price ? (
               <span className={styles.modalPriceRubles}>
                 розница ≈ {product.price.toLocaleString("ru-RU")} ₽
               </span>
             ) : null}
-            {availability && (
-              <span
-                className={stock === 0 ? styles.outOfStock : styles.lowStock}
-              >
-                {availability}
-              </span>
-            )}
           </div>
 
-          {hasColors && (
+          {/* Один цвет — строка атрибута, НЕ селектор (шаг 3). */}
+          {colors.length === 1 && (
+            <div className={styles.optionGroup}>
+              <span className={styles.optionLabel}>Цвет</span>
+              <p className={styles.optionPlain}>
+                <span
+                  className={styles.variantColorDot}
+                  style={{ background: colors[0].colorHex ?? "#ccc" }}
+                  aria-hidden="true"
+                />
+                {colors[0].colorName}
+              </p>
+            </div>
+          )}
+
+          {hasColorSelector && (
             <div className={styles.optionGroup}>
               <span className={styles.optionLabel}>Цвет</span>
               <div className={styles.colorChips}>
@@ -254,8 +379,7 @@ const ProductModal = ({
           {hasRealSizes && (
             <div className={styles.optionGroup}>
               {/* Размер — единая модель: склад на варианте (цвет × размер),
-                  чипы показывают наличие выбранного цвета и дизейблят
-                  нулевые — без второй модели «пожелание». */}
+                  чипы дизейблят и зачёркивают нулевые. */}
               <span className={styles.optionLabel}>Размер</span>
               <div className={styles.sizeChips}>
                 {sizesForColor.map((v) => (
@@ -268,7 +392,7 @@ const ProductModal = ({
                     } ${v.stock === 0 ? styles.sizeChipDisabled : ""}`}
                     onClick={() => setSelectedSizeId(v.sizeId)}
                     title={
-                      v.stock === 0 ? "Нет в наличии" : `В наличии: ${v.stock}`
+                      v.stock === 0 ? "Нет в наличии" : `Осталось ${v.stock}`
                     }
                   >
                     {v.sizeName}
@@ -285,56 +409,74 @@ const ProductModal = ({
             </div>
           )}
 
-          {/* Покупка одной строкой: степпер (с честным лимитом остатка)
-              + кнопка с ценой. */}
+          {/* Покупка (шаг 2/шаг 3): степпер с честным потолком остатка и
+              «осталось N» всегда (никаких «из 8»). Услуги — без степпера.
+              Строка липнет к низу (CSS); тихая строка баланса — у CTA. */}
           <div className={styles.modalBuyRow}>
-            <div className={styles.qtyStepper}>
-              <button
-                type="button"
-                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                disabled={quantity <= 1}
-                aria-label="Уменьшить"
-              >
-                −
-              </button>
-              <span>{quantity}</span>
-              <button
-                type="button"
-                onClick={() =>
-                  setQuantity((q) => Math.min(Math.max(1, stock), q + 1))
-                }
-                disabled={quantity >= Math.max(1, stock)}
-                aria-label="Увеличить"
-              >
-                +
-              </button>
-              {stock > 0 && stock <= 99 && (
-                <span className={styles.qtyMax}>из {stock}</span>
+            <div className={styles.modalBuyControls}>
+              {!isFoc && (
+                <div className={styles.qtyStepper}>
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    disabled={quantity <= 1}
+                    aria-label="Уменьшить количество"
+                    title={quantity <= 1 ? "Минимум — 1" : undefined}
+                  >
+                    −
+                  </button>
+                  <span>{quantity}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setQuantity((q) => Math.min(Math.max(1, stock), q + 1))
+                    }
+                    disabled={quantity >= maxQty}
+                    aria-label="Увеличить количество"
+                    title={
+                      quantity >= maxQty
+                        ? `Осталось ${stock} — больше нет`
+                        : undefined
+                    }
+                  >
+                    +
+                  </button>
+                  <span className={styles.qtyMax}>осталось {stock}</span>
+                </div>
               )}
+              <button
+                type="button"
+                className={`${styles.modalAddBtn} ${!canAdd ? styles.modalAddBtnDisabled : ""}`}
+                onClick={handleAdd}
+                disabled={!canAdd}
+              >
+                {canAdd
+                  ? `В корзину · ${formatPoints(lineTotal)}`
+                  : selectedVariant != null
+                    ? "Нет в наличии"
+                    : hasRealSizes
+                      ? "Выберите размер"
+                      : "Нет в наличии"}
+              </button>
             </div>
-            <button
-              type="button"
-              className={`${styles.modalAddBtn} ${!canAdd ? styles.modalAddBtnDisabled : ""}`}
-              onClick={handleAdd}
-              disabled={!canAdd}
-            >
-              {canAdd
-                ? `В корзину · ${formatPoints(product.points * quantity)}`
-                : selectedVariant != null
-                  ? "Нет в наличии"
-                  : hasRealSizes
-                    ? "Выберите размер"
-                    : "Нет в наличии"}
-            </button>
+
+            {/* Тихая строка у CTA (шаг 1): баланс — где происходит действие. */}
+            {quietBalance && (
+              <p className={styles.quietBalance}>
+                Ваш баланс: {formatPoints(quietBalance.before)} · после покупки:{" "}
+                {formatPoints(quietBalance.after)}
+              </p>
+            )}
           </div>
 
-          <div className={styles.modalPickup}>
-            <span className={styles.modalPickupTitle}>Самовывоз</span>
+          {/* Самовывоз (шаг 3): одна строка с раскрытием; выбор точки —
+              в checkout, не здесь. */}
+          <details className={styles.modalPickup}>
+            <summary>Самовывоз — точка выбирается при оформлении</summary>
             <p>
-              Спортклуб ТПУ (пр. Ленина, 30) или ФОЦ (ул. Карпова, 4), Томск.
-              Точка выбирается при оформлении заказа.
+              Спортклуб ТПУ (пр. Ленина, 30) или ФОЦ (ул. Карпова, 4), Томск
             </p>
-          </div>
+          </details>
 
           {notEnough != null && notEnough > 0 && (
             <div className={styles.notEnough}>
@@ -348,9 +490,11 @@ const ProductModal = ({
             </div>
           )}
 
+          {/* Сноска (шаг 3/шаг 6): одна строка, БЕЗ половины про оплату.
+              Списание происходит при оформлении (об этом говорят корзина
+              и итог), а не при подтверждении админом. */}
           <p className={styles.modalHint}>
-            Размер и цвет можно изменить в корзине перед оформлением. Оплата —
-            баллами клуба, списание — при подтверждении заказа.
+            Размер и цвет можно поменять в корзине.
           </p>
         </div>
       </div>

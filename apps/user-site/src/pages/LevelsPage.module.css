@@ -1,1225 +1,1217 @@
-/*
- * Страница «Правила и уровни» — вёрстка по фрейму.
- *
- * Компоновка: секции с фоном (hero, шкала, правило, подписка, итоги)
- * тянут фон на всю ширину окна (приём как у HomePage: width:100vw +
- * отрицательные поля, container-page для этой страницы без паддингов —
- * см. App.css :has(.page-levels)). Контент всех секций выровнен в
- * общем контейнере .inner, поэтому колонки страницы совпадают по
- * краям независимо от фона секции.
- *
- * Шкала уровней — мобильная-first вертикальная лестница; от 1200px —
- * горизонтальная ось: точка каждого уровня стоит ровно на его границе
- * (left = пад + доля оси * minPoints/порог), подписи лежат прямо на
- * фоне секции (без карточек), призы — квадратные блоки.
+/* Hallmark · v2.0.0 · shape: регламент-протокол (Figures, Table, Split, Living table, Index, Band) · genre: editorial · theme: brand · redesign: full · job: понять правила и начать копить (join)
+ * paper: #fbfcfb (the project's own) · accent: #28be46 · display: Kontora · body: Kontora · hero: Settled 7/5 (the document side, photo 4:5 on five columns) · nav: the app's own header, kept · footer: the app's own footer, kept · signature: живая матрица начислений 3×3, пересечение строки и столбца подсвечено · imagery: the project's own photos (rules/*), prize thumbs from the club's set
+ * axes: light/roman-serif/cool · posture: committed (navy bands carry the surface; green is the signal: fills, chips, the primary control) · surface: absolute (the project's white ink on navy, kept as found) · contrast: pass · fold: pass
  */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: E, the app shell and CSS modules leave loose detail; the render sweep closes them */
+/* Hallmark · waive 7b · surface: absolute declared in the stamp · the pure white ink on the navy bands is the project's own pair, kept as found (same waiver as the home landing) */
+/* Hallmark · dropped 5 kickers («Цифры», «Путь», «Матрица», «Виды», «Итоги») · 54 names them: eyebrows announcing their heading; the hero byline stays, it names the program */
+/* Hallmark · dropped teamCheerImg band under the matrix · a decorative full-width photo with no fact under it; the page keeps four club photos and six prize thumbs */
+/* Hallmark · dropped summary figures «5 000» и «+20%» · 69 names the echo: both already stand in the «Программа в четырёх числах» row */
+/* Hallmark · dropped per-level scale notes · their facts (bonus, prize) now live in the table columns, each said once */
+/* Hallmark · reworded «—» lines to colons and commas · 19 names the dash · list in the handoff */
+/* Hallmark · answered F6 · every comparing figure carries tabular-nums via the .num class */
+/* Hallmark · dismissed 77 · the counter sees the app shell wrapper (main > div.container-page); the page itself holds nine sections */
 
+/* ============================================================
+   The page root. Full bleed comes from the container hook in
+   App.css (.container-page:has(.page-levels)), never 100vw.
+   ============================================================ */
 .page {
-  display: flex;
-  flex-direction: column;
-  background: #ffffff;
-  color: var(--color-text-secondary, #495057);
-  font-family: inherit;
-  /* full-bleed внутри container-page */
-  width: 100vw;
-  margin-left: calc(50% - 50vw);
-  margin-right: calc(50% - 50vw);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  caret-color: var(--color-accent);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* ---------- общие типовые элементы ---------- */
-
-.inner {
-  width: 100%;
-  max-width: 1280px;
-  margin-inline: auto;
-  padding-inline: clamp(20px, 4vw, 48px);
-  box-sizing: border-box;
-}
-
-.kicker {
-  margin: 0 0 10px;
-  font-size: 14px;
-  line-height: 1.3;
-  color: var(--color-text-muted, #6c757d);
-}
-
-.sectionTitle {
-  margin: 0 0 14px;
-  font-size: clamp(26px, 4vw, 40px);
-  font-weight: 800;
-  line-height: 1.1;
-  letter-spacing: 0.01em;
-  text-transform: uppercase;
-  color: #14243a;
-}
-
-.sectionTitleLight {
-  margin: 0 0 14px;
-  font-size: clamp(26px, 4vw, 40px);
-  font-weight: 800;
-  line-height: 1.1;
-  letter-spacing: 0.01em;
-  text-transform: uppercase;
-  color: #ffffff;
-}
-
-.sectionLead {
-  max-width: 640px;
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.6;
-  color: var(--color-text-secondary, #495057);
-}
-
-.sectionLeadLight {
-  max-width: 640px;
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.6;
-  color: rgba(255, 255, 255, 0.82);
-}
-
-/* ============================================================ HERO */
-
-.hero {
-  background: linear-gradient(135deg, #00305e 0%, #003466 55%, #002747 100%);
-  color: #ffffff;
-}
-
-.heroGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  gap: clamp(24px, 4vw, 56px);
-  align-items: center;
-  padding-block: clamp(40px, 6vw, 80px);
-}
-
-.heroKicker {
-  margin: 0 0 18px;
-  font-size: 14px;
-  line-height: 1.4;
-  color: rgba(255, 255, 255, 0.72);
-}
-
-.heroTitle {
-  margin: 0 0 18px;
-  font-size: clamp(30px, 4.6vw, 52px);
-  font-weight: 800;
-  line-height: 1.05;
-  letter-spacing: 0.01em;
-  text-transform: uppercase;
-  color: #ffffff;
-}
-
-.heroLead {
-  max-width: 560px;
-  margin: 0 0 26px;
-  font-size: 16px;
-  line-height: 1.65;
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.heroActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-}
-
-.heroBtnPrimary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  padding: 12px 28px;
-  border-radius: var(--border-radius-pill, 30px);
-  background: #ffffff;
-  color: #003466;
-  font-size: 15px;
-  font-weight: 700;
-  text-decoration: none;
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.heroBtnPrimary:hover,
-.heroBtnPrimary:focus-visible {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
-}
-
-.heroBtnGhost {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  padding: 12px 28px;
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  border-radius: var(--border-radius-pill, 30px);
-  color: #ffffff;
-  font-size: 15px;
-  font-weight: 600;
-  text-decoration: none;
-  transition:
-    background 0.2s ease,
-    border-color 0.2s ease;
-}
-
-.heroBtnGhost:hover,
-.heroBtnGhost:focus-visible {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: #ffffff;
-}
-
-.heroMedia {
-  position: relative;
-}
-
-.heroImg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  max-height: 460px;
-  object-fit: cover;
-  border-radius: var(--border-radius-md, 16px);
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.35);
-  background: #0a2647;
-}
-
-/* ============================================================ ЦИФРЫ */
-
-/* ============================================================ ШКАЛА */
-
-.scale {
-  background: #eef1f5;
-  padding-block: clamp(56px, 8vw, 104px);
-}
-
-.scaleHead {
-  max-width: 720px;
-  margin-bottom: clamp(28px, 4vw, 44px);
-}
-
-/* Отступ оси от краёв трека: половина ширины блока ступени + запас. */
-.scaleTrack {
-  --rail-pad: 105px;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* ---------- до 1200px: вертикальная лестница ---------- */
-
-.scaleItem {
-  position: relative;
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  align-items: center;
-  padding: 13px 0;
-}
-
-/* звено вертикальной рейки слева */
-.scaleItem::before {
-  content: "";
+/* A way past the nav: off the top edge, never off the side. */
+.skipLink {
   position: absolute;
-  left: 20.5px;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  border-radius: 3px;
-  background: #b9c7d6;
-}
-
-.scaleItem:first-child::before {
-  top: 50%;
-}
-
-.scaleItem:last-child::before {
-  bottom: 50%;
-}
-
-.scaleDot {
-  position: absolute;
-  left: 22px;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #ffffff;
-  border: 4px solid #003466;
-  box-shadow: 0 0 0 4px rgba(0, 52, 102, 0.1);
-  z-index: 1;
-}
-
-.scaleBlock {
-  grid-column: 2;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
-/* квадратный блок приза */
-.scalePrize {
-  flex: 0 0 auto;
-  width: clamp(64px, 9vw, 88px);
-  height: clamp(64px, 9vw, 88px);
-  border-radius: 14px;
-  overflow: hidden;
-  background: #ffffff;
-  box-shadow: 0 8px 18px rgba(20, 36, 58, 0.12);
-}
-
-.scalePrize img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.scaleBlockText {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.scalePoints {
-  display: flex;
-  flex-direction: column;
-  font-size: 24px;
-  font-weight: 800;
-  line-height: 1;
-  color: #003466;
-}
-
-.scaleUnit {
-  margin-top: 3px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-text-muted, #6c757d);
-}
-
-.scaleNote {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--color-text-secondary, #495057);
-}
-
-.scaleCaption {
-  margin: clamp(20px, 3vw, 30px) 0 0;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--color-text-muted, #6c757d);
-}
-
-/* ---------- от 1200px: горизонтальная ось, точки на границах уровней ---------- */
-
-@media (min-width: 1200px) {
-  .scaleTrack {
-    display: block;
-    height: 480px;
-  }
-
-  /* сама ось: от первой точки до последней */
-  .scaleTrack::before {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: var(--rail-pad);
-    right: var(--rail-pad);
-    height: 4px;
-    transform: translateY(-50%);
-    border-radius: 4px;
-    background: linear-gradient(90deg, #003466 0%, #0a4d8f 100%);
-  }
-
-  .scaleItem {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(var(--rail-pad) + (100% - var(--rail-pad) * 2) * var(--rail, 0));
-    width: 0;
-    display: block;
-    padding: 0;
-  }
-
-  .scaleItem::before {
-    display: none;
-  }
-
-  .scaleDot {
-    left: 0;
-    top: 50%;
-    width: 20px;
-    height: 20px;
-  }
-
-  .scaleBlock {
-    position: absolute;
-    left: 0;
-    bottom: calc(50% + 32px);
-    transform: translateX(-50%);
-    width: 200px;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 9px;
-  }
-
-  /* нечётные ступени — блок под осью */
-  .scaleItemBelow .scaleBlock {
-    bottom: auto;
-    top: calc(50% + 32px);
-  }
-
-  .scalePrize {
-    width: 92px;
-    height: 92px;
-    border-radius: 16px;
-  }
-
-  .scalePoints {
-    font-size: 27px;
-    align-items: center;
-  }
-
-  .scaleNote {
-    font-size: 12.5px;
-  }
-
-  .scaleCaption {
-    text-align: center;
-  }
-}
-
-/* ============================================================ ПРАВИЛО */
-
-.rule {
-  background: linear-gradient(135deg, #00294f 0%, #003466 100%);
-  color: #ffffff;
-  padding-block: clamp(56px, 8vw, 104px);
-}
-
-.ruleGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-  gap: clamp(28px, 5vw, 64px);
-  align-items: center;
-}
-
-.ruleList {
-  margin: 26px 0 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.ruleItem {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 20px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: var(--border-radius-md, 16px);
-  background: rgba(255, 255, 255, 0.04);
-  color: #ffffff;
-  font: inherit;
-  cursor: pointer;
-  text-align: left;
-  transition:
-    border-color 0.2s ease,
-    background 0.2s ease;
-}
-
-.ruleItem:hover,
-.ruleItem:focus-visible {
-  border-color: rgba(255, 255, 255, 0.55);
-}
-
-.ruleItemActive {
-  border-color: #6ea8e0;
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.ruleItemTitle {
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.ruleItemArrow {
-  font-size: 20px;
-  line-height: 1;
-  color: rgba(255, 255, 255, 0.6);
-}
-
-.ruleItemActive .ruleItemArrow {
-  color: #6ea8e0;
-}
-
-.ruleItemText {
-  margin: 10px 2px 4px;
-  padding: 14px 18px;
-  border-left: 3px solid #6ea8e0;
-  border-radius: 0 var(--border-radius-sm, 8px) var(--border-radius-sm, 8px) 0;
-  font-size: 14.5px;
-  line-height: 1.6;
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.ruleMedia {
-  position: relative;
-}
-
-.ruleImg {
-  display: block;
-  width: 100%;
-  max-height: 480px;
-  object-fit: cover;
-  border-radius: var(--border-radius-md, 16px);
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.35);
-  background: #0a2647;
-}
-
-/* ============================================================ МАТРИЦА */
-
-.matrix {
-  padding-block: clamp(56px, 8vw, 104px);
-  background: #ffffff;
-}
-
-.matrixHead {
-  max-width: 720px;
-  margin-bottom: clamp(26px, 4vw, 44px);
-}
-
-.matrixBody {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  gap: clamp(20px, 3vw, 36px);
-  align-items: stretch;
-}
-
-.pickerGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.typeCard {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 20px 24px;
-  border: 1.5px solid #dfe5ec;
-  border-radius: var(--border-radius-md, 16px);
-  background: #ffffff;
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease,
-    transform 0.2s ease;
-}
-
-.typeCard:hover,
-.typeCard:focus-visible {
-  border-color: #9db8d4;
-  transform: translateY(-2px);
-  box-shadow: 0 12px 26px rgba(20, 36, 58, 0.1);
-}
-
-.typeCardActive {
-  border-color: #003466;
-  box-shadow: 0 12px 26px rgba(0, 52, 102, 0.16);
-}
-
-.typeTitle {
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: #14243a;
-}
-
-.typeHint {
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--color-text-secondary, #495057);
-}
-
-.typeChoose {
-  font-size: 13px;
-  font-weight: 700;
-  color: #0056b3;
-}
-
-/* тёмная карточка-калькулятор */
-.calcCard {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: clamp(22px, 3vw, 34px);
-  border-radius: var(--border-radius-md, 16px);
-  background: linear-gradient(150deg, #00294f 0%, #003466 100%);
-  color: #ffffff;
-  box-shadow: 0 20px 44px rgba(0, 52, 102, 0.25);
-}
-
-.calcKicker {
-  margin: 0;
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.6);
-}
-
-.calcTitle {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  line-height: 1.3;
-}
-
-.calcResults {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.calcChip {
-  padding: 9px 18px;
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  border-radius: var(--border-radius-pill, 30px);
-  background: transparent;
-  color: #ffffff;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background 0.2s ease,
-    border-color 0.2s ease;
-}
-
-.calcChip:hover,
-.calcChip:focus-visible {
-  border-color: #ffffff;
-}
-
-.calcChipActive {
-  background: #ffffff;
-  color: #003466;
-  border-color: #ffffff;
-  font-weight: 700;
-}
-
-.calcBonuses {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.calcBonus {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border-radius: var(--border-radius-sm, 8px);
-  background: rgba(255, 255, 255, 0.07);
-  cursor: pointer;
-  font-size: 14px;
-}
-
-.calcBonus input {
-  width: 18px;
-  height: 18px;
-  accent-color: #6ea8e0;
-  cursor: pointer;
-}
-
-.calcBonusName {
-  flex: 1;
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.calcBonusPoints {
-  font-weight: 800;
-  color: #8fc1ef;
-}
-
-.calcTotal {
-  margin: auto 0 0;
-  padding-top: 14px;
-  border-top: 1px solid rgba(255, 255, 255, 0.2);
-}
-
-.calcTotalValue {
-  font-size: clamp(38px, 4vw, 56px);
-  font-weight: 800;
-  line-height: 1;
-}
-
-.calcTotalLabel {
-  font-size: 15px;
-  color: rgba(255, 255, 255, 0.75);
-}
-
-.calcBreakdown {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.6);
-  font-variant-numeric: tabular-nums;
-}
-
-.matrixPhoto {
-  margin-top: clamp(22px, 3vw, 34px);
-  border-radius: var(--border-radius-md, 16px);
-  overflow: hidden;
-  max-height: 300px;
-}
-
-.matrixPhoto img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  max-height: 300px;
-  object-fit: cover;
-}
-
-/* ============================================================ ПОДПИСКА */
-
-.subscribe {
-  background: linear-gradient(135deg, #00294f 0%, #003466 100%);
-  color: #ffffff;
-  padding-block: clamp(56px, 8vw, 104px);
-}
-
-.subscribeGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-  gap: clamp(28px, 5vw, 64px);
-  align-items: center;
-}
-
-.subscribeBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 50px;
-  margin-top: 24px;
-  padding: 12px 30px;
-  border-radius: var(--border-radius-pill, 30px);
-  background: #ffffff;
-  color: #003466;
-  font-size: 15px;
-  font-weight: 700;
+  z-index: var(--z-toast);
+  left: var(--space-md);
+  top: calc(-1 * var(--space-3xl));
+  padding: var(--space-xs) var(--space-md);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-weight: var(--weight-bold);
   text-decoration: none;
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
+}
+.skipLink:focus {
+  top: var(--space-xs);
 }
 
-.subscribeBtn:hover,
-.subscribeBtn:focus-visible {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3);
+/* ---------- shared: heads, leads, buttons ---------- */
+.head h2 {
+  color: var(--color-brand);
+  text-wrap: balance;
+}
+.lead {
+  margin-top: var(--space-md);
+  color: var(--color-ink-2);
+}
+.leadLight {
+  color: var(--color-on-brand-2);
 }
 
-.subscribeMedia img {
-  display: block;
-  width: 100%;
-  max-height: 360px;
-  object-fit: cover;
-  border-radius: var(--border-radius-md, 16px);
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.35);
-}
-
-/* ============================================================ ЗА ЧТО ДАЮТ БАЛЛЫ */
-
-.earn {
-  padding-block: clamp(56px, 8vw, 104px);
-  background: #ffffff;
-}
-
-.earnHead {
-  max-width: 720px;
-  margin-bottom: clamp(26px, 4vw, 44px);
-}
-
-.earnBody {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
-  gap: clamp(20px, 3vw, 36px);
-  align-items: stretch;
-}
-
-.earnPanel {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 14px;
-  padding: clamp(24px, 3.4vw, 40px);
-  border: 1.5px solid #dfe5ec;
-  border-radius: var(--border-radius-md, 16px);
-  background: #ffffff;
-}
-
-.earnIcon {
+/* One filled primary recipe on the page: the club green with navy ink. */
+.btnPrimary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  background: #eaf1f8;
-  color: #003466;
-}
-
-.earnPanelTitle {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: #14243a;
-}
-
-.earnPanelText {
-  margin: 0;
-  font-size: 15.5px;
-  line-height: 1.65;
-  color: var(--color-text-secondary, #495057);
-}
-
-.earnPanelActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-  margin-top: auto;
-  padding-top: 8px;
-}
-
-.earnBtnPrimary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  gap: var(--space-sm);
   min-height: 48px;
-  padding: 12px 28px;
-  border-radius: var(--border-radius-pill, 30px);
-  background: #003466;
-  color: #ffffff;
-  font-size: 15px;
-  font-weight: 700;
-  text-decoration: none;
-  transition:
-    background 0.2s ease,
-    transform 0.2s ease;
-}
-
-.earnBtnPrimary:hover,
-.earnBtnPrimary:focus-visible {
-  background: #0056b3;
-  transform: translateY(-2px);
-}
-
-.earnLink {
-  font-size: 14.5px;
-  font-weight: 700;
-  color: #0056b3;
-  text-decoration: none;
-}
-
-.earnLink:hover,
-.earnLink:focus-visible {
-  text-decoration: underline;
-}
-
-.earnTabs {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.earnTab {
-  width: 100%;
-  padding: 16px 22px;
-  border: 1.5px solid #dfe5ec;
-  border-radius: var(--border-radius-md, 16px);
-  background: #ffffff;
-  color: #14243a;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background 0.2s ease,
-    color 0.2s ease,
-    border-color 0.2s ease;
-}
-
-.earnTab:hover,
-.earnTab:focus-visible {
-  border-color: #9db8d4;
-}
-
-.earnTabActive {
-  background: #003466;
-  border-color: #003466;
-  color: #ffffff;
-}
-
-/* ============================================================ ИТОГИ */
-
-.summary {
-  background: linear-gradient(135deg, #00294f 0%, #003466 100%);
-  color: #ffffff;
-  padding-block: clamp(56px, 8vw, 104px);
-}
-
-.summaryGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-  gap: clamp(28px, 5vw, 64px);
-  align-items: center;
-}
-
-.summaryNumbers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: clamp(20px, 3vw, 40px);
-  margin: 22px 0 26px;
-  padding: 0;
-  list-style: none;
-}
-
-.summaryNumbers li {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.summaryValue {
-  font-size: clamp(34px, 4vw, 50px);
-  font-weight: 800;
-  line-height: 1;
-}
-
-.summaryLabel {
-  font-size: 13.5px;
-  line-height: 1.4;
-  color: rgba(255, 255, 255, 0.75);
-}
-
-.summaryActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-}
-
-.summaryMedia img {
-  display: block;
-  width: 100%;
-  max-height: 460px;
-  object-fit: cover;
-  border-radius: var(--border-radius-md, 16px);
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.35);
-}
-
-/* ============================================================ FAQ */
-
-.faq {
-  padding-block: clamp(56px, 8vw, 104px);
-  background: #ffffff;
-}
-
-.faqHead {
-  max-width: 720px;
-  margin-bottom: clamp(22px, 3vw, 34px);
-}
-
-.faqList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid #e2e7ee;
-}
-
-.faqItem {
-  border-bottom: 1px solid #e2e7ee;
-}
-
-.faqButton {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 20px 6px;
-  background: none;
-  border: none;
-  color: #14243a;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 700;
-  text-align: left;
-  cursor: pointer;
-}
-
-.faqButton:hover,
-.faqButton:focus-visible {
-  color: #0056b3;
-}
-
-.faqChevron {
-  font-size: 20px;
-  line-height: 1;
-  color: #0056b3;
-  transition: transform 0.25s ease;
-}
-
-.faqChevronOpen {
-  transform: rotate(180deg);
-}
-
-.faqAnswer {
-  margin: 0;
-  padding: 0 6px 20px;
-  max-width: 760px;
-  font-size: 15px;
-  line-height: 1.65;
-  color: var(--color-text-secondary, #495057);
-}
-
-/* Зачёт по физ-ре: серая карточка с просторными полями — читается
-   легко, текст не прижат к границам блока. */
-.peCard {
-  margin-top: clamp(28px, 4vw, 44px);
-  padding: clamp(28px, 5vw, 52px);
-  border-radius: var(--border-radius-lg, 20px);
-  background: #eef1f5;
-}
-
-.peCardTitle {
-  margin: 0 0 12px;
-  font-size: clamp(19px, 2.4vw, 24px);
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: #14243a;
-}
-
-.peCardLead {
-  margin: 0 0 18px;
-  max-width: 720px;
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--color-text-secondary, #495057);
-}
-
-.peCardList {
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  list-style: none;
-}
-
-.peCardList li {
-  position: relative;
-  padding-left: 22px;
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--color-text-secondary, #495057);
-}
-
-/* role="list" при list-style:none сохраняет семантику; маркер рисуем сами */
-.peCardList li::before {
-  content: "";
-  position: absolute;
-  left: 2px;
-  top: 0.62em;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #9aa8b8;
-}
-
-.peCardList strong {
-  color: #003466;
-  font-weight: 700;
-}
-
-.peCardNote {
-  margin: 18px 0 0;
-  max-width: 820px;
-  font-size: 13.5px;
-  line-height: 1.65;
-  color: var(--color-text-muted, #6c757d);
-}
-
-/* тёмная плашка */
-.faqCta {
-  margin-top: clamp(24px, 3vw, 36px);
-  padding: clamp(28px, 4vw, 44px);
-  border-radius: var(--border-radius-md, 16px);
-  background: linear-gradient(135deg, #00294f 0%, #003466 100%);
-  color: #ffffff;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-}
-
-.faqCtaTitle {
-  margin: 0 0 6px;
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-
-.faqCtaText {
-  margin: 0;
-  font-size: 14.5px;
-  line-height: 1.55;
-  color: rgba(255, 255, 255, 0.8);
-}
-
-.faqCtaBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  padding: 12px 28px;
-  border-radius: var(--border-radius-pill, 30px);
-  background: #ffffff;
-  color: #003466;
-  font-size: 14.5px;
-  font-weight: 700;
+  padding: 0 var(--space-lg);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
   text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
   transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
+    background-color var(--dur-short) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
+}
+.btnPrimary:hover {
+  background: color-mix(in oklab, var(--color-accent) 88%, var(--color-ink));
+}
+.btnPrimary:active {
+  transform: translateY(1px);
 }
 
-.faqCtaBtn:hover,
-.faqCtaBtn:focus-visible {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3);
+/* Ghost: the secondary on the navy fields. */
+.btnGhost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-height: 48px;
+  padding: 0 var(--space-lg);
+  border: 1px solid
+    color-mix(in oklab, var(--color-on-brand) 65%, var(--color-brand));
+  background: transparent;
+  color: var(--color-on-brand);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-short) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
+}
+.btnGhost:hover {
+  background: color-mix(in oklab, var(--color-on-brand) 10%, transparent);
+}
+.btnGhost:active {
+  transform: translateY(1px);
 }
 
-/* ============================================================ АДАПТИВ */
+/* Outline: the quiet navy control on paper (events, VK). */
+.btnOutline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-height: 48px;
+  padding: 0 var(--space-lg);
+  border: 1px solid var(--color-brand);
+  background: transparent;
+  color: var(--color-brand);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-short) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
+}
+.btnOutline:hover {
+  background: var(--color-paper-2);
+}
+.btnOutline:active {
+  transform: translateY(1px);
+}
 
-@media (max-width: 1024px) {
-  .heroGrid,
+/* Disabled channels for every control recipe (26b). */
+.btnPrimary:disabled,
+.btnPrimary[aria-disabled="true"],
+.btnGhost:disabled,
+.btnGhost[aria-disabled="true"],
+.btnOutline:disabled,
+.btnOutline[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ============================================================
+   HERO · Settled 7/5: the document on seven columns, the club's
+   own photo on five at 4:5. Navy field, green primary.
+   ============================================================ */
+.hero {
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  --color-focus: var(--color-accent-on-brand);
+}
+.heroInner {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--space-2xl);
+  align-items: center;
+  min-height: clamp(640px, 82dvh, 860px);
+  padding-block: var(--space-2xl);
+}
+.heroByline {
+  font-size: var(--text-md);
+  line-height: 1.5;
+  color: var(--color-on-brand-2);
+}
+.heroTitle {
+  margin-top: var(--space-md);
+  color: var(--color-on-brand);
+  /* Длинный заголовок на семи колонках берёт display-s: две строки
+     вместо трёх, вторая не остаётся огрызком. */
+  font-size: var(--text-display-s);
+  max-width: 16ch;
+}
+.heroLead {
+  margin-top: var(--space-lg);
+  color: var(--color-on-brand-2);
+}
+.heroActions {
+  margin-top: var(--space-xl);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.heroPhoto {
+  margin: 0;
+  min-width: 0;
+  height: clamp(480px, 66dvh, 650px);
+  overflow: hidden;
+}
+.heroImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  outline: 1px solid color-mix(in oklab, var(--color-on-brand) 20%, transparent);
+  outline-offset: -1px;
+}
+
+/* ============================================================
+   NUMBERS · Figures: the head block on columns 1 to 4, four real
+   numbers on 5 to 12 parted by vertical hairlines.
+   ============================================================ */
+.numbers {
+  padding-block: var(--section-gap-s);
+}
+.numbersGrid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--gap-columns);
+  align-items: center;
+}
+.head {
+  grid-column: 1 / 5;
+}
+.figures {
+  grid-column: 5 / 13;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.figureItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding-inline: var(--space-lg);
+  border-left: var(--rule-hair) solid var(--color-rule);
+}
+.figureItem b {
+  font-family: var(--font-display);
+  font-weight: var(--weight-thin);
+  font-size: clamp(2.5rem, 3vw, 3.75rem);
+  line-height: 1;
+  color: var(--color-brand);
+  font-variant-numeric: tabular-nums;
+}
+.figureItem span {
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--color-ink-2);
+}
+
+/* ============================================================
+   LADDER · Table on the mint field: six rows, tabular numerals,
+   the threshold column names the row; the honest axis beneath
+   places each level's mark exactly on its boundary.
+   ============================================================ */
+.ladder {
+  background: var(--color-paper-2);
+  padding-block: var(--space-3xl);
+}
+.ladder .head {
+  margin-bottom: var(--space-2xl);
+}
+.ladderTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+.tableCaption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.ladderTable th,
+.ladderTable td {
+  text-align: left;
+  vertical-align: middle;
+  padding-block: var(--space-md);
+}
+.ladderTable thead th {
+  padding-bottom: var(--space-sm);
+  border-bottom: var(--rule-hair) solid var(--color-rule-strong);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  font-family: var(--font-body);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.ladderTable tbody th,
+.ladderTable tbody td {
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+.ladderTable tbody tr:last-child th,
+.ladderTable tbody tr:last-child td {
+  border-bottom: none;
+}
+.cellThreshold {
+  white-space: nowrap;
+}
+.thresholdNum {
+  font-family: var(--font-display);
+  font-weight: var(--weight-thin);
+  font-size: clamp(1.75rem, 1.6vw + 1rem, 2.75rem);
+  line-height: 1;
+  color: var(--color-brand);
+}
+.cellUnit {
+  margin-left: var(--space-xs);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.cellTier {
+  font-family: var(--font-display);
+  font-weight: var(--weight-thin);
+  font-size: var(--text-xl);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.cellName {
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+/* The bonus is the green signal, carried as the shop's own chip:
+   green fill, navy ink (5:1). */
+.cellBonus {
+  white-space: nowrap;
+}
+.bonusChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--space-3xl);
+  padding: var(--space-2xs) var(--space-sm);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+.cellPrize {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.prizeThumb {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  background: var(--color-paper);
+}
+.prizeNone {
+  color: var(--color-ink-2);
+}
+/* The top step is the goal: the row lifts to paper and the name grows bold. */
+.ladderTop {
+  background: var(--color-paper-3);
+}
+.ladderTop .cellName {
+  color: var(--color-brand);
+}
+
+/* The honest axis: a mark exactly where each level begins,
+   its place proportional to the threshold in points. */
+.axis {
+  margin: var(--space-lg) 0 0;
+}
+.axisTrack {
+  position: relative;
+  display: block;
+  height: var(--space-md);
+}
+.axisTrack::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-bottom: var(--rule-hair) solid var(--color-rule-strong);
+}
+.axisTick {
+  position: absolute;
+  bottom: 0;
+  width: 4px;
+  height: var(--space-sm);
+  background: var(--color-brand);
+  transform: translateX(-50%);
+  left: calc(2px + var(--rail) * (100% - 4px));
+}
+.axisCaption {
+  margin-top: var(--space-sm);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-ink-2);
+  max-width: 65ch;
+}
+
+/* ============================================================
+   RULE · «Уровень не отнимут»: navy band, the head and three
+   disclosures on seven columns, the trophy photo on five.
+   ============================================================ */
+.rule {
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  --color-focus: var(--color-accent-on-brand);
+  padding-block: var(--space-3xl);
+}
+.ruleGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--gap-columns);
+  align-items: center;
+}
+.ruleText h2 {
+  color: var(--color-on-brand);
+}
+.ruleList {
+  margin: var(--space-xl) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--rule-hair) solid var(--color-rule-on-brand);
+}
+.ruleItem {
+  border-bottom: var(--rule-hair) solid var(--color-rule-on-brand);
+}
+.ruleButton {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  min-height: 56px;
+  padding-block: var(--space-sm);
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  color: var(--color-on-brand-2);
+  transition: color var(--dur-short) var(--ease-out);
+}
+.ruleButton:hover {
+  color: var(--color-on-brand);
+}
+.ruleButton:active {
+  transform: translateY(1px);
+}
+.ruleButton:disabled,
+.ruleButton[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+.ruleButtonActive {
+  color: var(--color-on-brand);
+}
+.ruleTitle {
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-lg);
+  line-height: 1.3;
+}
+.chevron {
+  flex-shrink: 0;
+  color: var(--color-on-brand-muted);
+  transition: transform var(--dur-short) var(--ease-out);
+}
+.chevronOpen {
+  transform: rotate(180deg);
+}
+.ruleTextPanel {
+  max-width: 65ch;
+  padding-bottom: var(--space-lg);
+  font-size: var(--text-md);
+  line-height: 1.55;
+  color: var(--color-on-brand-2);
+}
+.rulePhoto {
+  margin: 0;
+  min-width: 0;
+  height: clamp(320px, 42dvh, 480px);
+  overflow: hidden;
+}
+.rulePhoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  outline: 1px solid color-mix(in oklab, var(--color-on-brand) 20%, transparent);
+  outline-offset: -1px;
+}
+
+/* ============================================================
+   MATRIX · The signature: a living table, the row is the scale,
+   the column is the result, the crossing lights up in navy.
+   The receipt rides beside it on the tinted well.
+   ============================================================ */
+.matrix {
+  padding-block: var(--section-gap);
+}
+.matrix .head {
+  margin-bottom: var(--space-2xl);
+}
+.matrixBody {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--gap-columns);
+  align-items: stretch;
+}
+.matrixGrid {
+  grid-column: 1 / 9;
+  min-width: 0;
+  border-top: var(--rule-hair) solid var(--color-rule-strong);
+}
+.matrixHeadRow,
+.matrixRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
+  gap: var(--space-sm);
+  align-items: stretch;
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+.matrixCorner {
+  display: block;
+}
+.colHead {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 var(--space-sm);
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  color: var(--color-ink-2);
+  transition:
+    color var(--dur-short) var(--ease-out),
+    border-color var(--dur-short) var(--ease-out);
+}
+.colHead:hover {
+  color: var(--color-brand);
+}
+.colHead:active {
+  transform: translateY(1px);
+}
+.colHead:disabled,
+.colHead[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+.colHeadActive {
+  color: var(--color-brand);
+  border-bottom-color: var(--color-accent);
+}
+.rowHead {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2xs);
+  min-height: 96px;
+  padding: var(--space-sm) var(--space-2xs) var(--space-sm) 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--dur-short) var(--ease-out);
+}
+.rowHead:hover {
+  background: var(--color-paper-2);
+}
+.rowHead:active {
+  transform: translateY(1px);
+}
+.rowHead:disabled,
+.rowHead[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+.rowTitle {
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-md);
+  line-height: 1.25;
+  color: var(--color-ink);
+}
+.rowHint {
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--color-ink-2);
+}
+.rowHeadActive .rowTitle {
+  color: var(--color-brand);
+}
+.cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  transition: background-color var(--dur-short) var(--ease-out);
+}
+.cellNum {
+  font-family: var(--font-display);
+  font-weight: var(--weight-thin);
+  font-size: var(--text-2xl);
+  line-height: 1;
+  color: var(--color-ink-2);
+}
+.cellActive {
+  background: var(--color-brand);
+}
+.cellActive .cellNum {
+  color: var(--color-on-brand);
+}
+
+/* The receipt: the worked example on a tinted well. */
+.receipt {
+  grid-column: 9 / 13;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-paper-2);
+  padding: var(--space-lg);
+}
+.receiptTitle {
+  color: var(--color-brand);
+}
+.receiptBase {
+  margin-top: var(--space-sm);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-ink-2);
+}
+.receiptBase b {
+  color: var(--color-ink);
+}
+.receiptBonuses {
+  margin: var(--space-lg) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+.receiptBonus {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 44px;
+  padding-block: var(--space-2xs);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+  cursor: pointer;
+}
+.receiptBonus input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+.receiptBonus input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.bonusName {
+  font-size: var(--text-md);
+  color: var(--color-ink);
+}
+.bonusPoints {
+  font-weight: var(--weight-bold);
+  font-size: var(--text-md);
+  color: var(--color-brand);
+}
+.receiptTotal {
+  margin-top: auto;
+  padding-top: var(--space-lg);
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+.receiptTotalNum {
+  font-family: var(--font-display);
+  font-weight: var(--weight-thin);
+  font-size: var(--text-3xl);
+  line-height: 1;
+  color: var(--color-brand);
+}
+.receiptTotalLabel {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.receiptBreakdown {
+  margin-top: var(--space-2xs);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+
+/* ============================================================
+   EARN · Index tabs: the vertical list of activity kinds on
+   columns 1 to 4, the panel with its icon and actions on 5 to 12.
+   ============================================================ */
+.earn {
+  padding-block: var(--section-gap-s);
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+.earn .head {
+  margin-bottom: var(--space-2xl);
+}
+.earnBody {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--gap-columns);
+  align-items: start;
+}
+.earnTabs {
+  grid-column: 1 / 5;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+.earnTabItem {
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+.earnTab {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: var(--space-xs) var(--space-sm);
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-display);
+  font-weight: var(--weight-regular);
+  font-size: var(--text-lg);
+  line-height: 1.25;
+  color: var(--color-ink-2);
+  transition:
+    color var(--dur-short) var(--ease-out),
+    background-color var(--dur-short) var(--ease-out);
+}
+.earnTab:hover {
+  color: var(--color-ink);
+}
+.earnTab:active {
+  transform: translateY(1px);
+}
+.earnTab:disabled,
+.earnTab[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+.earnTabActive {
+  color: var(--color-brand);
+  font-weight: var(--weight-bold);
+  background: var(--color-paper-2);
+}
+.earnPanel {
+  grid-column: 5 / 13;
+  min-width: 0;
+  padding-top: var(--space-sm);
+}
+.earnPanelHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+.earnIcon {
+  color: var(--color-brand);
+  flex-shrink: 0;
+}
+.earnPanelTitle {
+  color: var(--color-brand);
+}
+.earnPanelText {
+  margin-top: var(--space-sm);
+  max-width: 60ch;
+  font-size: var(--text-md);
+  line-height: 1.6;
+  color: var(--color-ink-2);
+}
+.earnActions {
+  margin-top: var(--space-lg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+.earnLink {
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  color: var(--color-link);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--color-rule-strong);
+  transition:
+    color var(--dur-short) var(--ease-out),
+    text-decoration-color var(--dur-short) var(--ease-out);
+}
+.earnLink:hover {
+  color: var(--color-link-hover);
+  text-decoration-color: var(--color-link-hover);
+}
+
+/* ============================================================
+   SUBSCRIBE · The mirrored split: the club photo on columns 1
+   to 5, the head and the VK control on 7 to 13. Mint field.
+   ============================================================ */
+.subscribe {
+  background: var(--color-paper-3);
+  padding-block: var(--space-3xl);
+}
+.subscribeGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--gap-columns);
+  align-items: center;
+}
+.subscribePhoto {
+  margin: 0;
+  min-width: 0;
+  height: clamp(320px, 42dvh, 480px);
+  overflow: hidden;
+}
+.subscribePhoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  outline: 1px solid color-mix(in oklab, var(--color-ink) 8%, transparent);
+  outline-offset: -1px;
+}
+.subscribeText h2 {
+  color: var(--color-brand);
+}
+.subscribeText .lead {
+  color: var(--color-ink-2);
+}
+.subscribeText .btnOutline {
+  margin-top: var(--space-xl);
+}
+
+/* ============================================================
+   REGLAMENT · The document's appendix: the head on 1 to 4, the
+   FAQ rows on 5 to 12, the PE credit on a tinted well, the ask.
+   ============================================================ */
+.reglament {
+  padding-block: var(--section-gap-s);
+}
+.reglamentGrid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--gap-columns);
+}
+.reglamentLeft {
+  grid-column: 1 / 5;
+}
+.reglamentLeft h2 {
+  color: var(--color-brand);
+}
+.faqList {
+  grid-column: 5 / 13;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+.faqItem {
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+.faqButton {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  padding-block: var(--space-sm);
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+}
+.faqButton:active {
+  transform: translateY(1px);
+}
+.faqButton:disabled,
+.faqButton[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+.faqQuestion {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-lg);
+  line-height: 1.3;
+  color: var(--color-ink);
+  transition: color var(--dur-short) var(--ease-out);
+}
+.faqButton:hover .faqQuestion {
+  color: var(--color-link);
+}
+.reglament .chevron {
+  color: var(--color-muted);
+}
+.faqAnswer {
+  max-width: 65ch;
+  padding-bottom: var(--space-lg);
+  font-size: var(--text-md);
+  line-height: 1.55;
+  color: var(--color-ink-2);
+}
+
+/* PE credit: a tinted well, list rows with the point numbers. */
+.peCard {
+  margin-top: var(--space-2xl);
+  background: var(--color-paper-2);
+  padding: var(--space-xl) var(--space-lg);
+}
+.peCard h3 {
+  color: var(--color-brand);
+}
+.peLead {
+  margin-top: var(--space-sm);
+  max-width: 65ch;
+  font-size: var(--text-md);
+  line-height: 1.55;
+  color: var(--color-ink-2);
+}
+.peList {
+  margin: var(--space-lg) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+.peItem {
+  display: grid;
+  grid-template-columns: var(--space-3xl) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-md);
+  padding-block: var(--space-sm);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  color: var(--color-ink-2);
+}
+.pePoint {
+  font-weight: var(--weight-bold);
+  color: var(--color-brand);
+  font-variant-numeric: tabular-nums;
+}
+.peNote {
+  margin-top: var(--space-md);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-ink-2);
+  max-width: 65ch;
+}
+
+/* The ask: one quiet row, the control on the right. */
+.ask {
+  margin-top: var(--space-2xl);
+  padding-top: var(--space-xl);
+  border-top: var(--rule-hair) solid var(--color-rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-columns);
+  flex-wrap: wrap;
+}
+.askText h3 {
+  color: var(--color-brand);
+}
+.askLead {
+  margin-top: var(--space-2xs);
+  font-size: var(--text-md);
+  color: var(--color-ink-2);
+}
+
+/* ============================================================
+   SUMMARY · The close on the deep navy: what the points become,
+   the way into the cabinet, the medals photo on five columns.
+   ============================================================ */
+.summary {
+  background: var(--color-brand-deep);
+  color: var(--color-on-brand);
+  --color-focus: var(--color-accent-on-brand);
+  padding-block: var(--space-3xl);
+}
+.summaryGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--gap-columns);
+  align-items: center;
+}
+.summaryText h2 {
+  color: var(--color-on-brand);
+}
+.summaryActions {
+  margin-top: var(--space-xl);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.summaryPhoto {
+  margin: 0;
+  min-width: 0;
+  height: clamp(320px, 42dvh, 480px);
+  overflow: hidden;
+}
+.summaryPhoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  outline: 1px solid color-mix(in oklab, var(--color-on-brand) 20%, transparent);
+  outline-offset: -1px;
+}
+
+/* ============================================================
+   Below 60rem every composition stacks in reading order.
+   ============================================================ */
+@media (max-width: 60rem) {
+  .heroInner {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    gap: var(--space-xl);
+    padding-block: var(--space-xl);
+  }
+  .heroPhoto {
+    order: 2;
+    height: clamp(280px, 42dvh, 380px);
+  }
+  .heroActions {
+    display: grid;
+    gap: var(--space-sm);
+  }
   .numbersGrid,
+  .earnBody,
+  .reglamentGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .head,
+  .figures,
+  .earnTabs,
+  .earnPanel,
+  .faqList,
+  .reglamentLeft {
+    grid-column: auto;
+  }
+  .figures {
+    margin-top: var(--space-lg);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-lg) var(--space-md);
+  }
+  .figureItem:nth-child(3) {
+    border-left: none;
+    padding-left: 0;
+  }
   .ruleGrid,
-  .matrixBody,
   .subscribeGrid,
   .summaryGrid {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xl);
   }
-
-  .heroMedia,
-  .ruleMedia,
-  .summaryMedia,
-  .subscribeMedia {
-    max-width: 640px;
-  }
-
-  /* на мобильных вкладки-виды активности идут над панелью контента */
-  .earnBody {
+  .matrixBody {
     grid-template-columns: minmax(0, 1fr);
   }
-
+  .matrixGrid,
+  .receipt {
+    grid-column: auto;
+  }
+  .receipt {
+    margin-top: var(--space-lg);
+  }
+  /* The tab list becomes a sideways-scrolling row. */
   .earnTabs {
-    order: -1;
-    flex-direction: row;
+    display: flex;
+    gap: var(--space-sm);
     overflow-x: auto;
-    padding-bottom: 6px;
-    gap: 10px;
-    scrollbar-width: thin;
+    border-top: none;
+    padding-bottom: var(--space-2xs);
+    scroll-snap-type: x proximity;
   }
-
+  .earnTabItem {
+    border-bottom: none;
+    scroll-snap-align: start;
+  }
   .earnTab {
-    width: auto;
+    min-height: 44px;
     white-space: nowrap;
-    padding: 12px 18px;
-    font-size: 12.5px;
+    border: 1px solid var(--color-rule);
+    padding-inline: var(--space-md);
+    font-size: var(--text-md);
   }
-}
-
-@media (max-width: 640px) {
-  .numbersCards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+  .earnTabActive {
+    background: var(--color-paper-2);
+    border-color: var(--color-rule-strong);
   }
-
-  .heroActions,
-  .summaryActions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .heroBtnPrimary,
-  .heroBtnGhost,
-  .earnBtnPrimary,
-  .subscribeBtn,
-  .faqCtaBtn {
-    width: 100%;
-  }
-
-  .faqCta {
+  .ask {
     flex-direction: column;
     align-items: flex-start;
+    gap: var(--space-lg);
   }
 }
 
+/* The ladder restacks for a phone: each row a labelled block. */
+@media (max-width: 48rem) {
+  .ladderTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .ladderTable,
+  .ladderTable tbody,
+  .ladderTable tr,
+  .ladderTable th,
+  .ladderTable td {
+    display: block;
+  }
+  .ladderTable tbody tr {
+    padding-block: var(--space-md);
+    border-bottom: var(--rule-hair) solid var(--color-rule);
+  }
+  .ladderTable tbody th,
+  .ladderTable tbody td {
+    border-bottom: none;
+    padding-block: var(--space-2xs);
+  }
+  .cellThreshold {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-xs);
+  }
+  .cellTier,
+  .cellName,
+  .cellBonus,
+  .cellPrize {
+    padding-left: 0;
+  }
+  .cellTier::before,
+  .cellBonus::before,
+  .cellPrize::before {
+    content: attr(data-label) ": ";
+    font-size: var(--text-sm);
+    font-family: var(--font-body);
+    font-weight: var(--weight-regular);
+    color: var(--color-ink-2);
+  }
+  .rowHint {
+    display: none;
+  }
+  .matrixHeadRow,
+  .matrixRow {
+    grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+    gap: var(--space-2xs);
+  }
+  .cell {
+    min-height: 56px;
+  }
+  .cellNum {
+    font-size: var(--text-lg);
+  }
+  .colHead {
+    font-size: var(--text-sm);
+    padding: 0 var(--space-2xs);
+  }
+  .peItem {
+    grid-template-columns: var(--space-2xl) minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+}
+
+@media (max-width: 40rem) {
+  .figures {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-md);
+  }
+  .figureItem {
+    border-left: none;
+    padding-left: 0;
+    padding-block: var(--space-sm);
+    border-top: var(--rule-hair) solid var(--color-rule);
+  }
+  .figureItem:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
+  .receipt {
+    padding: var(--space-lg) var(--space-md);
+  }
+  .thresholdNum {
+    font-size: var(--text-2xl);
+  }
+}
+
+/* The module's own motions collapse under reduced motion (the shared
+   block in base.css guards the rest of the page tree). */
 @media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.01ms !important;
+  .page *,
+  .page *::before,
+  .page *::after {
     transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
-}
-
-/* Матрица начислений: честная ошибка вместо хардкода */
-.matrixError {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 18px 20px;
-  border-radius: 12px;
-  border: 1px solid rgba(214, 69, 69, 0.35);
-  background: rgba(214, 69, 69, 0.06);
-  font-size: 14px;
-  line-height: 1.5;
-  color: #b93838;
 }

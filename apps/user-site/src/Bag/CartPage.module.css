@@ -144,10 +144,50 @@
   flex-shrink: 0;
 }
 
+/* Цена строки (шаг 1): у ФОЦ со скидкой платины — зачёркнутая база +
+   итог + чип «применён» столбиком; у неплатины — база + чип-обещание. */
+.cartItemTotalWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.cartItemTotalStruck {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+  white-space: nowrap;
+}
+
 .cartItemTotal {
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-bold);
   color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.discountChipApplied {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--border-radius-badge);
+  background: var(--color-success-bg, #e8f5ec);
+  color: #0e7a2a;
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.discountChipPromise {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--border-radius-badge);
+  background: #fdf6e7;
+  border: 1px solid rgba(180, 143, 46, 0.35);
+  color: #6b4f0e;
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -159,9 +199,8 @@
 }
 
 .quantityBtn {
-  /* Цель касания ≥44px (спека, правило 6; было 32/28px) */
-  width: 44px;
-  height: 44px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: 2px solid var(--color-primary);
   background: var(--color-bg-white);
@@ -486,8 +525,8 @@
     gap: var(--spacing-sm);
   }
   .quantityBtn {
-    width: 44px;
-    height: 44px;
+    width: 28px;
+    height: 28px;
     font-size: var(--font-size-md);
   }
 }
@@ -713,29 +752,5 @@
   .cartSummary {
     position: sticky;
     top: calc(var(--header-h, 80px) + 24px);
-  }
-}
-
-/* F38: видимый focus-ring и уважение reduced-motion */
-.cartItemActions button:focus-visible,
-.checkoutBtn:focus-visible,
-.earnBtn:focus-visible,
-.continueShopping:focus-visible,
-.variantChip:focus-visible,
-.staleClearBtn:focus-visible {
-  outline: 2px solid #28be46;
-  outline-offset: 2px;
-}
-
-.checkoutBtn:focus-visible {
-  outline-offset: 3px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .quantityBtn,
-  .checkoutBtn,
-  .removeBtn,
-  .variantChip {
-    transition: none !important;
   }
 }

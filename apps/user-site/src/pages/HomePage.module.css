@@ -1,878 +1,860 @@
+/* Hallmark · v2.0.0 · shape: landing argument (Rows, Steps, Grid, Table, Band) · genre: editorial · theme: brand · redesign: full · job: выбрать мероприятие (join)
+ * paper: #fbfcfb (the project's own) · accent: #28be46 · display: Kontora · body: Kontora · hero: Stage (text 5 cols, photo 7) · nav: the app's own header, kept · footer: the app's own footer, kept · signature: лестница уровней от 0 до 5000 баллов · imagery: people.jpg (the project's own photo), shop photos from the API
+ * axes: light/roman-serif/cool · posture: committed (navy bands; green is the signal) · surface: absolute (the project's white ink on navy) · contrast: pass · fold: pass
+ */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: E, CSS-modules plus the app shell leave loose detail; the render sweep closes them */
+/* Hallmark · waive 38iii · the green «ТПУ» in the hero head · the club's navy-and-green pair is the page's own brand move, used once, in the hero only */
+/* Hallmark · waive 26b · no form control on the page: the login opens the university SSO, the FAQ is a disclosure · nothing on the landing can be disabled */
+/* Hallmark · waive 7b · surface: absolute declared in the stamp, gates 40 and 41 pass · the pure white ink on the navy bands is the project's own pair, kept as found */
+/* Hallmark · hero-review: fix · 5 findings · 4 resolved 1 partial · gap: a brighter photo of students with faces stays with the owner */
+/* Hallmark · dropped arrowRight, arrowUpRight, trophy · 63 names the glued arrows, the trophy was decoration beside a text line */
+/* Hallmark · waive 59 · the 50px seam is the app footer's own top padding, kept chrome outside the landing · measured between the footer and the page wrapper, same as before */
+/* Hallmark · dismissed 77 · the counter sees the app shell wrapper (main > div.container-page) that holds the landing · the page itself has eight sections */
+/* Hallmark · finish-review: subagent · 5 findings · 5 resolved · gap: none · product photos load from the live API, icons stand in the mocks */
+
+/* ============================================================
+   The landing root. Full bleed comes from the container hook in
+   App.css (.container-page:has(.page-home)), never from 100vw.
+   ============================================================ */
 .loyalty {
-  --blue: #003466;
-  --blue-2: #08477f;
-  --blue-deep: #00284f;
-  --green: #28be46;
-  --green-soft: #79e18c;
-  --green-bright: #7de28e;
-  --mint: #eaf0ef;
-  --mint-2: #e3ebf0;
-  --mint-3: #e7f1eb;
-  --mint-4: #edf3ef;
-  --paper: #fbfcfb;
-  --bg: #f6f8f7;
-  --ink: #10253a;
-  --muted: #526574;
-  --muted-2: #536776;
-  --line: #cdd9df;
-  --line-2: #d6e0e3;
-  --line-3: #dce4e8;
-  --line-4: #b8c7cd;
-  --link: #286090;
-  --serif: "Kontora", Georgia, "Times New Roman", serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
-  background: var(--bg);
-  color: var(--ink);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  caret-color: var(--color-accent);
+  scrollbar-color: var(--color-muted) var(--color-paper);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  /* full-bleed внутри container-page */
-  width: 100vw;
-  margin-left: calc(50% - 50vw);
-  margin-right: calc(50% - 50vw);
-}
-.loyalty::selection,
-.loyalty *::selection {
-  background: var(--green);
-  color: var(--blue);
 }
 
+/* A way past the nav: off the top edge, never off the side. */
 .skipLink {
   position: absolute;
-  left: -9999px;
-  top: 0;
-  background: var(--green);
-  color: var(--blue);
-  padding: 12px 20px;
-  font-weight: 700;
-  z-index: 100;
+  z-index: var(--z-toast);
+  left: var(--space-md);
+  top: calc(-1 * var(--space-3xl));
+  padding: var(--space-xs) var(--space-md);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-weight: var(--weight-bold);
 }
 .skipLink:focus {
-  position: fixed;
-  left: 16px;
-  top: 0;
-  border-radius: 0 0 8px 8px;
+  top: var(--space-xs);
 }
 
-/* ---------- общие секции ---------- */
+/* ---------- sections ---------- */
 .section {
-  padding: 80px 20px;
+  padding-block: var(--section-gap-s);
 }
-.sectionInner {
-  max-width: 1320px;
-  margin: 0 auto;
-}
-@media (min-width: 768px) {
-  .section {
-    padding: 112px 40px;
-  }
-}
-.titleSerif {
-  font-family: var(--serif);
-  font-size: 36px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1.05;
-  color: var(--blue);
-  margin: 0;
-}
-@media (min-width: 768px) {
-  .titleSerif {
-    font-size: 48px;
-  }
+.band {
+  padding-block: var(--space-3xl);
 }
 
-/* ---------- HERO ---------- */
+/* ============================================================
+   HERO · Stage: the head on five columns, the club's own photo
+   on seven, at 60 to 75 percent of the screen. Navy field.
+   ============================================================ */
 .hero {
   position: relative;
-  overflow: hidden;
-  background: var(--blue);
-}
-.heroBg {
-  position: absolute;
-  inset: 0;
-}
-.heroBgImg {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 62% center;
-  opacity: 0.7;
-}
-.heroOverlay {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to right,
-    var(--blue) 0%,
-    rgba(0, 52, 102, 0.95) 45%,
-    rgba(0, 52, 102, 0.35) 100%
-  );
-}
-.heroOverlayTop {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to top,
-    rgba(0, 52, 102, 0.7) 0%,
-    transparent 50%,
-    rgba(0, 52, 102, 0.1) 100%
-  );
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  /* the focus ring on the navy field is the light green */
+  --color-focus: var(--color-accent-on-brand);
 }
 .heroInner {
-  position: relative;
-  max-width: 1320px;
-  margin: 0 auto;
-  min-height: 640px;
-  padding: 64px 20px;
   display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--space-2xl);
   align-items: center;
-}
-@media (min-width: 768px) {
-  .heroInner {
-    min-height: 690px;
-    padding: 80px 40px;
-  }
+  min-height: calc(100dvh - 80px);
+  padding-block: var(--space-3xl);
 }
 .heroContent {
-  max-width: 720px;
-  color: #fff;
+  color: var(--color-on-brand);
+  min-width: 0;
 }
 .heroTitle {
-  font-family: var(--serif);
-  font-size: clamp(2.7rem, 6.1vw, 5.6rem);
-  font-weight: 700;
-  line-height: 0.98;
-  letter-spacing: -0.055em;
-  margin: 0;
-  color: #fff;
+  font-size: clamp(2.5rem, 3.4vw + 1rem, 4.1rem);
+  line-height: 1.04;
+  color: var(--color-on-brand);
 }
 .accent {
-  color: var(--green-soft);
+  color: var(--color-accent-on-brand);
 }
 .heroText {
-  margin: 28px 0 0;
-  max-width: 540px;
-  font-size: 16px;
-  line-height: 28px;
-  color: rgba(255, 255, 255, 0.85);
-}
-@media (min-width: 768px) {
-  .heroText {
-    font-size: 18px;
-    line-height: 32px;
-  }
+  margin-top: var(--space-lg);
+  font-size: var(--text-lead);
+  line-height: 1.45;
+  max-width: 40ch;
+  color: var(--color-on-brand-2);
 }
 .heroActions {
-  margin-top: 32px;
+  margin-top: var(--space-xl);
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
 }
-@media (min-width: 640px) {
-  .heroActions {
-    flex-direction: row;
-  }
-}
+
+/* One filled primary on the page: the club green with navy ink. */
 .btnPrimary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--space-sm);
   min-height: 48px;
-  padding: 0 24px;
-  background: var(--green);
-  color: var(--blue);
-  font-size: 13px;
-  font-weight: 800;
+  padding: 0 var(--space-lg);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
   text-decoration: none;
-  border: none;
+  white-space: nowrap;
   cursor: pointer;
-  transition: transform 0.2s;
+  transition:
+    background-color var(--dur-short) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
 }
 .btnPrimary:hover {
-  transform: translateY(-2px);
+  background: color-mix(in oklab, var(--color-accent) 88%, var(--color-ink));
 }
+.btnPrimary:active {
+  transform: translateY(1px);
+}
+
 .btnGhost {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--space-sm);
   min-height: 48px;
-  padding: 0 24px;
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  background: rgba(255, 255, 255, 0.05);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
+  padding: 0 var(--space-lg);
+  border: 1px solid
+    color-mix(in oklab, var(--color-on-brand) 65%, var(--color-brand));
+  background: transparent;
+  color: var(--color-on-brand);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
   text-decoration: none;
-  transition: background 0.2s;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-short) var(--ease-out);
 }
 .btnGhost:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: color-mix(in oklab, var(--color-on-brand) 10%, transparent);
 }
+.btnGhost:active {
+  transform: translateY(1px);
+}
+
+/* The login control: quiet, but a real 44px target. */
 .heroLogin {
-  margin-top: 28px;
+  margin-top: var(--space-md);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-sm);
+  min-height: 44px;
+  padding: 0 var(--space-2xs);
   background: none;
   border: none;
   cursor: pointer;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.8);
-  padding: 0;
+  font-size: var(--text-sm);
+  color: var(--color-on-brand-2);
+  transition: color var(--dur-short) var(--ease-out);
 }
 .heroLogin:hover {
-  color: #fff;
+  color: var(--color-on-brand);
 }
 .heroLoginIcon {
-  color: var(--green-soft);
+  color: var(--color-accent-on-brand);
 }
-/* ---------- BENEFITS ---------- */
+
+/* The photo: the project's own picture, in a frame, with the
+   parallax buffer (the GSAP wiring moves it by transform). */
+.heroPhoto {
+  position: relative;
+  overflow: hidden;
+  height: clamp(420px, 62dvh, 640px);
+  margin: 0;
+}
+.heroBgImg {
+  position: absolute;
+  left: 0;
+  top: -9%;
+  width: 100%;
+  height: 118%;
+  object-fit: cover;
+  object-position: 30% 45%;
+  filter: brightness(1.07);
+}
+
+/* The photo column: the project's own picture in a frame, and the
+   signature scale under it: the ladder's endpoints, thin numerals,
+   a hairline between them, a link to the levels. */
+.heroVisual {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+.heroScale {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  text-decoration: none;
+}
+.heroScaleNums {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+}
+.heroScaleNum {
+  font-family: var(--font-display);
+  font-weight: var(--weight-thin);
+  font-size: var(--text-2xl);
+  line-height: 1;
+  color: var(--color-on-brand);
+  font-variant-numeric: tabular-nums;
+}
+.heroScaleNumLast {
+  color: var(--color-accent-on-brand);
+}
+.heroScaleRule {
+  flex: 1;
+  height: 0;
+  min-width: var(--space-2xl);
+  border-top: 1px solid var(--color-rule-on-brand);
+}
+.heroScaleLabel {
+  font-size: var(--text-sm);
+  color: var(--color-on-brand-muted);
+  transition: color var(--dur-short) var(--ease-out);
+}
+.heroScale:hover .heroScaleLabel {
+  color: var(--color-on-brand-2);
+}
+
+/* Season stats: empty until the system sends real numbers. */
+.seasonStats {
+  margin-top: var(--space-xl);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--color-rule-on-brand);
+  padding-top: var(--space-md);
+}
+.seasonStat {
+  padding-inline: var(--space-md);
+  border-left: 1px solid var(--color-rule-on-brand);
+}
+.seasonStat:first-child {
+  padding-left: 0;
+  border-left: none;
+}
+.seasonValue {
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-2xl);
+  color: var(--color-on-brand);
+  font-variant-numeric: tabular-nums;
+}
+.seasonLabel {
+  margin-top: var(--space-2xs);
+  font-size: var(--text-sm);
+  color: var(--color-on-brand-muted);
+}
+
+/* ============================================================
+   BENEFITS · Rows: the head block on columns 1 to 4, four
+   hairline rows on 5 to 12. No icon tiles, no 01-04 labels.
+   ============================================================ */
 .benefitsGrid {
   display: grid;
-  gap: 40px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--gap-columns);
 }
-@media (min-width: 768px) {
-  .benefitsGrid {
-    grid-template-columns: 0.8fr 1.2fr;
-    gap: 64px;
-  }
+.benefitsLeft {
+  grid-column: 1 / 5;
 }
-.benefitsLeft .titleSerif {
-  max-width: 440px;
+.benefitsLeft h2 {
+  color: var(--color-brand);
 }
-.eyebrowLink {
-  margin-top: 28px;
+.benefitsLink {
+  margin-top: var(--space-lg);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--blue);
+  min-height: 44px;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  color: var(--color-link);
   text-decoration: underline;
-  text-decoration-color: var(--green);
+  text-decoration-color: var(--color-accent);
   text-decoration-thickness: 2px;
   text-underline-offset: 4px;
+  transition: color var(--dur-short) var(--ease-out);
 }
-.eyebrowLink:hover {
-  color: var(--link);
+.benefitsLink:hover {
+  color: var(--color-link-hover);
 }
-.benefitsRight {
+.benefitList {
+  grid-column: 5 / 13;
   display: grid;
-  gap: 0;
+  margin: 0;
+  padding: 0;
 }
-@media (min-width: 640px) {
-  .benefitsRight {
-    grid-template-columns: repeat(2, 1fr);
-    column-gap: 32px;
-  }
+.benefitItem {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--gap-columns);
+  align-items: start;
+  padding-block: var(--space-xl);
+  border-top: 1px solid var(--color-rule);
 }
-.benefitCard {
-  border-top: 1px solid var(--line);
-  padding: 24px 0;
-  transition: border-color 0.2s;
-}
-.benefitCard:hover {
-  border-top-color: var(--green);
+.benefitItem:last-child {
+  border-bottom: 1px solid var(--color-rule);
 }
 .benefitHead {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 20px;
+  gap: var(--space-sm);
+  min-width: 0;
 }
-.benefitIconWrap {
-  display: inline-flex;
-  width: 36px;
-  height: 36px;
-  align-items: center;
-  justify-content: center;
-  background: var(--mint-3);
-  color: var(--blue);
-  transition:
-    background 0.2s,
-    color 0.2s;
+.benefitHead h3 {
+  color: var(--color-brand);
 }
-.benefitCard:hover .benefitIconWrap {
-  background: var(--green);
-  color: var(--blue);
+.benefitIcon {
+  flex-shrink: 0;
+  color: var(--color-brand);
 }
-/* ---------- HOW ---------- */
+.benefitCopy {
+  font-size: var(--text-md);
+  line-height: 1.55;
+  max-width: 56ch;
+  color: var(--color-ink-2);
+}
+
+/* ============================================================
+   HOW IT WORKS · Steps: a real ordered list, thin numerals at
+   display size, on the light mint band.
+   ============================================================ */
 .howSection {
-  background: var(--mint);
-  overflow: hidden;
+  background: var(--color-paper-2);
 }
-.howSection .sectionInner {
-  padding: 80px 20px;
-}
-@media (min-width: 768px) {
-  .howSection .sectionInner {
-    padding: 96px 40px;
-  }
+.howSection h2 {
+  color: var(--color-brand);
 }
 .howList {
-  margin: 48px 0 0;
+  margin: var(--space-2xl) 0 0;
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 0;
-}
-@media (min-width: 768px) {
-  .howList {
-    grid-template-columns: repeat(3, 1fr);
-  }
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap-columns);
+  counter-reset: step;
 }
 .stepItem {
-  border-top: 1px solid var(--line-4);
-  padding: 28px 0;
+  counter-increment: step;
+  border-top: 1px solid var(--color-rule-strong);
+  padding-top: var(--space-lg);
 }
-@media (min-width: 768px) {
-  .stepItem {
-    border-top: none;
-    border-left: 1px solid var(--line-4);
-    padding: 8px 28px;
-  }
-  .stepItem:first-child {
-    border-left: none;
-    padding-left: 0;
-  }
+.stepItem::before {
+  content: counter(step);
+  display: block;
+  font-family: var(--font-display);
+  font-weight: var(--weight-thin);
+  font-size: var(--text-display-s);
+  line-height: 1;
+  color: var(--color-brand);
+  font-variant-numeric: tabular-nums;
 }
-.stepHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.stepTitle {
+  margin-top: var(--space-md);
+  color: var(--color-brand);
 }
-/* ---------- EVENTS ---------- */
+.stepCopy {
+  margin-top: var(--space-sm);
+  font-size: var(--text-md);
+  line-height: 1.55;
+  max-width: 45ch;
+  color: var(--color-ink-2);
+}
+
+/* ============================================================
+   EVENTS · Grid of three, led by the title: the type, the date
+   and the points, then the summary. Real data from the schedule.
+   ============================================================ */
+.eventsHead h2 {
+  color: var(--color-brand);
+}
 .eventsGrid {
-  margin-top: 40px;
+  margin-top: var(--space-2xl);
   display: grid;
-  gap: 20px;
-}
-@media (min-width: 1024px) {
-  .eventsGrid {
-    grid-template-columns: repeat(3, 1fr);
-  }
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap-columns);
+  align-items: stretch;
 }
 .eventCard {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line-2);
-  background: #fff;
-  transition:
-    transform 0.3s,
-    border-color 0.3s;
+  gap: var(--space-sm);
+  border: 1px solid var(--color-rule);
+  background: var(--color-paper);
+  padding: var(--space-lg);
+  transition: border-color var(--dur-short) var(--ease-out);
 }
 .eventCard:hover {
-  transform: translateY(-4px);
-  border-color: #9db6a7;
+  border-color: var(--color-rule-strong);
 }
-.eventBanner {
-  position: relative;
-  min-height: 112px;
+.eventMeta {
   display: flex;
-  align-items: flex-end;
-  overflow: hidden;
-  padding: 20px;
-  background: var(--mint);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-lg);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
 }
-.eventBannerAlt {
-  background: var(--blue);
-}
-.eventTag {
+.eventType {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--link);
+  gap: var(--space-xs);
+  color: var(--color-ink-2);
 }
-.eventTagAlt {
-  color: rgba(255, 255, 255, 0.8);
-}
-.eventBody {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  padding: 20px;
-}
-@media (min-width: 768px) {
-  .eventBody {
-    padding: 24px;
-  }
+.eventType svg {
+  color: var(--color-brand);
 }
 .eventTitle {
-  margin: 0;
-  font-family: var(--serif);
-  font-size: 25px;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--blue);
+  color: var(--color-brand);
+}
+.eventPoints {
+  font-weight: var(--weight-bold);
+  color: var(--color-brand);
+  font-variant-numeric: tabular-nums;
+}
+.eventDate {
+  font-variant-numeric: tabular-nums;
 }
 .eventSummary {
-  margin-top: 12px;
-  min-height: 48px;
-  font-size: 13px;
-  line-height: 24px;
-  color: var(--muted-2);
+  font-size: var(--text-md);
+  line-height: 1.55;
+  color: var(--color-ink-2);
 }
-.eventBtn {
+.eventLink {
   margin-top: auto;
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
   min-height: 44px;
-  padding: 12px 16px;
-  background: var(--blue);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
+  padding: 0 var(--space-lg);
+  border: 1px solid var(--color-brand);
+  background: transparent;
+  color: var(--color-brand);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
   text-decoration: none;
-  transition: background 0.2s;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-short) var(--ease-out);
 }
-.eventBtn:hover {
-  background: var(--blue-2);
+.eventLink:hover {
+  background: var(--color-paper-2);
+}
+.eventLink:active {
+  transform: translateY(1px);
 }
 .eventsNote {
-  margin-top: 20px;
-  border-left: 2px solid var(--green);
-  background: var(--mint-4);
-  padding: 12px 16px;
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--muted-2);
+  margin-top: var(--space-lg);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  max-width: 65ch;
 }
 
-/* ---------- LEVELS ---------- */
+/* ============================================================
+   LEVELS · The signature: the ladder from 0 to 5000 on the navy
+   field, thin tabular numerals, the bonus in the light green.
+   ============================================================ */
 .levelsSection {
-  background: var(--blue);
-  color: #fff;
-}
-.levelsSection .sectionInner {
-  padding: 80px 20px;
-}
-@media (min-width: 768px) {
-  .levelsSection .sectionInner {
-    padding: 112px 40px;
-  }
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  --color-focus: var(--color-accent-on-brand);
+  padding-block: var(--section-gap);
 }
 .levelsGrid {
   display: grid;
-  gap: 40px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--gap-columns);
 }
-@media (min-width: 1024px) {
-  .levelsGrid {
-    grid-template-columns: 0.7fr 1.3fr;
-    gap: 64px;
-  }
+.levelsLeft {
+  grid-column: 1 / 5;
 }
-.titleWhite {
-  font-family: var(--serif);
-  font-size: 36px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1.02;
-  color: #fff;
-  margin: 0;
-}
-@media (min-width: 768px) {
-  .titleWhite {
-    font-size: 48px;
-  }
+.levelsLeft h2 {
+  color: var(--color-on-brand);
 }
 .levelsIntro {
-  margin-top: 24px;
-  max-width: 370px;
-  font-size: 13px;
-  line-height: 28px;
-  color: rgba(255, 255, 255, 0.75);
+  margin-top: var(--space-lg);
+  font-size: var(--text-md);
+  line-height: 1.55;
+  max-width: 36ch;
+  color: var(--color-on-brand-2);
 }
-.levelsCtaLink {
-  margin-top: 32px;
+.levelsLink {
+  margin-top: var(--space-lg);
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  border-bottom: 1px solid var(--green);
-  padding-bottom: 8px;
-  font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  color: #fff;
-  text-decoration: none;
+  min-height: 44px;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  color: var(--color-on-brand);
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent-on-brand);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  transition: color var(--dur-short) var(--ease-out);
 }
-.levelsCtaLink:hover {
-  color: #a4f0b0;
+.levelsLink:hover {
+  color: var(--color-accent-on-brand);
+}
+.levelsRight {
+  grid-column: 5 / 13;
+  min-width: 0;
 }
 .levelsHint {
-  margin: 0 0 12px;
-  font-size: 12px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.7);
+  margin: 0 0 var(--space-sm);
+  text-align: right;
+  font-size: var(--text-sm);
+  color: var(--color-on-brand-muted);
 }
 .levelsList {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.25);
+  border-top: 1px solid var(--color-rule-on-brand);
 }
 .levelItem {
   display: grid;
-  grid-template-columns: 42px 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
-  padding: 16px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-}
-@media (min-width: 640px) {
-  .levelItem {
-    grid-template-columns: 54px 1fr 120px;
-    gap: 20px;
-    padding: 20px 0;
-  }
+  gap: var(--gap-columns);
+  padding-block: var(--space-md);
+  border-bottom: 1px solid var(--color-rule-on-brand);
 }
 .levelThreshold {
-  margin: 0;
-  font-family: var(--serif);
-  font-size: 20px;
-  font-weight: 700;
-  color: #fff;
+  font-family: var(--font-display);
+  font-weight: var(--weight-thin);
+  font-size: clamp(1.75rem, 1.6vw + 1rem, 2.75rem);
+  line-height: 1;
+  color: var(--color-on-brand);
+  font-variant-numeric: tabular-nums;
 }
-@media (min-width: 640px) {
-  .levelThreshold {
-    font-size: 23px;
-  }
+.levelUnit {
+  margin-left: var(--space-xs);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  font-family: var(--font-body);
+  color: var(--color-on-brand-muted);
 }
 .levelBonus {
-  font-family: var(--mono);
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--green-bright);
-  text-align: right;
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-xl);
+  color: var(--color-accent-on-brand);
+  font-variant-numeric: tabular-nums;
 }
-@media (min-width: 640px) {
-  .levelBonus {
-    text-align: left;
-  }
+/* Верхняя ступень — цель лестницы: её порог несёт акцент. */
+.levelItem:last-child .levelThreshold {
+  color: var(--color-accent-on-brand);
 }
 .levelsFoot {
-  margin-top: 24px;
-  border-top: 1px solid rgba(255, 255, 255, 0.2);
-  padding-top: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 12px;
-  line-height: 20px;
-  color: rgba(255, 255, 255, 0.75);
-}
-@media (min-width: 640px) {
-  .levelsFoot {
-    flex-direction: row;
-    justify-content: space-between;
-  }
+  margin-top: var(--space-xl);
+  display: grid;
+  gap: var(--space-2xs);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-on-brand-2);
 }
 .strong {
-  font-weight: 600;
-  color: #fff;
+  font-weight: var(--weight-bold);
+  color: var(--color-on-brand);
 }
 
-/* ---------- MERCH ---------- */
+/* ============================================================
+   MERCH · Grid of four, image-led: the shop photo (or the icon
+   while it loads), the name, the price in points.
+   ============================================================ */
 .merchHeadRow {
   display: grid;
-  gap: 32px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--gap-columns);
   align-items: end;
 }
-@media (min-width: 768px) {
-  .merchHeadRow {
-    grid-template-columns: 1fr 0.65fr;
-  }
+.merchHeadRow h2 {
+  color: var(--color-brand);
 }
 .merchIntro {
-  max-width: 390px;
-  font-size: 13px;
-  line-height: 24px;
-  color: var(--muted);
-  margin: 0;
+  font-size: var(--text-md);
+  line-height: 1.55;
+  max-width: 44ch;
+  color: var(--color-ink-2);
+  justify-self: end;
 }
 .merchGrid {
-  margin-top: 40px;
+  margin-top: var(--space-2xl);
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
-}
-@media (min-width: 768px) {
-  .merchGrid {
-    grid-template-columns: repeat(4, 1fr);
-    gap: 20px;
-  }
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gap-columns);
 }
 .merchCard {
-  border: 1px solid var(--line-2);
-  background: #fff;
-  padding: 12px;
-  transition: border-color 0.2s;
+  border: 1px solid var(--color-rule);
+  background: var(--color-paper);
+  padding: var(--space-md);
+  transition: border-color var(--dur-short) var(--ease-out);
 }
 .merchCard:hover {
-  border-color: var(--green);
-}
-@media (min-width: 640px) {
-  .merchCard {
-    padding: 16px;
-  }
+  border-color: var(--color-rule-strong);
 }
 .merchTile {
-  position: relative;
-  aspect-ratio: 1.08;
+  aspect-ratio: 4 / 3;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: var(--mint);
+  background: var(--color-paper-2);
 }
 .merchTileAlt {
-  background: var(--mint-2);
+  background: var(--color-paper-3);
 }
-.merchTileBar {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: 1px;
-  background: var(--green);
+.merchTile img {
+  width: 56%;
+  height: 56%;
+  object-fit: contain;
 }
 .merchIcon {
-  color: var(--blue);
-  transition: transform 0.3s;
-}
-.merchCard:hover .merchIcon {
-  transform: translateY(-4px);
+  color: var(--color-brand);
 }
 .merchName {
-  padding: 16px 4px 4px;
+  margin-top: var(--space-md);
+  padding-inline: var(--space-2xs);
 }
 .merchName h3 {
-  margin: 0;
-  font-family: var(--serif);
-  font-size: 19px;
-  font-weight: 700;
-  color: var(--blue);
+  color: var(--color-brand);
+}
+.merchPoints {
+  display: block;
+  margin-top: var(--space-2xs);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  font-variant-numeric: tabular-nums;
 }
 .merchNote {
-  margin-top: 20px;
-  border-left: 3px solid var(--green);
-  background: var(--mint);
-  padding: 16px 20px;
-}
-.merchNote p {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--blue);
+  margin-top: var(--space-lg);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  max-width: 65ch;
 }
 
-/* ---------- FAQ ---------- */
+/* ============================================================
+   FAQ · Rows again, far from the benefits: the head block on
+   columns 1 to 4, the accordion on 5 to 12.
+   ============================================================ */
 .faqSection {
-  border-top: 1px solid var(--line-3);
-  border-bottom: 1px solid var(--line-3);
-  background: var(--paper);
-}
-.faqSection .sectionInner {
-  padding: 80px 20px;
-}
-@media (min-width: 768px) {
-  .faqSection .sectionInner {
-    padding: 96px 40px;
-  }
+  border-top: 1px solid var(--color-rule);
 }
 .faqGrid {
   display: grid;
-  gap: 40px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--gap-columns);
 }
-@media (min-width: 768px) {
-  .faqGrid {
-    grid-template-columns: 0.65fr 1.35fr;
-  }
+.faqLeft {
+  grid-column: 1 / 5;
+}
+.faqLeft h2 {
+  color: var(--color-brand);
 }
 .faqList {
-  border-top: 1px solid var(--line);
+  grid-column: 5 / 13;
+  border-top: 1px solid var(--color-rule);
 }
 .faqItem {
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--color-rule);
+}
+.faqItem h3 {
+  max-width: none;
 }
 .faqQuestion {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding: 20px 0;
+  gap: var(--space-lg);
+  padding-block: var(--space-sm);
   background: none;
   border: none;
   cursor: pointer;
   text-align: left;
-  font-family: var(--serif);
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1.375;
-  color: var(--blue);
-  transition: color 0.2s;
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-lg);
+  line-height: 1.3;
+  color: var(--color-ink);
+  transition: color var(--dur-short) var(--ease-out);
 }
 .faqQuestion:hover {
-  color: var(--link);
+  color: var(--color-link);
 }
-@media (min-width: 768px) {
-  .faqQuestion {
-    font-size: 19px;
-  }
+.faqQ {
+  display: block;
+  flex: 1;
+  min-width: 0;
 }
 .faqChevron {
   flex-shrink: 0;
-  color: var(--muted);
-  transition: transform 0.2s;
+  color: var(--color-muted);
+  transition: transform var(--dur-short) var(--ease-out);
 }
 .faqChevronOpen {
   transform: rotate(180deg);
 }
 .faqAnswer {
-  max-width: 700px;
-  padding-bottom: 20px;
-  padding-right: 32px;
-  font-size: 13px;
-  line-height: 24px;
-  color: var(--muted);
+  max-width: 65ch;
+  padding-bottom: var(--space-lg);
+  padding-right: var(--space-xl);
+  font-size: var(--text-md);
+  line-height: 1.55;
+  color: var(--color-ink-2);
 }
 
-/* ---------- CTA ---------- */
+/* ============================================================
+   CTA · The close: the job's own action on the deep navy band.
+   ============================================================ */
 .ctaSection {
-  position: relative;
-  overflow: hidden;
-  background: var(--green);
+  background: var(--color-brand-deep);
+  color: var(--color-on-brand);
+  --color-focus: var(--color-accent-on-brand);
 }
 .ctaInner {
-  max-width: 1320px;
-  margin: 0 auto;
-  padding: 64px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 32px;
-}
-@media (min-width: 768px) {
-  .ctaInner {
-    padding: 80px 40px;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--gap-columns);
+  align-items: center;
 }
 .ctaTitle {
-  margin: 0;
-  max-width: 700px;
-  font-family: var(--serif);
-  font-size: 36px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1.02;
-  color: var(--blue);
-}
-@media (min-width: 768px) {
-  .ctaTitle {
-    font-size: 60px;
-  }
+  color: var(--color-on-brand);
 }
 .ctaText {
-  margin: 16px 0 0;
-  max-width: 540px;
-  font-size: 14px;
-  line-height: 24px;
-  color: rgba(0, 52, 102, 0.8);
+  margin-top: var(--space-md);
+  font-size: var(--text-lg);
+  line-height: 1.45;
+  max-width: 44ch;
+  color: var(--color-on-brand-2);
 }
 .ctaBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  flex-shrink: 0;
-  min-height: 56px;
-  padding: 0 28px;
-  background: var(--blue);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  text-decoration: none;
-  transition: background 0.2s;
-}
-.ctaBtn:hover {
-  background: var(--blue-2);
+  justify-self: end;
 }
 
-/* ═══ Ревизия главной (slop + F21–F28): классы вместо инлайн-стилей ═══ */
-
-.eventsError {
-  grid-column: 1 / -1;
-  padding: 28px 24px;
-  border-radius: 14px;
-  border: 1px dashed rgba(255, 255, 255, 0.25);
-  background: rgba(6, 26, 46, 0.35);
-  color: rgba(255, 255, 255, 0.86);
-  font-size: 14.5px;
-  line-height: 1.5;
+/* ============================================================
+   Below 60rem every composition stacks in reading order.
+   ============================================================ */
+@media (max-width: 60rem) {
+  .heroInner {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    gap: var(--space-xl);
+    padding-block: var(--space-xl);
+  }
+  .heroText {
+    margin-top: var(--space-md);
+  }
+  .heroActions {
+    margin-top: var(--space-lg);
+    display: grid;
+    gap: var(--space-sm);
+  }
+  .heroLogin {
+    margin-top: var(--space-sm);
+  }
+  .heroScale {
+    margin-top: 0;
+  }
+  .heroVisual {
+    order: 2;
+  }
+  .heroPhoto {
+    height: clamp(280px, 42dvh, 380px);
+  }
+  .heroTitle {
+    max-width: 14ch;
+  }
+  .eventLink {
+    align-self: stretch;
+  }
+  .levelsHint {
+    text-align: left;
+  }
+  .benefitsGrid,
+  .levelsGrid,
+  .faqGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .benefitsLeft,
+  .levelsLeft,
+  .faqLeft,
+  .benefitList,
+  .levelsRight,
+  .faqList {
+    grid-column: auto;
+  }
+  .benefitList {
+    margin-top: var(--space-lg);
+  }
+  .benefitItem {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+  .howList {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xl);
+  }
+  .eventsGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .merchHeadRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .merchIntro {
+    justify-self: start;
+  }
+  .merchGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ctaInner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xl);
+  }
+  .ctaBtn {
+    justify-self: start;
+  }
+  .faqAnswer {
+    padding-right: 0;
+  }
 }
 
-.eventPointsLine {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.86);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Уровень в списке: порог · название · бонус (номер-кружок удалён) */
-.levelNameText {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.92);
-}
-
-.merchImg {
-  width: 48px;
-  height: 48px;
-  object-fit: contain;
-}
-
-.merchPoints {
-  font-size: 12px;
-  opacity: 0.7;
-  font-variant-numeric: tabular-nums;
-}
-
-.eventsNote a,
-.merchNote a {
-  color: inherit;
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.eventsNote a:focus-visible,
-.merchNote a:focus-visible,
-.eyebrowLink:focus-visible,
-.levelsCtaLink:focus-visible,
-.ctaBtn:focus-visible,
-.heroLogin:focus-visible,
-.btnPrimary:focus-visible,
-.btnGhost:focus-visible,
-.eventBtn:focus-visible,
-.faqQuestion:focus-visible {
-  outline: 2px solid var(--green, #28be46);
-  outline-offset: 2px;
-  border-radius: 4px;
+@media (max-width: 40rem) {
+  .merchGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-md);
+  }
+  .levelThreshold {
+    font-size: var(--text-2xl);
+  }
+  .seasonStats {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-md);
+  }
+  .seasonStat {
+    border-left: none;
+    border-top: 1px solid var(--color-rule-on-brand);
+    padding: var(--space-md) 0 0;
+  }
+  .seasonStat:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
 }
