@@ -168,7 +168,8 @@ model Event {
   participantPoints    Int      @default(0)
   fanPoints            Int      @default(0)
   maxParticipants      Int?
-  price                Int      @default(0)
+  // Вопрос 1 аудита: поле price УДАЛЕНО — участие во всех мероприятиях
+  // вуза бесплатное, оплата не собирается (schema-diff миграция, см. MIGRATION_STEPS).
   duration             String?
   // ВНИМАНИЕ: это СЛОЖНОСТЬ мероприятия («Любительский»/«Средний»),
   // НЕ уровень программы «Сибирские львы» (model Level). Совпадение имён
@@ -339,9 +340,10 @@ model Color {
 
 // ─── Этап 3: Вариант товара — носитель остатка (D16, §3.5) ──────────────────
 // Цена и баллы — на товаре, СКЛАД — на варианте. Уникальность (товар, размер,
-// цвет): один размер×цвет на товар не дублируется. CHECK (stock ≥ 0) — в
-// SQL-миграции Э3. Цвет может отсутствовать (NULL) — «пара (товар, размер,
-// без цвета)» тоже уникальна (UNIQUE NULLS NOT DISTINCT в SQL-миграции).
+// цвет): один размер×цвет на товар не дублируется. CHECK (stock ≥ 0) и
+// уникальность пары «без цвета» — частичный индекс в SQL-миграции
+// 20261220100500 (правило §11: Prisma DSL этого не умеет; NULL ≠ NULL
+// в Postgres — обычный UNIQUE пары с NULL-цветом их не видит, П2 аудита).
 model ShopItemVariant {
   id        Int      @id @default(autoincrement())
   itemId    Int
@@ -363,15 +365,17 @@ model ShopItemVariant {
   @@index([itemId])
 }
 
-// B-020 (ТЗ): справочник статусов заказа — жизненный цикл
-// pending → processing → preparing → ready → picked_up → completed,
-// терминальные: cancelled, refunded. Переходы валидирует OrderAggregate.
-// Этап 5, решение К4 (аудит §8): 8 кодов — канон (план §3.6 переписан):
-// cancelled = отмена пользователем из pending (D8);
-// refunded  = админ-отмена с возвратом баллов из processing/preparing/ready (D20).
+// B-020 (ТЗ): справочник статусов заказа — жизненный цикл из 5 статусов
+// (вопрос 5 аудита, выдача «из рук в руки»):
+//   pending → preparing → ready → completed; нетерминальные → cancelled.
+// Убраны processing/picked_up/refunded. Кто отменил и почему — в
+// OrderStatusHistory (changedById/reason), не в статусе: студент в любом
+// случае видит просто «Отменён».
 model OrderStatus {
   id        Int     @id @default(autoincrement())
-  code      String  @unique // pending | processing | preparing | ready | picked_up | completed | cancelled | refunded
+  // Домен кодов — SQL-CHECK (миграция 20261220100500, правило §11:
+  // в schema.prisma — только комментарий).
+  code      String  @unique // pending | preparing | ready | completed | cancelled
   name      String
   sortOrder Int     @default(0)
   orders    Order[]
@@ -422,6 +426,12 @@ model Order {
   // не списывает баллы дважды: use-case по ключу возвращает уже
   // созданный заказ. UNIQUE-индекс ловит гонку одновременных запросов.
   idempotencyKey        String?     @unique
+  // Вопрос 2 аудита: код получения заказа. Генерируется при переводе в
+  // ready (TransitionOrderUseCase), приходит студенту с уведомлением и
+  // письмом «готов к выдаче»; при выдаче админ сверяет его
+  // (POST /orders/:id/complete). NULL у заказов, готовившихся до этой
+  // версии (легаси — завершаются без сверки).
+  pickupCode            String?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
@@ -565,7 +575,8 @@ model Notification {
   isRead    Boolean  @default(false)
   type      String   @default("info")
   // Этап 7 (§3.10): диплинк на сущность — навигация, не целостность (FK не
-  // строим осознанно: order | event | team | achievement — домен в коде).
+  // строим осознанно). Домен кодов order | event | team | achievement —
+  // SQL-CHECK (миграция 20261220100500, ответ на вопрос 7 аудита).
   linkType  String?
   linkId    Int?
   // Этап 7: факт времени прочтения (isRead остаётся быстрым флагом бейджа;

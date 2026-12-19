@@ -8,6 +8,7 @@ import type {
   UserProfile,
 } from "../../../../application/ports/repositories/users.repository.port";
 import type { UserSnapshot } from "../../../../domain/user/user.aggregate";
+import { ValidationDomainError } from "../../../../domain/shared/domain-error";
 import type { User, Level, Role } from "@prisma/client";
 
 type UserWithRole = User & { role: Role };
@@ -104,23 +105,74 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
     return user ? this.toSnapshot(user) : null;
   }
 
+  /**
+   * Аудит, дефект К1 (критический): применение дельты балансов.
+   *
+   * Списание (totalPointsDelta < 0) — АТОМАРНЫЙ УСЛОВНЫЙ ДЕКРЕМЕНТ:
+   * UPDATE ... WHERE totalPoints >= |дельта|. Два параллельных checkout
+   * одного пользователя больше не могут списать баллы дважды — первый
+   * декрементит баланс, второй не проходит guard (0 строк) → доменная
+   * ошибка → транзакция откатывается целиком (вместе с заказом).
+   *
+   * Начисление/возврат (totalPointsDelta > 0) — инкременты: параллельные
+   * начисления (отметки разных событий) не затирают друг друга.
+   *
+   * Дополнительная страховка — CHECK user_points_nonnegative_chk (миграция
+   * 20261220100500): баланс в минус не уйдёт даже при обходе guard.
+   */
   async applyPointsChange(
     userId: string,
     change: UserPointsChange,
   ): Promise<void> {
-    await this.db.user.update({
-      where: { id: userId },
-      data: {
-        totalPoints: change.totalPoints,
-        lifetimePoints: change.lifetimePoints,
-        ...(change.physEdBonus != null
-          ? { physEdBonus: change.physEdBonus }
-          : {}),
-        ...(change.currentLevelId !== undefined
-          ? { currentLevelId: change.currentLevelId }
-          : {}),
-      },
-    });
+    if (change.totalPointsDelta < 0) {
+      const result = await this.db.user.updateMany({
+        where: { id: userId, totalPoints: { gte: -change.totalPointsDelta } },
+        data: {
+          totalPoints: { decrement: -change.totalPointsDelta },
+          ...(change.lifetimePointsDelta > 0
+            ? { lifetimePoints: { increment: change.lifetimePointsDelta } }
+            : {}),
+          ...(change.physEdBonusDelta
+            ? { physEdBonus: { increment: change.physEdBonusDelta } }
+            : {}),
+          ...(change.currentLevelId !== undefined
+            ? { currentLevelId: change.currentLevelId }
+            : {}),
+        },
+      });
+      if (result.count === 0) {
+        // Guard не прошёл: баланс изменился параллельно (гонка) — отказ.
+        throw new ValidationDomainError(
+          "Недостаточно баллов для операции — баланс изменился, попробуйте ещё раз",
+        );
+      }
+      return;
+    }
+
+    const hasChanges =
+      change.totalPointsDelta > 0 ||
+      change.lifetimePointsDelta > 0 ||
+      change.physEdBonusDelta !== undefined ||
+      change.currentLevelId !== undefined;
+    if (hasChanges) {
+      await this.db.user.update({
+        where: { id: userId },
+        data: {
+          ...(change.totalPointsDelta > 0
+            ? { totalPoints: { increment: change.totalPointsDelta } }
+            : {}),
+          ...(change.lifetimePointsDelta > 0
+            ? { lifetimePoints: { increment: change.lifetimePointsDelta } }
+            : {}),
+          ...(change.physEdBonusDelta
+            ? { physEdBonus: { increment: change.physEdBonusDelta } }
+            : {}),
+          ...(change.currentLevelId !== undefined
+            ? { currentLevelId: change.currentLevelId }
+            : {}),
+        },
+      });
+    }
   }
 
   /**

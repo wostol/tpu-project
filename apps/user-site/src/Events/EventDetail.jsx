@@ -1,11 +1,5 @@
-import React, {
-  useState,
-  useEffect,
-  useMemo,
-  useRef,
-  useCallback,
-} from "react";
-import { useNavigate, useParams, Link } from "react-router-dom";
+import React, { useState, useEffect, useMemo } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import useEventStore, {
   useSelectedEvent,
   useEventLoading,
@@ -17,32 +11,18 @@ import "./EventDetail.css";
 import logo from "../image/lionsib.svg";
 import { apiRequest } from "../auth/apiClient";
 import TeamPanel from "./TeamPanel";
+// Редизайн v2: единый navy-плакат без цвета вида спорта.
 import { eventCover } from "../lib/sportFallback";
 import { imageUrl } from "../config";
-
-/* ────────────────────────────────────────────────────────────────────────────
-   ФИКС «TeamPanel не отображается».
-   Причина: секции команд и низа страницы имели класс .reveal (opacity:0),
-   а IntersectionObserver навешивался в useEffect с пустыми зависимостями.
-   На первом монтировании компонент возвращает <EventDetailSkeleton/> (ранний
-   return при загрузке), поэтому ref.current === null, эффект выходил и больше
-   никогда не запускался. Когда событие догружалось, этаж команд рендерился,
-   но оставался невидимым — отсюда огромная белая пустота под карточкой.
-   Решение: reveal стал callback-ref (наблюдатель вешается в момент появления
-   узла), а CSS сделан «видимым по умолчанию»: класс прячет элемент ТОЛЬКО
-   после успешного армирования наблюдателя. Если IO недоступен, включён
-   prefers-reduced-motion или узел уже во вьюпорте — контент виден сразу.
-   ──────────────────────────────────────────────────────────────────────────── */
-
-const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+// Аудит A6: человекочитаемые тексты ошибок вместо err.message.
+import { friendlyError } from "../lib/apiErrors";
 
 const calculateDuration = (start, end) => {
   if (!start || !end) return "";
   const diffMs = new Date(end) - new Date(start);
-  if (diffMs <= 0) return "";
   const hours = Math.floor(diffMs / (1000 * 60 * 60));
   const minutes = Math.round((diffMs % (1000 * 60 * 60)) / (1000 * 60));
-  return minutes === 0 ? `${hours} ч` : `${hours} ч ${minutes} мин`;
+  return minutes === 0 ? `${hours} ч.` : `${hours} ч. ${minutes} мин.`;
 };
 
 const pluralize = (count, one, few, many) => {
@@ -54,201 +34,25 @@ const pluralize = (count, one, few, many) => {
   return many;
 };
 
-const formatDate = (dateString) => {
-  if (!dateString) return "";
-  return new Date(dateString).toLocaleDateString("ru-RU", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-};
-
-const formatTime = (dateString) => {
-  if (!dateString) return "";
-  return new Date(dateString).toLocaleTimeString("ru-RU", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-};
-
-const formatShortDate = (dateString) => {
-  if (!dateString) return "";
-  return new Date(dateString)
-    .toLocaleDateString("ru-RU", { day: "numeric", month: "short" })
-    .replace(/\.$/, "");
-};
-
-const formatDeadlineLong = (dateString) => {
-  if (!dateString) return "";
-  return new Date(dateString).toLocaleDateString("ru-RU", {
-    day: "numeric",
-    month: "long",
-  });
-};
-
-const deadlineState = (deadline, now) => {
-  if (!deadline)
-    return { closed: false, tone: "neutral", label: "Без дедлайна" };
-  const left = new Date(deadline).getTime() - now;
-  if (left <= 0)
-    return { closed: true, tone: "closed", label: "Регистрация закрыта" };
-  const hours = Math.floor(left / (1000 * 60 * 60));
-  if (hours < 1) {
-    const minutes = Math.max(1, Math.floor(left / (1000 * 60)));
-    return {
-      closed: false,
-      tone: "urgent",
-      label: `Осталось ${minutes} ${pluralize(minutes, "минута", "минуты", "минут")}`,
-    };
-  }
-  if (hours < 24) {
-    return {
-      closed: false,
-      tone: "urgent",
-      label: `Осталось ${hours} ${pluralize(hours, "час", "часа", "часов")}`,
-    };
-  }
-  const days = Math.floor(hours / 24);
-  return {
-    closed: false,
-    tone: days <= 2 ? "soon" : "ok",
-    label: `Осталось ${days} ${pluralize(days, "день", "дня", "дней")}`,
-  };
-};
-
-/* Появление секций при скролле. Callback-ref: наблюдатель создаётся в момент
-   монтирования узла (а не один раз на пустом ref), поэтому секции, которые
-   появляются после загрузки события, всегда получают наблюдателя. */
-const useReveal = () => {
-  const ioRef = useRef(null);
-
-  const detach = useCallback(() => {
-    if (ioRef.current) {
-      ioRef.current.disconnect();
-      ioRef.current = null;
-    }
-  }, []);
-
-  const setRef = useCallback(
-    (node) => {
-      detach();
-      if (!node) return;
-
-      const reduce =
-        typeof window !== "undefined" &&
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-      if (reduce || typeof IntersectionObserver === "undefined") {
-        node.classList.add("is-visible");
-        return;
-      }
-
-      const rect = node.getBoundingClientRect();
-      const alreadyVisible =
-        rect.top < (window.innerHeight || 0) && rect.bottom > 0;
-      if (alreadyVisible) {
-        node.classList.add("is-visible");
-        return;
-      }
-
-      node.classList.add("reveal--armed");
-      const io = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add("is-visible");
-              entry.target.classList.remove("reveal--armed");
-              io.unobserve(entry.target);
-            }
-          });
-        },
-        { threshold: 0.01 },
-      );
-      io.observe(node);
-      ioRef.current = io;
-    },
-    [detach],
-  );
-
-  useEffect(() => detach, [detach]);
-  return setRef;
-};
-
-const Icon = ({ name }) => {
-  const paths = {
-    back: "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
-    calendar:
-      "M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V9h14v11z",
-    mail: "M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z",
-    phone:
-      "M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z",
-    pin: "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z",
-    person:
-      "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z",
-    eye: "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
-    team: "M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z",
-    check:
-      "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z",
-    info: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z",
-    clock:
-      "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z",
-    star: "M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z",
-    arrow: "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z",
-  };
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      className="ed-icon"
-    >
-      <path d={paths[name] || paths.info} />
-    </svg>
-  );
-};
-
 const EventDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+
   const event = useSelectedEvent();
   const eventLoading = useEventLoading();
   const error = useEventError();
+
   const fetchEventById = useEventStore((state) => state.fetchEventById);
   const clearSelectedEvent = useEventStore((state) => state.clearSelectedEvent);
   const registerForEvent = useEventStore((state) => state.registerForEvent);
+
   const isAuthenticated = useIsAuthenticated();
 
   const [registrationType, setRegistrationType] = useState("participant");
-  const [participationMode, setParticipationMode] = useState("solo");
   const [registrationSuccess, setRegistrationSuccess] = useState(false);
   const [registrationError, setRegistrationError] = useState(null);
   const [registerLoading, setRegisterLoading] = useState(false);
-  const [unregisterLoading, setUnregisterLoading] = useState(false);
-  const [confirmUnregister, setConfirmUnregister] = useState(false);
   const [isCheckingRegistration, setIsCheckingRegistration] = useState(true);
-  const [now, setNow] = useState(() => Date.now());
-  const [bridgeIntent, setBridgeIntent] = useState(null);
-  const [teamsPulse, setTeamsPulse] = useState(false);
-  const [similar, setSimilar] = useState([]);
-  const [news, setNews] = useState([]);
-
-  const teamsSectionRef = useRef(null);
-  const pulseTimer = useRef(null);
-  const teamsRevealRef = useReveal();
-  const bottomRevealRef = useReveal();
-
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 60000);
-    return () => clearInterval(t);
-  }, []);
-
-  useEffect(
-    () => () => {
-      if (pulseTimer.current) clearTimeout(pulseTimer.current);
-    },
-    [],
-  );
 
   useEffect(() => {
     if (
@@ -267,104 +71,116 @@ const EventDetail = () => {
   }, [event?.isRegistered, event?.userRegistration?.role, eventLoading]);
 
   useEffect(() => {
-    if (id) fetchEventById(id);
-    return () => clearSelectedEvent();
+    if (id) {
+      fetchEventById(id);
+    }
+    return () => {
+      clearSelectedEvent();
+    };
   }, [id, fetchEventById, clearSelectedEvent]);
 
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      try {
-        const list = await apiRequest("/events", { method: "GET" });
-        if (!alive || !Array.isArray(list)) return;
-        const currentSport = event?.sport?.name;
-        const upcoming = list.filter(
-          (e) =>
-            String(e.id) !== String(id) &&
-            e.status !== "cancelled" &&
-            e.status !== "completed" &&
-            new Date(e.startDate).getTime() > Date.now(),
-        );
-        const sameSport = upcoming.filter(
-          (e) => currentSport && e.sport?.name === currentSport,
-        );
-        setSimilar((sameSport.length ? sameSport : upcoming).slice(0, 3));
-      } catch {
-        if (alive) setSimilar([]);
-      }
-      try {
-        const posts = await apiRequest("/news", { method: "GET" });
-        if (alive && Array.isArray(posts)) setNews(posts.slice(0, 3));
-      } catch {
-        if (alive) setNews([]);
-      }
-    };
-    if (event?.id) load();
-    return () => {
-      alive = false;
-    };
-  }, [event?.id, event?.sport?.name, id]);
+  const formatDate = (dateString) => {
+    if (!dateString) return "";
+    return new Date(dateString).toLocaleDateString("ru-RU", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+  };
+
+  /** «чт, 15 мая 2026» — формат фактовой панели. */
+  const formatFactDate = (dateString) => {
+    if (!dateString) return "";
+    return new Date(dateString).toLocaleDateString("ru-RU", {
+      weekday: "short",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+  };
+
+  const formatTime = (dateString) => {
+    if (!dateString) return "";
+    return new Date(dateString).toLocaleTimeString("ru-RU", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  // Аудит P2: единый короткий формат даты для hero — «18 дек».
+  const formatShortDate = (dateString) => {
+    if (!dateString) return "";
+    return new Date(dateString)
+      .toLocaleDateString("ru-RU", { day: "numeric", month: "short" })
+      .replace(/\.$/, "");
+  };
+
+  // Дедлайн у CTA: «16 декабря».
+  const formatDeadlineLong = (dateString) => {
+    if (!dateString) return "";
+    return new Date(dateString).toLocaleDateString("ru-RU", {
+      day: "numeric",
+      month: "long",
+    });
+  };
 
   const duration = useMemo(
     () => calculateDuration(event?.startDate, event?.endDate),
     [event?.startDate, event?.endDate],
   );
 
+  // Мета-строка hero: «18 дек · 19:00 · 3 ч · Спорткомплекс…».
   const heroDuration = (event?.duration || duration || "")
     .replace("ч.", "ч")
     .trim();
 
-  const heroMeta = [
-    formatShortDate(event?.startDate),
-    formatTime(event?.startDate),
-    heroDuration,
-    event?.location,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const calculateAvailableSpots = (type) => {
+    if (!event) return 0;
+    if (type === "participant") {
+      const max = event.maxParticipants || 0;
+      const current = event.currentParticipants || 0;
+      return Math.max(0, max - current);
+    }
+    // B-009: без магического лимита для болельщиков.
+    const MAX_FANS_FALLBACK = 1000;
+    return Math.max(
+      0,
+      (event.maxFans ?? MAX_FANS_FALLBACK) - (event.currentFans || 0),
+    );
+  };
 
-  const maxParticipants = event?.maxParticipants || 0;
-  const currentParticipants = event?.currentParticipants || 0;
-  const availableParticipants = maxParticipants
-    ? Math.max(0, maxParticipants - currentParticipants)
-    : null;
-  const occupancy =
-    maxParticipants > 0
-      ? Math.min(100, Math.round((currentParticipants / maxParticipants) * 100))
-      : 0;
-
+  const availableParticipants = calculateAvailableSpots("participant");
+  // Р3 (логика записи): пользователь в активной команде события —
+  // индивидуальная запись не нужна (бэкенд тоже отклонит с 409).
   const inTeam = Boolean(event?.myTeam);
-  const teamConfig = event?.teamConfig || null;
-  // Фолбэк на случай ответа без teamConfig: флаг может лежать на самом событии.
-  const teamsAllowed = Boolean(teamConfig?.allowTeams ?? event?.allowTeams);
+  const canRegisterAsParticipant =
+    availableParticipants > 0 && !event?.isRegistered && !inTeam;
+  const canRegisterAsSpectator = !event?.isRegistered;
 
+  // Мероприятие «прошло», когда оно началось, либо помечено завершённым/
+  // отменённым. На таких событиях нет регистрации и команд — только
+  // карточка итогов.
   const isPastEvent = useMemo(() => {
     if (!event) return false;
     if (event.status === "completed" || event.status === "cancelled")
       return true;
-    return !!event.startDate && new Date(event.startDate).getTime() <= now;
-  }, [event?.startDate, event?.status, now]);
+    return !!event.startDate && new Date(event.startDate) <= new Date();
+  }, [event?.startDate, event?.status]);
 
-  const deadline = useMemo(
-    () => deadlineState(event?.registrationDeadline, now),
-    [event?.registrationDeadline, now],
-  );
+  const rewardPoints =
+    registrationType === "participant"
+      ? (event?.participantPoints ?? 0)
+      : (event?.fanPoints ?? 0);
 
-  const registrationClosed = isPastEvent || deadline.closed;
-
-  const msToStart = event?.startDate
-    ? new Date(event.startDate).getTime() - now
-    : Infinity;
-  const canUnregister = !isPastEvent && msToStart >= TWO_HOURS_MS;
-
+  // Р3 (F-130): обложка + подпись конфигурации команд.
   const cover = useMemo(
     () => eventCover(event),
     [event?.coverUrl, event?.sport],
   );
-
   const teamConfigNote = useMemo(() => {
-    if (!teamsAllowed) return null;
-    const cfg = teamConfig || {};
+    const cfg = event?.teamConfig;
+    if (!cfg || !cfg.allowTeams) return null;
     const size =
       cfg.minSize && cfg.maxSize
         ? cfg.minSize === cfg.maxSize
@@ -376,23 +192,16 @@ const EventDetail = () => {
     const source = cfg.overridden
       ? "установлено организатором"
       : "наследуется от вида спорта";
-    const limit = cfg.maxTeams ? `, лимит ${cfg.maxTeams} команд` : "";
-    return `${size} в команде — ${source}${limit}`;
-  }, [teamConfig, teamsAllowed]);
+    const teamsLimit = cfg.maxTeams ? `, лимит ${cfg.maxTeams} команд` : "";
+    return `${size} в команде — ${source}${teamsLimit}`;
+  }, [event?.teamConfig]);
 
-  const scrollToTeams = useCallback((intent) => {
-    setBridgeIntent({ type: intent, token: Date.now() });
-    setTeamsPulse(true);
-    if (pulseTimer.current) clearTimeout(pulseTimer.current);
-    pulseTimer.current = setTimeout(() => setTeamsPulse(false), 1500);
-    requestAnimationFrame(() => {
-      const el = teamsSectionRef.current;
-      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-  }, []);
-
+  // Багфикс «перерисовывается вся страница»: статус записи — локальный,
+  // событие перезагружается ТИХО (fetchEventById(id, true)). Ошибки
+  // показываются инлайн в карточке записи (аудит A6 — через словарь).
   const handleRegister = async () => {
     if (!isAuthenticated) {
+      // Маршрута /login нет (App.jsx использует /dev-login).
       navigate("/dev-login");
       return;
     }
@@ -403,639 +212,542 @@ const EventDetail = () => {
       setRegistrationSuccess(true);
       setTimeout(() => setRegistrationSuccess(false), 3000);
     } catch (err) {
-      setRegistrationError(err.message || "Произошла ошибка при регистрации");
+      setRegistrationError(
+        friendlyError(err, "Не удалось записаться. Попробуйте ещё раз."),
+      );
     } finally {
       setRegisterLoading(false);
     }
   };
 
+  const [unregisterLoading, setUnregisterLoading] = useState(false);
   const handleUnregister = async () => {
     setUnregisterLoading(true);
     try {
       await apiRequest(`/events/${id}/unregister`, { method: "DELETE" });
+      // Тихое обновление: без скелетона на всю страницу.
       await fetchEventById(id, true);
       setRegistrationSuccess(false);
       setRegistrationError(null);
-      setConfirmUnregister(false);
     } catch (err) {
-      setRegistrationError(err.message || "Ошибка при отписке");
+      setRegistrationError(
+        friendlyError(err, "Не удалось отписаться. Попробуйте ещё раз."),
+      );
     } finally {
       setUnregisterLoading(false);
     }
   };
 
+  // Команды изменились — тихо перезагружаем событие, чтобы карточка
+  // записи узнала про myTeam и isRegistered.
   const handleTeamsChanged = () => {
     fetchEventById(id, true);
   };
 
-  if (eventLoading) return <EventDetailSkeleton />;
+  if (eventLoading) {
+    return <EventDetailSkeleton />;
+  }
 
   if (error || !event) {
     return (
       <div className="event-detail">
-        <div className="ed-notfound">
-          <h2>Мероприятие не найдено</h2>
-          <p>{error || "Запрошенное мероприятие не существует."}</p>
+        <div className="state-msg">
+          <span className="state-msg__icon state-msg__icon--red">
+            <svg
+              width="28"
+              height="28"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
+            </svg>
+          </span>
+          <h3>Мероприятие не найдено</h3>
+          <p>
+            {error
+              ? friendlyError(error, "Мероприятие недоступно.")
+              : "Запрошенное мероприятие не существует или было удалено."}
+          </p>
           <button
+            type="button"
+            className="state-btn state-btn--navy"
             onClick={() => navigate("/events")}
-            className="ed-btn ed-btn--primary"
           >
-            <Icon name="back" /> Вернуться к афише
+            Вернуться к афише
           </button>
         </div>
       </div>
     );
   }
 
-  const participationRows = [
-    ["Вид спорта", event.sport?.name],
-    ["Уровень", event.level],
-    ["Требования", event.requirements],
-    ["Оборудование", event.equipment],
-  ].filter(([, v]) => Boolean(v));
+  // Мета-строка hero собирается один раз — пустые сегменты отбрасываются.
+  const heroMeta = [
+    formatShortDate(event?.startDate),
+    formatTime(event?.startDate),
+    heroDuration,
+    event?.location,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
-  const formatRows = [
-    ["Формат", event.format],
-    ["Правила", event.rules],
-    [
-      "Баллы за участие",
-      event.participantPoints ? `${event.participantPoints} баллов` : null,
-    ],
-    ["Баллы болельщику", event.fanPoints ? `${event.fanPoints} баллов` : null],
-    ["Бонус капитана", teamsAllowed ? "+30 баллов" : null],
-    ["Стоимость", event.price ? `${event.price} ₽` : "Бесплатно"],
-  ].filter(([, v]) => Boolean(v));
+  const timeRange =
+    formatTime(event?.startDate) && formatTime(event?.endDate)
+      ? `${formatTime(event.startDate)} – ${formatTime(event.endDate)}`
+      : formatTime(event?.startDate);
 
-  const organizerName =
-    event.organizerName ||
-    event.organizer?.fullName ||
-    event.organizer?.name ||
-    "Спортклуб ТПУ";
+  const roleLabel =
+    event.userRegistration?.role === "fan" ? "болельщик" : "участник";
 
-  const venueAddress = event.address || event.location || "";
-  const mapHref = venueAddress
-    ? `https://yandex.ru/maps/?text=${encodeURIComponent(`Томск, ${venueAddress}`)}`
-    : null;
-
-  let ctaDisabledReason = null;
-  if (registrationClosed) ctaDisabledReason = "Регистрация закрыта";
-  else if (registrationType === "participant" && availableParticipants === 0)
-    ctaDisabledReason = "Свободных мест нет";
-
-  const isTeamMode =
-    registrationType === "participant" && participationMode !== "solo";
-  const showTeamsFloor = !isPastEvent && teamsAllowed;
+  // Условия роли — список в карточке регистрации.
+  const perks =
+    registrationType === "participant"
+      ? [
+          "Активное участие в мероприятии",
+          `Начислим +${rewardPoints} баллов после отметки присутствия`,
+          "Командное взаимодействие",
+          "Спортивная форма обязательна",
+        ]
+      : [
+          "Посещение в качестве зрителя",
+          `Начислим +${rewardPoints} баллов за поддержку`,
+          "Возможность фотографировать",
+          "Бесплатное посещение",
+        ];
 
   return (
     <div className="event-detail">
-      <div className="ed-shell">
-        <header className="ed-hero">
-          {cover.type === "image" ? (
-            <img src={imageUrl(cover.url)} alt="" className="ed-hero__media" />
-          ) : (
-            <div
-              className="ed-hero__media ed-hero__media--poster"
-              style={{
-                background: `linear-gradient(135deg, ${cover.color} 0%, #04213f 100%)`,
-              }}
-            >
-              <img
-                src={cover.icon ?? logo}
-                alt=""
-                aria-hidden="true"
-                className="ed-hero__glyph"
-              />
-            </div>
-          )}
-          <div className="ed-hero__scrim" aria-hidden="true" />
-          <button
-            type="button"
-            onClick={() => navigate("/events")}
-            className="ed-hero__back"
-          >
-            <Icon name="back" /> К афише
-          </button>
-          <div className="ed-hero__content">
-            <span className="ed-hero__sport">
-              {event.sport?.name ?? "Клубное мероприятие"}
-            </span>
-            <h1 className="ed-hero__title">{event.title}</h1>
-            {heroMeta && <p className="ed-hero__meta">{heroMeta}</p>}
-          </div>
-        </header>
-
-        <div className="ed-facts" role="list">
-          <div className="ed-fact" role="listitem">
-            <span className="ed-fact__k">Баллы за участие</span>
-            <span className="ed-fact__v ed-fact__v--points">
-              +{event.participantPoints ?? 0}
-            </span>
-            {teamsAllowed && (
-              <span className="ed-fact__note">капитану +30</span>
-            )}
-          </div>
-          <div className="ed-fact" role="listitem">
-            <span className="ed-fact__k">Стоимость</span>
-            <span className="ed-fact__v">
-              {event.price ? `${event.price} ₽` : "Бесплатно"}
-            </span>
-            <span className="ed-fact__note">оплата не требуется</span>
-          </div>
-          <div className="ed-fact" role="listitem">
-            <span className="ed-fact__k">Регистрация до</span>
-            <span className="ed-fact__v">
-              {event.registrationDeadline
-                ? formatDeadlineLong(event.registrationDeadline)
-                : "без дедлайна"}
-            </span>
-            <span className={`ed-fact__note ed-tone--${deadline.tone}`}>
-              {deadline.label}
-            </span>
-          </div>
-          <div className="ed-fact" role="listitem">
-            <span className="ed-fact__k">Места участников</span>
-            <span className="ed-fact__v">
-              {maxParticipants
-                ? `${availableParticipants} из ${maxParticipants}`
-                : "без лимита"}
-            </span>
-            {maxParticipants > 0 && (
-              <span className="ed-bar" aria-hidden="true">
-                <span
-                  className="ed-bar__fill"
-                  style={{ width: `${occupancy}%` }}
-                />
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="ed-body">
-          <div className="ed-main">
-            <section className="ed-block">
-              <h2 className="ed-h2">О событии</h2>
-              <p className="ed-lead">
-                {event.description || "Описание отсутствует"}
-              </p>
-              {event.fullDescription && (
-                <p className="ed-text">{event.fullDescription}</p>
-              )}
-            </section>
-
-            {(participationRows.length > 0 || formatRows.length > 0) && (
-              <section className="ed-block">
-                <h2 className="ed-h2">Что нужно знать</h2>
-                <div className="ed-groups">
-                  {participationRows.length > 0 && (
-                    <div className="ed-group">
-                      <h3 className="ed-group__title">
-                        <Icon name="person" /> Участие
-                      </h3>
-                      <dl className="ed-dl">
-                        {participationRows.map(([k, v]) => (
-                          <div className="ed-dl__row" key={k}>
-                            <dt>{k}</dt>
-                            <dd>{v}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </div>
-                  )}
-                  {formatRows.length > 0 && (
-                    <div className="ed-group">
-                      <h3 className="ed-group__title">
-                        <Icon name="star" /> Формат и награда
-                      </h3>
-                      <dl className="ed-dl">
-                        {formatRows.map(([k, v]) => (
-                          <div className="ed-dl__row" key={k}>
-                            <dt>{k}</dt>
-                            <dd
-                              className={
-                                k.startsWith("Баллы") || k.startsWith("Бонус")
-                                  ? "ed-dl--points"
-                                  : ""
-                              }
-                            >
-                              {v}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </div>
-                  )}
-                </div>
-              </section>
-            )}
-
-            <section className="ed-organizer">
-              <span className="ed-organizer__label">Организатор</span>
-              <span className="ed-organizer__name">{organizerName}</span>
-              <span className="ed-organizer__links">
-                {event.contactEmail && (
-                  <a
-                    href={`mailto:${event.contactEmail}`}
-                    className="ed-iconlink"
-                  >
-                    <Icon name="mail" /> {event.contactEmail}
-                  </a>
-                )}
-                {event.contactPhone && (
-                  <a href={`tel:${event.contactPhone}`} className="ed-iconlink">
-                    <Icon name="phone" /> {event.contactPhone}
-                  </a>
-                )}
-              </span>
-            </section>
-          </div>
-
-          <aside className="ed-side">
-            <div className="ed-reg">
-              <h2 className="ed-reg__title">
-                {isPastEvent ? "Мероприятие" : "Регистрация"}
-              </h2>
-
-              {isCheckingRegistration ? (
-                <div className="ed-reg__checking">
-                  Проверка статуса регистрации…
-                </div>
-              ) : isPastEvent ? (
-                <div className="ed-state ed-state--closed">
-                  <Icon name="clock" />
-                  <h3>Мероприятие завершено</h3>
-                  <p>Регистрация закрыта</p>
-                  {event.isRegistered && (
-                    <div className="ed-state__sub">
-                      <p>
-                        Вы были записаны как{" "}
-                        <strong>
-                          {event.userRegistration?.role === "fan"
-                            ? "болельщик"
-                            : "участник"}
-                        </strong>
-                      </p>
-                      {event.userRegistration?.status === "attended" && (
-                        <p className="ed-state__ok">
-                          Посещение подтверждено — баллы начислены
-                        </p>
-                      )}
-                    </div>
-                  )}
-                  <div className="ed-results">
-                    <h4>Итоги мероприятия</h4>
-                    {event.resultSummary ? (
-                      <p>{event.resultSummary}</p>
-                    ) : (
-                      <p>
-                        Итоги и фотоотчёт ещё не опубликованы организатором.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ) : event.myTeam ? (
-                <div
-                  className={`ed-state ed-state--team ed-state--${event.myTeam.status}`}
-                >
-                  <Icon name="team" />
-                  <h3>
-                    {event.myTeam.status === "approved"
-                      ? "Вы в составе команды"
-                      : "Заявка в команду на рассмотрении"}
-                  </h3>
-                  <p className="ed-state__team">
-                    Команда: <strong>«{event.myTeam.name}»</strong>
-                    {event.myTeam.isCaptain && " · вы капитан"}
-                  </p>
-                  <p className="ed-state__note">
-                    {event.myTeam.status === "approved"
-                      ? "Состав подтверждён — вы записаны на мероприятие вместе с командой."
-                      : "Капитан рассмотрит заявку. Если её отклонят, вы сможете записаться индивидуально."}
-                  </p>
-                  {showTeamsFloor && (
-                    <button
-                      type="button"
-                      className="ed-btn ed-btn--ghost ed-btn--block"
-                      onClick={() => scrollToTeams("join")}
-                    >
-                      {event.myTeam.status === "approved"
-                        ? "Открыть мою команду"
-                        : "Открыть заявку"}
-                      <Icon name="arrow" />
-                    </button>
-                  )}
-                </div>
-              ) : event.isRegistered ? (
-                <div className="ed-state ed-state--success">
-                  <Icon name="check" />
-                  <h3>Вы записаны</h3>
-                  <p>
-                    Роль:{" "}
-                    <strong>
-                      {event.userRegistration?.role === "fan"
-                        ? "Болельщик"
-                        : "Участник"}
-                    </strong>
-                  </p>
-                  {event.userRegistration?.registeredAt && (
-                    <p className="ed-state__date">
-                      Дата записи:{" "}
-                      {formatDate(event.userRegistration.registeredAt)}
-                    </p>
-                  )}
-                  {confirmUnregister ? (
-                    <div className="ed-confirm">
-                      <p>Отменить запись? Баллы за участие не начислятся.</p>
-                      <div className="ed-confirm__row">
-                        <button
-                          type="button"
-                          className="ed-btn ed-btn--danger"
-                          onClick={handleUnregister}
-                          disabled={unregisterLoading}
-                        >
-                          {unregisterLoading ? "Отписываем…" : "Да, отменить"}
-                        </button>
-                        <button
-                          type="button"
-                          className="ed-btn ed-btn--ghost"
-                          onClick={() => setConfirmUnregister(false)}
-                          disabled={unregisterLoading}
-                        >
-                          Оставить
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="ed-btn ed-btn--ghost ed-btn--block"
-                        onClick={() => setConfirmUnregister(true)}
-                        disabled={!canUnregister}
-                      >
-                        Отменить запись
-                      </button>
-                      <p className="ed-reg__rule">
-                        {canUnregister
-                          ? "Отмена возможна не позднее чем за 2 часа до начала."
-                          : "Отмена недоступна: до начала меньше 2 часов."}
-                      </p>
-                    </>
-                  )}
-                  {registrationError && (
-                    <div className="ed-alert ed-alert--error">
-                      {registrationError}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <>
-                  {teamConfigNote && (
-                    <p className="ed-confignote">
-                      <Icon name="info" /> {teamConfigNote}
-                    </p>
-                  )}
-
-                  <div
-                    className="ed-roles"
-                    role="radiogroup"
-                    aria-label="Роль участия"
-                  >
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={registrationType === "participant"}
-                      className={`ed-role ${registrationType === "participant" ? "is-active" : ""}`}
-                      onClick={() => setRegistrationType("participant")}
-                      disabled={availableParticipants === 0}
-                    >
-                      <Icon name="person" />
-                      <span className="ed-role__body">
-                        <span className="ed-role__name">Участник</span>
-                        <span className="ed-role__meta">
-                          {maxParticipants
-                            ? `${availableParticipants} ${pluralize(availableParticipants, "место", "места", "мест")} · +${event.participantPoints ?? 0} баллов`
-                            : `без лимита · +${event.participantPoints ?? 0} баллов`}
-                        </span>
-                        {maxParticipants > 0 && (
-                          <span
-                            className="ed-bar ed-bar--thin"
-                            aria-hidden="true"
-                          >
-                            <span
-                              className="ed-bar__fill"
-                              style={{ width: `${occupancy}%` }}
-                            />
-                          </span>
-                        )}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={registrationType === "fan"}
-                      className={`ed-role ${registrationType === "fan" ? "is-active" : ""}`}
-                      onClick={() => setRegistrationType("fan")}
-                    >
-                      <Icon name="eye" />
-                      <span className="ed-role__body">
-                        <span className="ed-role__name">Болельщик</span>
-                        <span className="ed-role__meta">
-                          без лимита · +{event.fanPoints ?? 0} баллов
-                        </span>
-                      </span>
-                    </button>
-                  </div>
-
-                  {registrationType === "participant" && showTeamsFloor && (
-                    <div className="ed-bridge">
-                      <span className="ed-bridge__label">Как участвуете</span>
-                      <div
-                        className="ed-bridge__opts"
-                        role="radiogroup"
-                        aria-label="Способ участия"
-                      >
-                        {[
-                          {
-                            key: "solo",
-                            label: "Индивидуально",
-                            note: "состав соберут на месте",
-                          },
-                          {
-                            key: "join",
-                            label: "Вступить в команду",
-                            note: "заявка капитану",
-                          },
-                          {
-                            key: "create",
-                            label: "Создать команду",
-                            note: "+30 капитану",
-                            chip: true,
-                          },
-                        ].map((opt) => (
-                          <button
-                            key={opt.key}
-                            type="button"
-                            role="radio"
-                            aria-checked={participationMode === opt.key}
-                            className={`ed-bridge__opt ${participationMode === opt.key ? "is-active" : ""}`}
-                            onClick={() => setParticipationMode(opt.key)}
-                          >
-                            <span className="ed-bridge__optname">
-                              {opt.label}
-                              {opt.chip && (
-                                <span className="ed-chip ed-chip--gold">
-                                  +30
-                                </span>
-                              )}
-                            </span>
-                            <span className="ed-bridge__optnote">
-                              {opt.note}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="ed-terms">
-                    <h4>
-                      {registrationType === "participant"
-                        ? "Участие в мероприятии"
-                        : "Наблюдение за мероприятием"}
-                    </h4>
-                    <ul>
-                      {registrationType === "participant" ? (
-                        <>
-                          <li>Активное участие в игре</li>
-                          <li>
-                            Получение {event.participantPoints ?? 0} баллов
-                          </li>
-                          <li>
-                            {isTeamMode
-                              ? "Запись вместе с командой после одобрения капитана"
-                              : "Командное взаимодействие — состав соберут на месте"}
-                          </li>
-                          <li>Спортивная форма обязательна</li>
-                        </>
-                      ) : (
-                        <>
-                          <li>Посещение в качестве зрителя</li>
-                          <li>Получение {event.fanPoints ?? 0} баллов</li>
-                          <li>Поддержка участников и фото со трибун</li>
-                          <li>Без лимита мест</li>
-                        </>
-                      )}
-                    </ul>
-                  </div>
-
-                  {event.registrationDeadline && (
-                    <p className={`ed-deadline ed-tone--${deadline.tone}`}>
-                      <Icon name="calendar" />
-                      <span>
-                        Регистрация до{" "}
-                        {formatDeadlineLong(event.registrationDeadline)}
-                        <em>{deadline.label}</em>
-                      </span>
-                    </p>
-                  )}
-
-                  {isTeamMode && showTeamsFloor ? (
-                    <>
-                      <button
-                        type="button"
-                        className="ed-btn ed-btn--primary ed-btn--block"
-                        onClick={() => scrollToTeams(participationMode)}
-                        disabled={registrationClosed}
-                      >
-                        {participationMode === "create"
-                          ? "Создать команду"
-                          : "Выбрать команду"}
-                        <Icon name="arrow" />
-                      </button>
-                      <p className="ed-reg__rule">
-                        {participationMode === "create"
-                          ? "Капитан записывается на событие автоматически и получает +30 баллов."
-                          : "После одобрения капитаном вы будете записаны на событие вместе с командой."}
-                      </p>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="ed-btn ed-btn--primary ed-btn--block"
-                      onClick={handleRegister}
-                      disabled={Boolean(ctaDisabledReason) || registerLoading}
-                    >
-                      {registerLoading
-                        ? "Записываем…"
-                        : ctaDisabledReason
-                          ? ctaDisabledReason
-                          : isAuthenticated
-                            ? "Записаться"
-                            : "Войти и записаться"}
-                    </button>
-                  )}
-
-                  {!isAuthenticated && !ctaDisabledReason && (
-                    <p className="ed-reg__rule">
-                      Для записи нужен вход через ТПУ.
-                    </p>
-                  )}
-
-                  {registrationSuccess && (
-                    <div className="ed-alert ed-alert--ok">
-                      Регистрация прошла успешно!
-                    </div>
-                  )}
-                  {registrationError && (
-                    <div className="ed-alert ed-alert--error">
-                      {registrationError}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          </aside>
-        </div>
-
-        {showTeamsFloor && (
-          <div
-            className={`ed-teamsfloor reveal${teamsPulse ? " is-targeted" : ""}`}
-            ref={teamsRevealRef}
-          >
-            <div ref={teamsSectionRef} className="ed-teamsfloor__anchor" />
-            <TeamPanel
-              eventId={event.id}
-              teamConfig={teamConfig}
-              onTeamsChanged={handleTeamsChanged}
-              bridgeIntent={bridgeIntent}
+      {/* ── Hero: обложка/единый navy-плакат + scrim + заголовок ── */}
+      <header className="detail-hero">
+        {cover.type === "image" ? (
+          <img src={imageUrl(cover.url)} alt="" className="detail-hero__img" />
+        ) : (
+          <div className="detail-hero__poster" aria-hidden="true">
+            <img
+              src={cover.icon ?? logo}
+              alt=""
+              className="detail-hero__glyph"
             />
           </div>
         )}
+        <div className="detail-hero__scrim" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={() => navigate("/events")}
+          className="detail-hero__back"
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+          </svg>
+          К афише
+        </button>
+        <img
+          src={logo}
+          alt=""
+          aria-hidden="true"
+          className="detail-hero__emblem"
+        />
+        <div className="detail-hero__content">
+          <span className="detail-hero__sport">
+            {event.sport?.name ?? "Клубное мероприятие"}
+          </span>
+          <h1 className="detail-hero__title">{event.title}</h1>
+          {heroMeta && <p className="detail-hero__meta">{heroMeta}</p>}
+        </div>
+      </header>
 
-        <div className="ed-bottom reveal" ref={bottomRevealRef}>
-          {venueAddress && (
-            <section className="ed-venue">
-              <div className="ed-venue__body">
-                <span className="ed-venue__k">
-                  <Icon name="pin" /> Площадка
-                </span>
-                <strong className="ed-venue__name">{event.location}</strong>
-                <span className="ed-venue__addr">{venueAddress}</span>
-              </div>
-              {mapHref && (
-                <a
-                  className="ed-btn ed-btn--ghost"
-                  href={mapHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Открыть в Яндекс.Картах <Icon name="arrow" />
-                </a>
+      <div className="detail-body">
+        {/* ── Левая колонка: факты, описание, детали, контакты ── */}
+        <div className="detail-main">
+          {/* Фактовая панель 3×2: главные факты — за одну секунду,
+              без скролла (аудит A9 вместо дампа пар «метка: значение»). */}
+          <div className="facts">
+            <div className="fact">
+              <p className="fact__label">Дата</p>
+              <p className="fact__value">{formatFactDate(event.startDate)}</p>
+            </div>
+            <div className="fact">
+              <p className="fact__label">Время</p>
+              <p className="fact__value">{timeRange}</p>
+            </div>
+            <div className="fact">
+              <p className="fact__label">Место</p>
+              <p className="fact__value">{event.location}</p>
+            </div>
+            <div className="fact">
+              <p className="fact__label">Баллы</p>
+              <p className="fact__value fact__value--points">
+                +{event.participantPoints} участнику
+                <small>+{event.fanPoints} болельщику</small>
+              </p>
+            </div>
+            <div className="fact">
+              <p className="fact__label">Уровень</p>
+              <p className="fact__value">{event.level ?? "Не указан"}</p>
+            </div>
+          </div>
+
+          {/* Аудит A7: полное описание (fullDescription), короткое
+              осталось карточке афиши. */}
+          <section className="detail-section">
+            <h2 className="detail-section__title">О мероприятии</h2>
+            <p>
+              {event.fullDescription ||
+                event.description ||
+                "Описание отсутствует"}
+            </p>
+          </section>
+
+          {/* Детали — dl-список с hairline-разделителями. */}
+          <section className="detail-section">
+            <h2 className="detail-section__title">Детали</h2>
+            <dl className="spec">
+              {event.sport?.name && (
+                <div className="spec__row">
+                  <dt>Вид спорта</dt>
+                  <dd>{event.sport.name}</dd>
+                </div>
               )}
+              {event.format && (
+                <div className="spec__row">
+                  <dt>Формат</dt>
+                  <dd>{event.format}</dd>
+                </div>
+              )}
+              {event.rules && (
+                <div className="spec__row">
+                  <dt>Правила</dt>
+                  <dd>{event.rules}</dd>
+                </div>
+              )}
+              {event.requirements && (
+                <div className="spec__row">
+                  <dt>Требования</dt>
+                  <dd>{event.requirements}</dd>
+                </div>
+              )}
+              {event.equipment && (
+                <div className="spec__row">
+                  <dt>Оборудование</dt>
+                  <dd>{event.equipment}</dd>
+                </div>
+              )}
+            </dl>
+          </section>
+
+          {/* Контакты — пилюли-ссылки; секция скрыта, если контактов нет. */}
+          {(event.contactEmail || event.contactPhone) && (
+            <section className="detail-section">
+              <h2 className="detail-section__title">Контакты организатора</h2>
+              <div className="contacts">
+                {event.contactEmail && (
+                  <a
+                    className="contact-link"
+                    href={`mailto:${event.contactEmail}`}
+                  >
+                    <svg
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z" />
+                    </svg>
+                    {event.contactEmail}
+                  </a>
+                )}
+                {event.contactPhone && (
+                  <a
+                    className="contact-link"
+                    href={`tel:${event.contactPhone}`}
+                  >
+                    <svg
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" />
+                    </svg>
+                    {event.contactPhone}
+                  </a>
+                )}
+              </div>
             </section>
           )}
         </div>
+
+        {/* ── Правая колонка: sticky-регистрация + команды ── */}
+        <aside className="reg" aria-label="Регистрация на мероприятие">
+          <div className="reg__card">
+            <h2 className="reg__title">
+              {isPastEvent ? "Мероприятие" : "Регистрация"}
+            </h2>
+
+            {/* Аудит A8: скелетон вместо текста «Проверка статуса…» —
+                карточка не прыгает по высоте. */}
+            {isCheckingRegistration ? (
+              <div className="reg-skeleton" aria-hidden="true">
+                <div className="reg-skeleton__line reg-skeleton__line--seg" />
+                <div className="reg-skeleton__line reg-skeleton__line--chip" />
+                <div className="reg-skeleton__line" />
+                <div className="reg-skeleton__line reg-skeleton__line--btn" />
+              </div>
+            ) : isPastEvent ? (
+              <div className="reg-state">
+                <span className="reg-state__icon reg-state__icon--gray">
+                  <svg
+                    width="28"
+                    height="28"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
+                  </svg>
+                </span>
+                <h3>Мероприятие завершено</h3>
+                <p>Регистрация закрыта.</p>
+                {event?.isRegistered && (
+                  <p className="reg-state__note">
+                    Вы были записаны как <strong>{roleLabel}</strong>
+                    {event.userRegistration?.registeredAt
+                      ? ` · ${formatDate(event.userRegistration.registeredAt)}`
+                      : ""}
+                    .
+                  </p>
+                )}
+                {event.userRegistration?.status === "attended" && (
+                  <p className="reg-state__attended">
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                    </svg>
+                    Посещение подтверждено — баллы начислены
+                  </p>
+                )}
+                {/* Честный placeholder будущих итогов (аудит A4). */}
+                <div className="reg-results">
+                  Здесь появятся результаты, фотоотчёт и ссылки на мероприятие в
+                  социальных сетях
+                </div>
+              </div>
+            ) : event?.isRegistered ? (
+              <div className="reg-state">
+                <span className="reg-state__icon reg-state__icon--green">
+                  <svg
+                    width="28"
+                    height="28"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                  </svg>
+                </span>
+                <h3>Вы записаны</h3>
+                <p>
+                  Роль: {roleLabel}
+                  {event.userRegistration?.registeredAt
+                    ? ` · ${formatDate(event.userRegistration.registeredAt)}`
+                    : ""}
+                  . Баллы начислят после отметки присутствия.
+                </p>
+                <button
+                  type="button"
+                  className="reg-ghost-btn"
+                  onClick={handleUnregister}
+                  disabled={unregisterLoading}
+                >
+                  {unregisterLoading ? "Отписываем…" : "Отписаться"}
+                </button>
+              </div>
+            ) : event?.myTeam ? (
+              /* Р3: активная команда — индивидуальная запись не нужна. */
+              <div className="reg-state">
+                <span className="reg-state__icon reg-state__icon--amber">
+                  <svg
+                    width="28"
+                    height="28"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
+                  </svg>
+                </span>
+                <h3>
+                  {event.myTeam.status === "approved"
+                    ? `Вы в составе команды «${event.myTeam.name}»`
+                    : `Заявка в «${event.myTeam.name}» на рассмотрении`}
+                </h3>
+                <p>
+                  {event.myTeam.status === "approved"
+                    ? "Состав подтверждён — вы записаны на мероприятие вместе с командой."
+                    : "Капитан команды рассмотрит заявку. Если её отклонят, вы сможете записаться индивидуально."}
+                </p>
+                <p className="reg-state__note">
+                  {event.myTeam.isCaptain && "Вы капитан этой команды. "}
+                  Индивидуальная запись нужна игрокам без команды: из них
+                  организаторы собирают составы на месте.
+                </p>
+              </div>
+            ) : (
+              <>
+                {teamConfigNote && (
+                  <p className="reg-team-note">
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" />
+                    </svg>
+                    {teamConfigNote}
+                  </p>
+                )}
+
+                {/* Сегмент «Участник / Болельщик»: остаток мест виден
+                    прямо в кнопках, до выбора роли. */}
+                <div
+                  className="role-seg"
+                  role="group"
+                  aria-label="Роль на мероприятии"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={registrationType === "participant"}
+                    onClick={() => setRegistrationType("participant")}
+                    disabled={!canRegisterAsParticipant}
+                  >
+                    Участник
+                    <small>
+                      {availableParticipants > 0
+                        ? `осталось ${availableParticipants} ${pluralize(
+                            availableParticipants,
+                            "место",
+                            "места",
+                            "мест",
+                          )}`
+                        : "мест нет"}
+                    </small>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={registrationType === "fan"}
+                    onClick={() => setRegistrationType("fan")}
+                    disabled={!canRegisterAsSpectator}
+                  >
+                    Болельщик
+                    <small>вход свободный</small>
+                  </button>
+                </div>
+
+                {/* Зелёная строка начисления — акцент системы. */}
+                <span className="reg-points">
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                  </svg>
+                  +{rewardPoints} баллов{" "}
+                  {registrationType === "participant"
+                    ? "за участие"
+                    : "болельщику"}
+                </span>
+
+                <ul className="reg-perks">
+                  {perks.map((perk) => (
+                    <li key={perk}>{perk}</li>
+                  ))}
+                </ul>
+
+                {event.registrationDeadline && (
+                  <p className="reg-deadline">
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V9h14v11z" />
+                    </svg>
+                    Регистрация до{" "}
+                    {formatDeadlineLong(event.registrationDeadline)}
+                  </p>
+                )}
+
+                {/* Кнопка всегда называет действие (меняется вместе с
+                    ролью) — единственный зелёный CTA на странице. */}
+                <button
+                  type="button"
+                  className="reg-cta"
+                  onClick={handleRegister}
+                  disabled={!isAuthenticated || registerLoading}
+                  title={
+                    !isAuthenticated
+                      ? "Необходимо войти в систему для регистрации"
+                      : ""
+                  }
+                >
+                  {registerLoading
+                    ? "Записываем…"
+                    : !isAuthenticated
+                      ? "Войдите для записи"
+                      : `Записаться как ${
+                          registrationType === "participant"
+                            ? "участник"
+                            : "болельщик"
+                        }`}
+                </button>
+
+                {event.registrationDeadline && (
+                  <p className="reg-note">
+                    Отписаться можно в любой момент до{" "}
+                    {formatDeadlineLong(event.registrationDeadline)}
+                  </p>
+                )}
+
+                {registrationSuccess && (
+                  <div className="reg-message reg-message--ok" role="status">
+                    Регистрация прошла успешно!
+                  </div>
+                )}
+                {registrationError && (
+                  <div className="reg-message reg-message--err" role="alert">
+                    {registrationError}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Команды — только на будущих мероприятиях; после любого
+              изменения состава событие тихо перезагружается. */}
+          {!isPastEvent && (
+            <TeamPanel eventId={event.id} onTeamsChanged={handleTeamsChanged} />
+          )}
+        </aside>
       </div>
     </div>
   );

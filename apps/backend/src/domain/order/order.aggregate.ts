@@ -3,11 +3,16 @@ import { InvalidTransitionDomainError } from "../shared/domain-error";
 /**
  * OrderAggregate — агрегат «Заказ» (B-020, B-026).
  *
- * Жизненный цикл заказа — Э5 (решение К4, 8 канонических кодов):
- *   pending → processing → preparing → ready → picked_up → completed
- *   pending → cancelled (отмена ПОЛЬЗОВАТЕЛЕМ, возврат баллов — D8)
- *   processing/preparing/ready → refunded (админ-отмена с возвратом — D20)
- *   completed — терминальный (история выдачи не переписывается)
+ * Жизненный цикл заказа — 5 статусов (ответ владельца на вопрос 5 аудита;
+ * выдача «из рук в руки», без логистики):
+ *
+ *   pending → preparing → ready → completed
+ *   pending | preparing | ready → cancelled (возврат баллов)
+ *   completed / cancelled — терминальные.
+ *
+ * Убраны processing / picked_up / refunded: при личной передаче они не несут
+ * отдельного пользовательского смысла. Студент в любом случае видит «Отменён»;
+ * КТО отменил и почему — в OrderStatusHistory.changedById/reason (Э5) и AuditLog.
  *
  * Переходы вне матрицы ЗАПРЕЩЕНЫ: transitionTo('completed') из 'pending'
  * бросает InvalidTransitionDomainError → HTTP 409. Это закрывает баг,
@@ -16,25 +21,19 @@ import { InvalidTransitionDomainError } from "../shared/domain-error";
 
 export const ALLOWED_TRANSITIONS: Readonly<Record<string, readonly string[]>> =
   {
-    pending: ["processing", "cancelled"],
-    processing: ["preparing", "refunded"],
-    preparing: ["ready", "refunded"],
-    ready: ["picked_up", "refunded"],
-    picked_up: ["completed"],
+    pending: ["preparing", "cancelled"],
+    preparing: ["ready", "cancelled"],
+    ready: ["completed", "cancelled"],
     completed: [],
     cancelled: [],
-    refunded: [],
   };
 
 export const ORDER_STATUSES = [
   "pending",
-  "processing",
   "preparing",
   "ready",
-  "picked_up",
   "completed",
   "cancelled",
-  "refunded",
 ] as const;
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -82,20 +81,14 @@ export class OrderAggregate {
   }
 
   /**
-   * B-020 + D8: отмена пользователем — только из pending, баллы
-   * возвращаются, остатки вариантов восстанавливаются.
+   * B-020 + D8 + Q5(аудит): отмена с возвратом баллов — из любого
+   * нетерминального статуса. Баллы уже списаны при checkout (D7), поэтому
+   * ЛЮБАЯ отмена их возвращает. Различие «кто отменил» живёт в истории
+   * (changedById/reason), а не в статусе.
    */
   isRefundableOnCancel(): boolean {
-    return this.state.status === "pending";
-  }
-
-  /**
-   * B-020 + D20: админ-возврат — из обработки/подготовки/готовности
-   * (completed терминален: выданный заказ — факт истории).
-   */
-  isRefundableOnRefund(): boolean {
     return (
-      this.state.status === "processing" ||
+      this.state.status === "pending" ||
       this.state.status === "preparing" ||
       this.state.status === "ready"
     );

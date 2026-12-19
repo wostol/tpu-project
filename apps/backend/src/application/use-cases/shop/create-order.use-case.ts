@@ -178,9 +178,13 @@ export class CreateOrderUseCase {
           items: snapshots,
         });
 
+        // К1 (аудит, критический дефект): ОТНОСИТЕЛЬНОЕ списание.
+        // history.points отрицателен; репозиторий выполняет guarded-декремент
+        // (UPDATE ... WHERE totalPoints >= сумма) — два параллельных checkout
+        // одного пользователя не списывают баллы дважды.
         await repos.users.applyPointsChange(aggregate.id, {
-          totalPoints: aggregate.totalPoints,
-          lifetimePoints: aggregate.lifetimePoints,
+          totalPointsDelta: history.points,
+          lifetimePointsDelta: 0, // уровень не падает от покупок (B-026)
         });
         // Э1 (§3.8): связь журнала с заказом-источником.
         await repos.pointsHistory.create({

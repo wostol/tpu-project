@@ -144,17 +144,17 @@ export class PrismaOrdersRepository implements OrdersRepositoryPort {
     }
     const toStatusId = await this.statusIdByCode(toStatus);
 
-    const isTerminalReason =
-      toStatus === "cancelled" || toStatus === "refunded";
+    const isCancelled = toStatus === "cancelled";
     await this.db.order.update({
       where: { id: orderId },
       data: {
         statusId: toStatusId,
         updatedAt: new Date(),
-        // D8/D20: причина отмены/возврата — обязательна (инвариант Э5).
-        ...(isTerminalReason && meta?.reason
-          ? { cancelReason: meta.reason }
-          : {}),
+        // D8: причина отмены — обязательна (инвариант Э5).
+        ...(isCancelled && meta?.reason ? { cancelReason: meta.reason } : {}),
+        // Вопрос 2 аудита: код получения пишется при переводе в ready
+        // (существует только у ready-заказов; смена статуса его не стирает).
+        ...(meta?.pickupCode ? { pickupCode: meta.pickupCode } : {}),
       },
     });
 
@@ -182,21 +182,6 @@ export class PrismaOrdersRepository implements OrdersRepositoryPort {
     return rows.map((r) => this.toTimelineRow(r));
   }
 
-  async findStalePickedUp(olderThan: Date): Promise<OrderRow[]> {
-    const pickedUp = await this.db.orderStatus.findUnique({
-      where: { code: "picked_up" },
-    });
-    if (!pickedUp) return [];
-    const orders = await this.db.order.findMany({
-      where: {
-        statusId: pickedUp.id,
-        updatedAt: { lt: olderThan },
-      },
-      include: this.includeFull,
-    });
-    return orders.map(this.toRow);
-  }
-
   /**
    * Номер TPU-<год>-<№№№№>: advisory-lock на год — параллельные checkout
    * получают разные номера (каскад счётчиков не даёт дублей), уникальный
@@ -220,6 +205,9 @@ export class PrismaOrdersRepository implements OrdersRepositoryPort {
       userId: order.userId,
       totalPoints: order.totalPoints,
       status: order.status.code,
+      // С7 (аудит): человекочитаемое имя статуса — фронт не дублирует словарь.
+      statusName: order.status.name,
+      pickupCode: order.pickupCode,
       number: order.number,
       pickupPointId: order.pickupPointId,
       pickupAddress: order.pickupAddress,

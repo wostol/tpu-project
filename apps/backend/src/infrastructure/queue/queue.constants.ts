@@ -1,11 +1,13 @@
 /**
  * Имена очередей и контракты задач (I-002, ТЗ SR.01.01 / P.03.02).
  *
- * Три очереди из дорожной карты:
+ * Две очереди из дорожной карты:
  *   notifications   — email/in-app уведомления (триггеры из NotificationHandler)
  *   exports         — генерация Excel/PDF отчётов (B-022) без блокировки HTTP
- *   scheduled-jobs  — cron-задачи: авто-завершение заказов (B-020),
- *                     напоминания за день до мероприятия
+ *   scheduled-jobs  — cron-задачи: напоминания за день до мероприятия.
+ * (Q5 аудита: очередь orders-auto-complete удалена — статус picked_up
+ * упразднён, завершение заказа теперь происходит в момент передачи
+ * «из рук в руки» с кодом получения, без автоматики.)
  */
 
 export const QUEUE_NAMES = {
@@ -54,12 +56,7 @@ export interface GenerateExportJob {
 
 /** Cron-задачи (scheduled-jobs). Повторяющиеся джобы BullMQ. */
 export const SCHEDULED_JOBS = {
-  /** B-020: picked_up → completed через 24 часа. */
-  ORDERS_AUTO_COMPLETE: {
-    id: "orders-auto-complete",
-    cron: "*/10 * * * *", // раз в 10 минут
-  },
-  /** Напоминание за день до мероприятия (I-002 из дорожной карты). */
+  /** I-002: напоминание за день до мероприятия. */
   EVENT_REMINDERS: {
     id: "event-reminders",
     cron: "0 9 * * *", // каждый день в 09:00

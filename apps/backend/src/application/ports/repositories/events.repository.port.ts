@@ -58,7 +58,9 @@ export interface EventRow {
   participantPoints: number;
   fanPoints: number;
   maxParticipants: number | null;
-  price: number;
+  // Вопрос 1 аудита: поле price УДАЛЕНО — участие во всех мероприятиях
+  // вуза бесплатное, оплата не собирается (миграция schema-diff:
+  // prisma migrate dev --name drop_event_price_add_pickup_code).
   duration: string | null;
   level: string | null;
   rules: string | null;
@@ -116,6 +118,13 @@ export interface RegisterData {
 }
 
 export interface EventsRepositoryPort {
+  /**
+   * В3 (аудит): заблокировать строку события до конца транзакции
+   * (SELECT ... FOR UPDATE). Вызывается ПЕРВЫМ внутри UoW регистрации —
+   * параллельные регистрации выстраиваются в очередь и каждая считает
+   * лимит по актуальным данным (гонка «check-then-act» исключена).
+   */
+  lockEventRow(eventId: number): Promise<void>;
   findAll(): Promise<EventRow[]>;
   findById(id: number): Promise<EventRow | null>;
   findByIdWithRegistrations(

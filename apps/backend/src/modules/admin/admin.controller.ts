@@ -12,6 +12,7 @@ import {
   HttpCode,
   HttpStatus,
   BadRequestException,
+  ConflictException,
 } from "@nestjs/common";
 import { ApiTags, ApiBearerAuth, ApiOperation } from "@nestjs/swagger";
 import {
@@ -191,18 +192,19 @@ export class AdminController {
   /**
    * Создание админ/PF аккаунта с парольной политикой (IS.01.03):
    * 8+ символов, mixed case, цифры. Хэш — bcrypt (10 rounds).
+   * С4 (аудит): дубликат email — 409 Conflict (раньше отдавался 200
+   * с success:false — клиент не видел ошибку).
    */
   @Post("users")
-  @ApiOperation({ summary: "Создать пользователя (админ)" })
-  @Audit("create-admin-user", "User")
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: "Создать ADMIN/PF с парольной политикой (B-030)" })
+  @Audit("create-admin-user", "User")
   async createAdminUser(@Body() dto: CreateAdminUserDto) {
     const existing = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase() },
     });
     if (existing) {
-      return { success: false, message: "Пользователь уже существует" };
+      throw new ConflictException("Пользователь с таким email уже существует");
     }
     const passwordHash = await bcrypt.hash(dto.password, 10);
     // 3НФ: User.roleId — FK на справочник Role. dto.role — КОД роли
@@ -239,8 +241,7 @@ export class AdminController {
   // ─── B-030: журнал аудита ───────────────────────────────────────────────
 
   @Get("audit-log")
-  @ApiOperation({ summary: "Журнал аудита действий (B-030)" })
-  @ApiOperation({ summary: "Журнал аудита действий (A.02.01)" })
+  @ApiOperation({ summary: "Журнал аудита действий (B-030, A.02.01)" })
   listAuditLog() {
     return this.auditLog.findRecent(100);
   }

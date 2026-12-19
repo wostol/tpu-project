@@ -13,7 +13,14 @@ import {
   BadRequestException,
 } from "@nestjs/common";
 import { ApiTags, ApiBearerAuth, ApiOperation } from "@nestjs/swagger";
-import { IsIn, IsOptional, IsString, MaxLength } from "class-validator";
+import {
+  IsIn,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from "class-validator";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../../common/guards/roles.guard";
 import { Roles } from "../../common/decorators/roles.decorator";
@@ -29,42 +36,63 @@ import {
   type OrdersRepositoryPort,
 } from "../../application/ports/repository-tokens";
 import { OrderMapper } from "../shop/order-mapper";
-import { NotFoundDomainError } from "../../domain/shared/domain-error";
+import {
+  NotFoundDomainError,
+  ConflictDomainError,
+} from "../../domain/shared/domain-error";
 
-/** B-020: целевой статус перехода. */
+/** B-020: целевой статус перехода (5 статусов, вопрос 5 аудита). */
 export class TransitionOrderDto {
-  @IsIn([
-    "processing",
-    "preparing",
-    "ready",
-    "picked_up",
-    "completed",
-    "cancelled",
-    "refunded",
-  ])
+  @IsIn(["preparing", "ready", "completed", "cancelled"])
   status!: string;
 
   /**
-   * Э5 (D8/D20): причина — ОБЯЗАТЕЛЬНА для cancelled и refunded
-   * (инвариант кода; пишется в Order.cancelReason и строку таймлайна).
+   * D8: причина — ОБЯЗАТЕЛЬНА для cancelled (инвариант; пишется в
+   * Order.cancelReason и строку таймлайна).
    */
   @IsOptional()
   @IsString()
   @MaxLength(500)
   reason?: string;
+
+  /**
+   * Вопрос 2 аудита: код получения. Обязателен для completed, если у заказа
+   * есть сохранённый код (у готовых к выдаче он есть всегда).
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{6}$/, { message: "Код получения — 6 цифр" })
+  pickupCode?: string;
+}
+
+/** Тело «Выдан» (ready → completed): код студента из уведомления. */
+export class CompleteOrderDto {
+  @IsString()
+  @Matches(/^\d{6}$/, { message: "Код получения — 6 цифр" })
+  pickupCode!: string;
+}
+
+/** Тело отмены: причина обязательна (D8). */
+export class CancelOrderDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason!: string;
 }
 
 /**
  * OrdersController — управление жизненным циклом заказа (B-020, ТЗ).
  *
- * State machine (Э5, решение К4 — 8 канонических кодов):
- *   pending → processing → preparing → ready → picked_up → completed
- *   pending → cancelled (отмена пользователем — возврат баллов, D8)
- *   processing/preparing/ready → refunded (админ-возврат — D20)
- *   Каждый перевод пишет строку таймлайна OrderStatusHistory (§3.6).
+ * State machine — 5 статусов (ответ владельца на вопрос 5 аудита,
+ * выдача «из рук в руки»):
+ *   pending → preparing → ready → completed
+ *   pending | preparing | ready → cancelled (возврат баллов, причина обязательна)
+ *   completed / cancelled — терминальные.
  *
  * Роли: переводы готовит/выдаёт/завершает — ADMIN; отменить может
- * владелец (из pending) или админ.
+ * владелец (только из pending, ответ на вопрос 3) или админ (из любого
+ * нетерминального). Студент в обоих случаях видит просто «Отменён»;
+ * кто отменил и почему — в истории изменений заказа.
  *
  * GET /api/orders — мои заказы (совместимость: профиль берёт отсюда).
  */
@@ -139,13 +167,21 @@ export class OrdersController {
         "Управление статусом заказа доступно администратору",
       );
     }
-    // Э5 (D8): причина отмены обязательна (владелец тоже обязан указать).
+    // D8: причина отмены обязательна (владелец тоже обязан указать).
     if (dto.status === "cancelled" && !dto.reason?.trim()) {
       throw new BadRequestException("Укажите причину отмены заказа");
+    }
+    // Вопрос 3 аудита («оставляем так»): студент отменяет ТОЛЬКО из pending.
+    // После подтверждения отмена — привилегия админа (как в /cancel).
+    if (!isAdmin && dto.status === "cancelled" && order.status !== "pending") {
+      throw new ConflictDomainError(
+        "После подтверждения заказ отменяет администратор",
+      );
     }
     return this.transitionOrder.execute(id, dto.status as any, {
       changedById: user.id,
       reason: dto.reason,
+      pickupCode: dto.pickupCode,
     });
   }
 
@@ -167,83 +203,109 @@ export class OrdersController {
     return this.sendPickupReminder.execute(id, user.id);
   }
 
-  // ─── Именованные эндпоинты из дорожной карты B-020 ───────────────────────
-  // (тонкие обёртки над transition — удобны для админ-панели/Swagger)
+  // ─── Именованные эндпоинты оператора точки выдачи (вопросы 2/5) ────────
+  // Три физических действия + отмена; все передают changedById (К3) и
+  // reason (К2) — таймлайн всегда знает актёра и причину.
 
-  @Post(":id/confirm-payment")
-  @ApiOperation({ summary: "Подтвердить оплату: pending → processing" })
+  /** «Подтвердить заказ»: pending → preparing. */
+  @Post(":id/mark-preparing")
+  @ApiOperation({ summary: "Подтвердить заказ: pending → preparing" })
   @Roles("ADMIN")
   @UseGuards(RolesGuard)
   @UseInterceptors(AuditInterceptor)
-  @Audit("order-confirm-payment", "Order")
+  @Audit("order-mark-preparing", "Order")
   @HttpCode(HttpStatus.OK)
-  confirmPayment(@Param("id", ParseIntPipe) id: number) {
-    return this.transitionOrder.execute(id, "processing");
+  markPreparing(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.transitionOrder.execute(id, "preparing", {
+      changedById: user.id,
+    });
   }
 
+  /**
+   * «Готов к выдаче»: preparing → ready. Генерирует код получения
+   * (вопрос 2 аудита): он приходит студенту с уведомлением и письмом,
+   * а при выдаче админ сверяет его (эндпоинт complete).
+   */
   @Post(":id/mark-ready")
   @ApiOperation({
-    summary: "Заказ готов к выдаче: preparing → ready (+письмо, B-203)",
+    summary: "Готов к выдаче: preparing → ready (+код получения студенту)",
   })
   @Roles("ADMIN")
   @UseGuards(RolesGuard)
   @UseInterceptors(AuditInterceptor)
   @Audit("order-mark-ready", "Order")
   @HttpCode(HttpStatus.OK)
-  markReady(@Param("id", ParseIntPipe) id: number) {
-    return this.transitionOrder.execute(id, "ready");
+  markReady(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.transitionOrder.execute(id, "ready", {
+      changedById: user.id,
+    });
   }
 
-  @Post(":id/pickup")
-  @ApiOperation({ summary: "Заказ выдан: ready → picked_up" })
-  @Roles("ADMIN")
-  @UseGuards(RolesGuard)
-  @UseInterceptors(AuditInterceptor)
-  @Audit("order-pickup", "Order")
-  @HttpCode(HttpStatus.OK)
-  pickup(@Param("id", ParseIntPipe) id: number) {
-    return this.transitionOrder.execute(id, "picked_up");
-  }
-
+  /**
+   * «Выдан» (ready → completed): админ вводит код студента в момент
+   * передачи из рук в руки. Неверный код → 400, заказ остаётся в ready.
+   * Легаси-заказы без кода завершаются без сверки (см. use case).
+   */
   @Post(":id/complete")
-  @ApiOperation({ summary: "Завершить заказ: picked_up → completed" })
+  @ApiOperation({
+    summary: "Выдан: ready → completed (по коду получения студента)",
+  })
   @Roles("ADMIN")
   @UseGuards(RolesGuard)
   @UseInterceptors(AuditInterceptor)
   @Audit("order-complete", "Order")
   @HttpCode(HttpStatus.OK)
-  complete(@Param("id", ParseIntPipe) id: number) {
-    return this.transitionOrder.execute(id, "completed");
+  complete(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: CompleteOrderDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.transitionOrder.execute(id, "completed", {
+      changedById: user.id,
+      pickupCode: dto.pickupCode,
+    });
   }
 
-  @Post(":id/refund")
-  @ApiOperation({
-    summary: "Админ-возврат с причиной и возвратом баллов (D20)",
-  })
-  @Roles("ADMIN")
-  @UseGuards(RolesGuard)
-  @UseInterceptors(AuditInterceptor)
-  @Audit("order-refund", "Order")
-  @HttpCode(HttpStatus.OK)
-  refund(@Param("id", ParseIntPipe) id: number) {
-    return this.transitionOrder.execute(id, "refunded");
-  }
-
-  /** Отмена (владелец из pending, админ — тоже). Возврат баллов. */
+  /**
+   * «Отменить»: причина обязательна (D8). Владелец — только из pending
+   * (ответ на вопрос 3 аудита: «оставляем так»); админ — из любого
+   * нетерминального. Баллы возвращаются, остатки восстанавливаются.
+   * Студент видит просто «Отменён»; актёр и причина — в таймлайне.
+   */
   @Post(":id/cancel")
-  @ApiOperation({ summary: "Отмена заказа с причиной (D8)" })
+  @ApiOperation({ summary: "Отмена заказа с причиной (D8, возврат баллов)" })
   @HttpCode(HttpStatus.OK)
-  @Audit("order-cancel", "Order")
   @UseInterceptors(AuditInterceptor)
+  @Audit("order-cancel", "Order")
   async cancel(
     @Param("id", ParseIntPipe) id: number,
+    @Body() dto: CancelOrderDto,
     @CurrentUser() user: AuthUser,
   ) {
     const order = await this.orders.findById(id);
     if (!order) throw new NotFoundDomainError(`Заказ #${id} не найден`);
-    if (order.userId !== user.id && user.role !== "ADMIN") {
+    const isOwner = order.userId === user.id;
+    const isAdmin = user.role === "ADMIN";
+    if (!isOwner && !isAdmin) {
       throw new ForbiddenException("Отменить можно только свой заказ");
     }
-    return this.transitionOrder.execute(id, "cancelled");
+    if (!isAdmin && order.status !== "pending") {
+      throw new ConflictDomainError(
+        "После подтверждения заказ отменяет администратор",
+      );
+    }
+    if (!dto.reason?.trim()) {
+      throw new BadRequestException("Укажите причину отмены заказа");
+    }
+    return this.transitionOrder.execute(id, "cancelled", {
+      changedById: user.id,
+      reason: dto.reason,
+    });
   }
 }

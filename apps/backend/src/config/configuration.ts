@@ -19,6 +19,10 @@ export interface IAppConfig {
     port: number;
     nodeEnv: "development" | "production" | "test";
   };
+  /** В1 (аудит): тестовый вход по email/password — только для разработки. */
+  auth: { testLoginEnabled: boolean };
+  /** С5 (аудит): Swagger UI — только по явному флагу (прод молчит). */
+  swagger: { enabled: boolean };
   tpu: {
     clientId: string;
     clientSecret: string;
@@ -71,6 +75,14 @@ export const configuration = (): IAppConfig => ({
     nodeEnv:
       (process.env.NODE_ENV as "development" | "production" | "test") ??
       "development",
+  },
+  auth: {
+    // В1: по умолчанию ВЫКЛ — в прод не включать (эндпоинт 404).
+    testLoginEnabled: process.env.AUTH_TEST_LOGIN_ENABLED === "true",
+  },
+  swagger: {
+    // С5: по умолчанию ВЫКЛ — схема API не торчит наружу в проде.
+    enabled: process.env.SWAGGER_ENABLED === "true",
   },
   tpu: {
     clientId: process.env.TPU_OAUTH_CLIENT_ID ?? "",

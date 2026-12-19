@@ -1,60 +1,38 @@
 /**
  * Единый словарь статусов, ролей и справочных кодов для всего user-site.
  *
- * Slop-аудит (эвристика «дублирующий источник истины»): подписи статусов
- * заказа дублировались в OrdersTab, OrderDetailPage и CartPage, роли —
- * в OverviewTab и MyEvents. Теперь один источник: подписи совпадают с
- * сидом бэкенда (prisma/seed.ts, ORDER_STATUSES / справочники), а тон —
- * производное от смысла (ожидание steel, готово accent, закрыт серый,
- * отмена/возврат danger).
+ * Слоп-аудит («дублирующий источник истины»): заказные статусы раньше
+ * дублировались здесь и в lib/orderStatus.js. После перевода ЖЦ заказа
+ * на 5 статусов (аудит бэкенда, вопрос 5) словарь заказов живёт ТОЛЬКО
+ * в lib/orderStatus.js — здесь реэкспорт для существующих импортёров
+ * (ProfilePage: FINISHED_ORDER_STATUSES) и ни одной собственной копии.
  *
- * Расширять только здесь; компоненты не хардкодят строки статусов.
+ * Не-заказные словари (роли записи, членство в командах, масштаб
+ * мероприятия, результаты матрицы начислений) расширяются только здесь;
+ * компоненты не хардкодят строки статусов.
  */
 
-/* ── Заказы: state machine Э5/К4 ──────────────────────────────────────────
- * pending → processing → preparing → ready → picked_up → completed
- * pending → cancelled (владелец, возврат баллов, D8)
- * processing/preparing/ready → refunded (админ, D20)                        */
+/* ── Заказы: ЖЦ в 5 статусов — источник lib/orderStatus.js ──────────────
+ * pending → preparing → ready → completed
+ * pending | preparing | ready → cancelled (возврат баллов, D8;
+ * студент — только из pending, вопрос 3 аудита)                          */
 
-export const ORDER_STATUS_STEPS = [
-  "pending",
-  "processing",
-  "preparing",
-  "ready",
-  "picked_up",
-  "completed",
-];
+export {
+  ORDER_STATUS_LABELS,
+  ORDER_STATUS_CODES,
+  statusLabel,
+  statusTone,
+  ORDER_MILESTONES,
+  milestoneIndex,
+  isTerminalStatus,
+  isCancelledStatus,
+  canCancelOrder,
+} from "./orderStatus";
 
-export const ORDER_STATUSES = {
-  pending: { label: "Ожидает подтверждения", tone: "steel" },
-  processing: { label: "В обработке", tone: "steel" },
-  preparing: { label: "Готовится", tone: "steel" },
-  ready: { label: "Готов к выдаче", tone: "accent" },
-  picked_up: { label: "Выдан", tone: "muted" },
-  completed: { label: "Завершён", tone: "muted" },
-  cancelled: { label: "Отменён", tone: "danger" },
-  refunded: { label: "Возврат оформлен", tone: "danger" },
-};
+/** Закрытые заказы (история): завершённые и отменённые. */
+export const FINISHED_ORDER_STATUSES = ["completed", "cancelled"];
 
-/** Заказ закрыт (история), не «текущий». */
-export const FINISHED_ORDER_STATUSES = [
-  "picked_up",
-  "completed",
-  "cancelled",
-  "refunded",
-];
-
-export const orderStatusMeta = (status) =>
-  ORDER_STATUSES[status] ?? { label: status, tone: "steel" };
-
-/** Индекс ступени степпера; отменённые/возврат — вне лестницы. */
-export const orderStepIndex = (status) =>
-  ORDER_STATUS_STEPS.indexOf(status);
-
-/** Отменить можно только из pending (владелец; D8 — возврат баллов). */
-export const canCancelOrder = (status) => status === "pending";
-
-/* ── Роли записи на мероприятие ─────────────────────────────────────────── */
+/* ── Роли записи на мероприятие ───────────────────────────────────────── */
 
 export const REGISTRATION_ROLES = {
   participant: { label: "Участник" },
@@ -68,7 +46,7 @@ export const registrationRoleLabel = (role, isCaptain) => {
   return isCaptain ? `${base} · капитан` : base;
 };
 
-/* ── Статусы членства в команде (TeamMemberStatus) ──────────────────────── */
+/* ── Статусы членства в команде (TeamMemberStatus) ─────────────────────── */
 
 export const TEAM_MEMBER_STATUSES = {
   pending: { label: "Заявка на рассмотрении", tone: "steel" },
@@ -80,7 +58,7 @@ export const TEAM_MEMBER_STATUSES = {
 export const teamMemberStatusMeta = (status) =>
   TEAM_MEMBER_STATUSES[status] ?? { label: status, tone: "steel" };
 
-/* ── Масштаб мероприятия (ScoringRule.tier, ТЗ табл. 19 / LR7) ────────────
+/* ── Масштаб мероприятия (ScoringRule.tier, ТЗ табл. 19 / LR7) ───────────
  * Коды приходят из БД; подписи — презентационный слой публичных правил.
  * Канон значений: матрица начислений сидируется в prisma/seed.ts.         */
 

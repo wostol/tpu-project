@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { randomInt } from "node:crypto";
 import {
   ORDERS_REPOSITORY,
   USERS_REPOSITORY,
@@ -21,35 +22,52 @@ import {
 import { OrderStatusChanged } from "../../../domain/order/events/order-status-changed.event";
 import { UserAggregate } from "../../../domain/user/user.aggregate";
 
-/** Метаданные перехода (Э5): кем и почему. */
+/** Метаданные перехода (Э5): кем, почему, с каким кодом получения. */
 export interface TransitionMeta {
-  /** Кто переводит (UUID админа/пользователя; null — планировщик). */
+  /** Кто переводит (UUID админа/пользователя; null — система). */
   changedById?: string | null;
-  /** D8/D20: причина — ОБЯЗАТЕЛЬНА для cancelled и refunded. */
+  /** Причина — ОБЯЗАТЕЛЬНА для cancelled (инвариант Э5/D8). */
   reason?: string;
+  /**
+   * Вопрос 2 аудита: код получения заказа. При переходе в ready ГЕНЕРИРУЕТСЯ
+   * здесь и уходит студенту с уведомлением и письмом «готов к выдаче»; при
+   * переходе в completed СВЕРЯЕТСЯ с сохранённым кодом заказа (админ вводит
+   * код студента в момент передачи «из рук в руки»).
+   */
+  pickupCode?: string | null;
+}
+
+/** Код получения — 6 цифр (0…999999, слева добиваем нулями). */
+const PICKUP_CODE_BOUND = 1_000_000;
+
+function generatePickupCode(): string {
+  // node:crypto — криптостойкий равномерный выбор; никакого Math.random.
+  return String(randomInt(0, PICKUP_CODE_BOUND)).padStart(6, "0");
 }
 
 /**
- * TransitionOrderUseCase — перевод заказа по state machine (B-020, B-027)
- * ПОСЛЕ Э5 (решение К4, §3.6).
+ * TransitionOrderUseCase — перевод заказа по state machine (B-020, B-027).
  *
- *   confirm-payment → processing · mark-ready → ready · pickup → picked_up
- *   complete → completed · cancel → cancelled (возврат баллов, D8)
- *   refund → refunded (админ-возврат, D20)
+ * ЖЦ — 5 статусов (ответ владельца на вопрос 5 аудита, выдача «из рук в руки»):
  *
- * Изменения против прежней версии (новая БД):
- *   - перевод пишет СТРОКУ ТАЙМЛАЙНА OrderStatusHistory (from/to/кем/
- *     причина) — репозиторий делает это вместе с обновлением статуса;
- *     даты фактов у заказа — только из истории (аналитика §8);
- *   - причина отмены/возврата ОБЯЗАТЕЛЬНА (инвариант Э5) — пишется в
- *     Order.cancelReason;
- *   - возврат баллов — через UserAggregate (entryType='refund', Э1),
- *     запись журнала связана relatedOrderId с заказом;
- *   - восстановление остатков — ПО ВАРИАНТАМ (D16): каждый OrderItem
- *     несёт variantId.
+ *   pending → preparing → ready → completed
+ *   pending | preparing | ready → cancelled (возврат баллов, причина обязательна)
+ *   completed / cancelled — терминальные.
  *
- * Валидация перехода — OrderAggregate.transitionTo (B-026): переходы вне
- * матрицы бросают InvalidTransitionDomainError → HTTP 409.
+ * Именованные действия оператора точки выдачи (всего три — больше и не нужно):
+ *   «Подтвердить»  pending → preparing
+ *   «Готов»         preparing → ready (генерируется pickupCode + уведомление/письмо)
+ *   «Выдан»         ready → completed (админ вводит код студента — сверка здесь)
+ *   «Отменить»      → cancelled с причиной (возврат баллов; актёр — в истории)
+ *
+ * Изменения против прежней версии:
+ *   - К2/К3 (критические дефекты аудита): причина и changedById теперь
+ *     передаются ВСЕГДА (именованные эндпоинты больше не «забывают» meta) —
+ *     таймлайн знает, кто и почему переводил заказ;
+ *   - К1: возврат баллов — ОТНОСИТЕЛЬНЫМ инкрементом (guard в БД);
+ *   - отмена отменяет из любого нетерминального статуса и ВСЕГДА возвращает
+ *     баллы (кто отменил и почему — в истории, студент видит просто «Отменён»);
+ *   - код получения (вопрос 2): генерация при ready, сверка при completed.
  */
 @Injectable()
 export class TransitionOrderUseCase {
@@ -64,16 +82,26 @@ export class TransitionOrderUseCase {
     orderId: number,
     toStatus: OrderStatus,
     meta?: TransitionMeta,
-  ): Promise<{ orderId: number; status: string }> {
+  ): Promise<{ orderId: number; status: string; pickupCode?: string | null }> {
     const order = await this.orders.findById(orderId);
     if (!order) {
       throw new NotFoundDomainError(`Заказ #${orderId} не найден`);
     }
 
-    // D8/D20: причина отмены/возврата обязательна (инвариант Э5).
-    const needsReason = toStatus === "cancelled" || toStatus === "refunded";
-    if (needsReason && !meta?.reason?.trim()) {
-      throw new ValidationDomainError("Укажите причину отмены/возврата заказа");
+    // D8: причина отмены обязательна (инвариант Э5) — для любой стороны.
+    if (toStatus === "cancelled" && !meta?.reason?.trim()) {
+      throw new ValidationDomainError("Укажите причину отмены заказа");
+    }
+
+    // Вопрос 2: выдача только по коду студента. Легаси-заказы (готовые до
+    // этой версии, pickupCode IS NULL) завершаются без сверки — обратной
+    // совместимости иначе не добиться, новых таких заказов не появляется.
+    if (toStatus === "completed" && order.pickupCode) {
+      if (!meta?.pickupCode || meta.pickupCode !== order.pickupCode) {
+        throw new ValidationDomainError(
+          "Неверный код получения заказа — попросите студента показать код из уведомления",
+        );
+      }
     }
 
     const aggregate = new OrderAggregate({
@@ -84,17 +112,22 @@ export class TransitionOrderUseCase {
     });
     const fromStatus = aggregate.status;
 
-    const refund =
-      (toStatus === "cancelled" && aggregate.isRefundableOnCancel()) ||
-      (toStatus === "refunded" && aggregate.isRefundableOnRefund());
+    // Отмена возвращает баллы всегда: они уже списаны при checkout (D7).
+    // Матрица гарантирует, что cancelled достижим только из нетерминальных.
+    const refund = toStatus === "cancelled" && aggregate.isRefundableOnCancel();
 
     aggregate.transitionTo(toStatus);
 
+    // Вопрос 2: код рождается вместе со статусом ready — одной транзакцией.
+    const pickupCode = toStatus === "ready" ? generatePickupCode() : null;
+
     await this.uow.run(async (repos) => {
-      // Э5: статус + таймлайн + cancelReason — одной записью репозитория.
+      // Э5: статус + таймлайн + cancelReason (+pickupCode при ready) —
+      // одной записью репозитория.
       await repos.orders.updateStatus(orderId, toStatus, {
         changedById: meta?.changedById ?? null,
         reason: meta?.reason ?? null,
+        pickupCode,
       });
 
       if (refund) {
@@ -106,11 +139,12 @@ export class TransitionOrderUseCase {
         const user = new UserAggregate(snapshot);
         const history = user.refundPoints(
           order.totalPoints,
-          `Возврат баллов: отмена/возврат заказа ${order.number ?? `#${orderId}`}`,
+          `Возврат баллов: отмена заказа ${order.number ?? `#${orderId}`}`,
         );
+        // К1: дельта-инкремент вместо абсолютных значений.
         await repos.users.applyPointsChange(user.id, {
-          totalPoints: user.totalPoints,
-          lifetimePoints: user.lifetimePoints,
+          totalPointsDelta: history.points,
+          lifetimePointsDelta: 0,
         });
         await repos.pointsHistory.create({
           userId: user.id,
@@ -130,11 +164,18 @@ export class TransitionOrderUseCase {
       }
     });
 
-    // B-024: уведомление владельца о смене статуса (FA.02.02).
+    // B-024: уведомление владельца о смене статуса (FA.02.02). При ready
+    // событие несёт код получения — он попадает в текст уведомления.
     await this.bus.publish(
-      new OrderStatusChanged(orderId, order.userId, fromStatus, toStatus),
+      new OrderStatusChanged(
+        orderId,
+        order.userId,
+        fromStatus,
+        toStatus,
+        pickupCode,
+      ),
     );
 
-    return { orderId, status: toStatus };
+    return { orderId, status: toStatus, pickupCode };
   }
 }

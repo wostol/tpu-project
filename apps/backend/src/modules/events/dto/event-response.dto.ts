@@ -45,7 +45,7 @@ export class EventResponseDto {
   participantPoints!: number;
   fanPoints!: number;
   maxParticipants!: number | null;
-  price!: number;
+  // Вопрос 1 аудита: price удалён (участие бесплатное).
   duration!: string | null;
   level!: string | null;
   rules!: string | null;

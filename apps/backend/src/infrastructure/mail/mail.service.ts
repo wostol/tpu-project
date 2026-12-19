@@ -157,6 +157,9 @@ export class MailService {
             responsible: order.pickupPoint.responsible,
           }
         : null,
+      // Вопрос 2 аудита: код получения — из свежей строки заказа в момент
+      // отправки (не протухает, не ходит по очереди).
+      pickupCode: order.pickupCode,
     };
   }
 }

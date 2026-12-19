@@ -1,164 +1,275 @@
 @import url("../fonts.css");
 
-/* Аудит «Мероприятия»: карточка-плакат. Состояние покоя самодостаточно —
-   ховер только второй слой (подъём, тень, лёгкий зум обложки, стрелка).
-   Никаких заливок текста и «выката» фото: только transform/opacity. */
-
+/* ============================================================
+EventCard v8 — navy-редакция по DESIGN v2 §2.4.
+Dark-рецепт: 0.5px outline (white 18%) + tight black drop. Текст —
+лестница белил 100/90/74/62/50. Ховер — один эффект: диагональный
+блик (translateX/opacity) + плотнее black drop; оправа удалена.
+Список: обложки нет, слева — увеличенный календарный тайл даты
+(якорь сравнения), справа рельса статуса/дедлайна. Ступени
+1024 / 900 / 768. will-change — только на блике. RM: блик выключен,
+остаётся кроссфейд тени/стрелки, без !important.
+Радиусы: card 12, surface 8. Фокус — ink-10 наружу (виден на ground).
+============================================================ */
 .card {
-  background: #ffffff;
-  border: 1px solid #e3e8ef;
-  border-radius: 16px;
-  overflow: hidden;
+  --on-navy-100: #ffffff;
+  --on-navy-90: rgba(255, 255, 255, 0.9);
+  --on-navy-74: rgba(255, 255, 255, 0.74);
+  --on-navy-62: rgba(255, 255, 255, 0.62);
+  --on-navy-50: rgba(255, 255, 255, 0.5);
+  --line-navy: rgba(255, 255, 255, 0.18);
+  --glass-navy: rgba(255, 255, 255, 0.1);
+
+  position: relative;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   cursor: pointer;
-  position: relative;
-  box-shadow: 0 2px 8px rgba(6, 49, 94, 0.08);
+  background:
+    radial-gradient(
+      120% 90% at 85% 0%,
+      rgba(255, 255, 255, 0.08),
+      transparent 55%
+    ),
+    linear-gradient(
+      180deg,
+      var(--navy-800, #06315e) 0%,
+      var(--ink-900, #04213f) 55%,
+      var(--ink-950, #031c36) 100%
+    );
+  border: var(--rule-hair, 0.5px) solid var(--line-navy);
+  border-radius: var(--r-card, 12px);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 3px 4px -2px rgba(0, 0, 0, 0.35);
   transition:
-    transform 0.18s ease-out,
-    box-shadow 0.18s ease-out;
+    box-shadow 550ms var(--ease-out-expo, cubic-bezier(0.23, 1, 0.32, 1)),
+    border-color 150ms var(--ease-out-expo, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform 150ms var(--ease-out-expo, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.card:active {
+  transform: scale(0.99);
 }
 
-.card:focus-visible {
-  outline: 2px solid #06315e;
+/* Фокус: нейтральное кольцо ink-10 СНАРУЖИ, на ground страницы (5.30:1).
+   Белое кольцо наружу на светлом ground невидимо (1.07) — поэтому ink-10. */
+.card:has(.stretch:focus-visible) {
+  outline: 2px solid var(--ink-10, #616c68);
   outline-offset: 2px;
+  border-color: var(--on-navy-50);
+  box-shadow:
+    0 2px 4px -2px rgba(0, 0, 0, 0.45),
+    0 14px 28px -12px rgba(0, 0, 0, 0.5);
 }
 
-.card:hover,
-.card:focus-within {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 26px rgba(6, 49, 94, 0.16);
+/* ─── Stretched-link: вся карточка — ссылка, семантика нативная ─── */
+.stretch {
+  position: static;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 150ms
+    var(--ease-out-expo, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.stretch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-base, 1);
+}
+.stretch:focus-visible {
+  outline: none; /* кольцо рисует .card выше */
 }
 
-/* ─── Медиа-зона 16:9 ─────────────────────────────────────────────── */
+/* ─── Блик: единственный ховер-эффект, translateX + opacity ──────── */
+.card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-raised, 10);
+  background: linear-gradient(
+    115deg,
+    transparent 38%,
+    rgba(255, 255, 255, 0.32) 50%,
+    transparent 62%
+  );
+  transform: translateX(-100%);
+  opacity: 0;
+  will-change: transform;
+  pointer-events: none;
+  /* Без transition в покое: после ухода курсора слой мгновенно
+     возвращается в невидимый старт — обратного «проезда» нет. */
+}
 
+@media (hover: hover) {
+  .card:hover {
+    border-color: var(--on-navy-50);
+    box-shadow:
+      0 2px 4px -2px rgba(0, 0, 0, 0.45),
+      0 14px 28px -12px rgba(0, 0, 0, 0.5);
+  }
+  .card:hover .stretch {
+    text-decoration-color: var(--on-navy-50);
+  }
+  .card:hover::after {
+    opacity: 1;
+    transform: translateX(100%);
+    transition:
+      transform 750ms var(--ease-out-expo, cubic-bezier(0.23, 1, 0.32, 1)),
+      opacity 250ms linear;
+  }
+  .card:hover .arrow {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 200ms var(--ease-out-expo, cubic-bezier(0.23, 1, 0.32, 1)),
+      transform 200ms var(--ease-out-expo, cubic-bezier(0.23, 1, 0.32, 1));
+  }
+}
+/* Клавиатурный паритет: тень/линия/подчёркивание/стрелка отвечают на
+   focus-visible. Блик на клавиатуру не запускается (декор, не инфо). */
+.card:has(.stretch:focus-visible) .stretch {
+  text-decoration-color: var(--on-navy-50);
+}
+.card:has(.stretch:focus-visible) .arrow {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 200ms var(--ease-out-expo, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform 200ms var(--ease-out-expo, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+/* ─── Медиа-зона (сетка): изображение кроет весь блок, радиус 8 ───── */
 .media {
   position: relative;
+  margin: 12px 12px 0;
   aspect-ratio: 16 / 9;
+  flex-shrink: 0;
   overflow: hidden;
-  background: #0b2f57;
+  border-radius: calc(var(--r-card, 12px) - 4px);
+  background: var(--ink-950, #031c36);
 }
-
-.mediaImage,
-.mediaPoster {
+.img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-.mediaImage {
   object-fit: cover;
   display: block;
-  transition: transform 0.18s ease-out;
 }
-
-.card:hover .mediaImage,
-.card:focus-within .mediaImage {
-  transform: scale(1.03);
-}
-
-/* Плакатный фолбэк: градиент вида спорта, глиф крупный и смещён
-   в угол (30–40 % зоны), а не «маркой» по центру. */
-.mediaPoster {
-  background: linear-gradient(
-    135deg,
-    var(--sport-color, #06315e) 0%,
-    #04213f 100%
-  );
-}
-
-.mediaGlyph {
+.poster {
   position: absolute;
-  right: -6%;
-  top: -16%;
-  width: 54%;
-  opacity: 0.92;
-  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.3));
+  inset: 0;
+  background:
+    radial-gradient(
+      120% 90% at 85% 8%,
+      rgba(255, 255, 255, 0.12),
+      transparent 55%
+    ),
+    linear-gradient(
+      135deg,
+      var(--navy-700, #0a4c86) 0%,
+      var(--ink-900, #04213f) 52%,
+      var(--ink-950, #031c36) 100%
+    );
+}
+.posterImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
-/* Scrim снизу для читаемости чипов — единый и для фото, и для постера. */
-.scrim {
+/* ─── Календарный тайл (сетка): свисает с верхнего края медиа ─────── */
+.dateTile {
   position: absolute;
+  top: 0;
   left: 0;
-  right: 0;
-  bottom: 0;
-  height: 64%;
-  background: linear-gradient(
-    to top,
-    rgba(4, 22, 44, 0.62) 0%,
-    rgba(4, 22, 44, 0) 100%
-  );
-  pointer-events: none;
+  z-index: var(--z-base, 1);
+  background: var(--surface-panel, #fbfcfb);
+  padding: 5px 10px 7px;
+  border-radius: 0 0 var(--r-surface, 8px) var(--r-surface, 8px);
+  text-align: center;
+  box-shadow: 0 2px 4px -2px rgba(0, 0, 0, 0.45);
+  font-variant-numeric: tabular-nums;
 }
-
-.sportChip {
-  position: absolute;
-  left: 12px;
-  bottom: 10px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: calc(100% - 90px);
-  background: rgba(6, 32, 64, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(4px);
-  color: #ffffff;
-  font-family: "Kontora";
-  font-size: 11px;
+.dateTile b {
+  display: block;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
+  color: var(--navy, #003466);
+}
+.dateTile span {
+  display: block;
+  font-size: 13px;
+  line-height: 20px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 4px 10px;
-  border-radius: 999px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  letter-spacing: 0.08em;
+  color: var(--ink-10, #616c68);
 }
 
-.sportChip img {
-  width: 14px;
-  height: 14px;
-  object-fit: contain;
-  flex-shrink: 0;
-}
-
-.dateChip {
-  position: absolute;
-  right: 12px;
-  bottom: 10px;
-  display: inline-flex;
-  align-items: center;
-  background: rgba(6, 32, 64, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(4px);
-  color: #ffffff;
-  font-family: "Kontora";
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
-/* ─── Тело карточки ────────────────────────────────────────────────── */
-
-.body {
+/* ─── Панель ─────────────────────────────────────────────────────── */
+.panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px 16px 14px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
   flex: 1;
   min-width: 0;
 }
-
-.title {
-  font-family: "Kontora";
-  font-size: 19px;
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+.sportChip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 4px 14px;
+  border-radius: var(--r-pill, 999px);
+  border: var(--rule-hair, 0.5px) solid var(--line-navy);
+  background: transparent;
+  color: var(--on-navy-100);
+  font-size: 13px;
+  line-height: 20px;
   font-weight: 700;
-  color: #06315e;
-  line-height: 1.25;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.pointsChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: var(--r-pill, 999px);
+  background: var(--glass-navy);
+  border: var(--rule-hair, 0.5px) solid var(--line-navy);
+  color: var(--on-navy-100);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.title {
   margin: 0;
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--on-navy-100);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -166,177 +277,354 @@
   overflow: hidden;
   overflow-wrap: break-word;
 }
-
 .meta {
   margin: 0;
-  font-family: "Kontora";
-  font-size: 13.5px;
-  font-weight: 500;
-  color: #5a6b7d;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-height: 26px;
-}
-
-.chipPoints {
-  display: inline-flex;
-  align-items: center;
-  background: #edf3fa;
-  color: #06315e;
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-family: "Kontora";
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.chipPointsFan {
-  background: #fdf4e3;
-  color: #8a5f10;
-}
-
-/* ─── Нижний ряд: дедлайн + статус + стрелка ───────────────────────── */
-
-.footer {
-  margin-top: auto;
+  width: 100%;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  border-top: 1px solid #eef1f5;
-  padding-top: 10px;
-  min-height: 34px;
-}
-
-.deadline {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: "Kontora";
-  font-size: 12.5px;
-  font-weight: 500;
-  color: #5a6b7d;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  color: var(--on-navy-74);
   white-space: nowrap;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.meta svg {
+  flex-shrink: 0;
+  color: var(--on-navy-62);
+}
+.meta .dot {
+  color: var(--on-navy-50);
+}
+.meta .loc {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* ─── Футер: дедлайн + статус + стрелка-аффорданс ────────────────── */
+.footer {
+  margin-top: auto;
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  row-gap: 8px;
+  border-top: var(--rule-hair, 0.5px) solid var(--line-navy);
+  padding-top: 12px;
+  min-height: 40px;
+}
+.deadline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 700;
+  color: var(--on-navy-62);
+  font-variant-numeric: tabular-nums;
+}
 .deadline svg {
   flex-shrink: 0;
-  color: #06315e;
 }
-
+.deadlineText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .statusChip {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   margin-left: auto;
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-family: "Kontora";
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  background: #eef3f8;
-  color: #41586e;
-}
-
-.statusChip.ok {
-  background: #e8f5e9;
-  color: #2e7d32;
-}
-
-.statusChip.warn {
-  background: #fdf4e3;
-  color: #a06414;
-}
-
-.statusChip.danger {
-  background: #fdeaea;
-  color: #b3261e;
-}
-
-.statusChip.muted {
-  background: #f1f3f6;
-  color: #6b7684;
-}
-
-.arrow {
-  color: #06315e;
   flex-shrink: 0;
+  padding: 4px 12px;
+  border-radius: var(--r-pill, 999px);
+  border: var(--rule-hair, 0.5px) solid transparent;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.statusChip.ok {
+  background: var(--green-bg, #d4f2da);
+  color: var(--green-deep, #156525);
+  border-color: var(--green-edge, #a5e4b1);
+}
+.statusChip.warn {
+  background: var(--amber-bg, #fdf6e7);
+  color: var(--amber-deep, #6b4f0e);
+  border-color: var(--amber-edge, #e8d4a4);
+}
+.statusChip.danger {
+  background: var(--red-bg, #f7dada);
+  color: var(--red-deep, #9b2c2c);
+  border-color: var(--red-edge, #eeb1b1);
+}
+.statusChip.muted {
+  background: var(--glass-navy);
+  color: var(--on-navy-74);
+  border-color: var(--line-navy);
+}
+.arrow {
+  flex-shrink: 0;
+  color: var(--on-navy-100);
   opacity: 0;
-  transform: translateX(-6px);
+  transform: translateX(-4px);
   transition:
-    opacity 0.18s ease-out,
-    transform 0.18s ease-out;
+    opacity 140ms var(--ease-out-expo, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform 140ms var(--ease-out-expo, cubic-bezier(0.23, 1, 0.32, 1));
+}
+@media (hover: none) {
+  .arrow {
+    display: none;
+  }
 }
 
-.card:hover .arrow,
-.card:focus-within .arrow {
-  opacity: 1;
-  transform: none;
+/* ══════════════════════════════════════════════════════════════════
+   РЕЖИМ СПИСКА: обложки нет, слева — увеличенный календарный тайл.
+   media превращается в узкую колонку-плашку даты; панель — grid
+   «контент 1fr + рельса auto»; футер = вертикальная рельса справа.
+   ══════════════════════════════════════════════════════════════════ */
+.cardList {
+  flex-direction: row;
+}
+/* Колонка тайла: не тянется по высоте строки, центрируется.
+   Прозрачный фон — картинки нет, плашка даты сама по себе слой. */
+.cardList .media {
+  width: 88px;
+  aspect-ratio: auto;
+  align-self: center;
+  flex-shrink: 0;
+  margin: 12px 0 12px 12px;
+  overflow: visible;
+  background: transparent;
+  border-radius: 0;
+  display: grid;
+  place-items: center;
+}
+/* Тайл в списке — статичная белая плашка с собственным радиусом 8
+   и drop-тенью (отделение от navy по §2.4; граница не нужна при
+   контрасте 12.48). День крупнее: 32/40 — якорь сравнения. */
+.cardList .dateTile {
+  position: static;
+  width: 100%;
+  padding: 12px 8px;
+  border-radius: var(--r-surface, 8px);
+}
+.cardList .dateTile b {
+  font-size: 32px;
+  line-height: 40px;
+}
+.cardList .dateTile span {
+  font-size: 13px;
+  line-height: 20px;
+}
+/* Страховка: если обложка вдруг вернётся в разметку — в списке её нет. */
+.cardList .img,
+.cardList .poster {
+  display: none;
 }
 
-/* ─── Прошедшие: лёгкое приглушение, без потери читаемости ─────────── */
+.cardList .panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto;
+  align-content: center;
+  column-gap: 18px;
+  row-gap: 10px;
+  padding: 16px 18px;
+}
+.cardList .tags {
+  grid-column: 1;
+  grid-row: 1;
+}
+.cardList .title {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: 20px;
+  line-height: 28px;
+}
+.cardList .meta {
+  grid-column: 1;
+  grid-row: 3;
+}
+.cardList .footer {
+  grid-column: 2;
+  grid-row: 1 / 4;
+  width: auto;
+  margin: 0;
+  min-height: 0;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 10px;
+  border-top: 0;
+  border-left: var(--rule-hair, 0.5px) solid var(--line-navy);
+  padding: 4px 0 4px 18px;
+}
+.cardList .statusChip {
+  order: 1;
+  margin-left: 0;
+}
+.cardList .deadline {
+  order: 2;
+}
+.cardList .arrow {
+  order: 3;
+}
 
+/* ─── Прошедшие: приглушение без opacity и без потери читаемости ─── */
+.cardPast .img,
+.cardPast .posterImg {
+  filter: saturate(0.55);
+}
 .cardPast .title {
-  color: #64748b;
+  color: var(--on-navy-74);
+}
+.cardPast .dateTile b {
+  color: var(--ink-11, #4a5551);
 }
 
-.cardPast .mediaImage {
-  filter: saturate(0.6);
-}
-
-/* ─── Reduced motion: трансформы выключаются полностью ─────────────── */
-
+/* ─── Reduced motion: блик выключен, остаётся кроссфейд ──────────── */
 @media (prefers-reduced-motion: reduce) {
-  .card,
-  .card *,
-  .card:hover,
-  .card:focus-within {
-    transition: none !important;
+  .card {
+    transition:
+      box-shadow 200ms linear,
+      border-color 150ms linear;
   }
-
-  .card:hover,
-  .card:focus-within {
+  .card:active {
     transform: none;
   }
-
-  .card:hover .mediaImage,
-  .card:focus-within .mediaImage {
+  .card::after {
+    display: none;
+  }
+  .arrow,
+  .card:hover .arrow,
+  .card:has(.stretch:focus-visible) .arrow {
     transform: none;
+    transition: opacity 150ms linear;
   }
 }
 
-/* ─── Адаптив ──────────────────────────────────────────────────────── */
-
-@media (max-width: 640px) {
-  .body {
-    padding: 14px 14px 12px;
+/* ─── Адаптив списка: 1024 — узкая колонка тайла и рельса ────────── */
+@media (max-width: 1024px) {
+  .cardList .media {
+    width: 76px;
   }
-
-  .title {
-    font-size: 17px;
+  .cardList .dateTile b {
+    font-size: 24px;
+    line-height: 32px;
   }
-
-  .meta {
+  .cardList .panel {
+    column-gap: 14px;
+    padding: 14px 16px;
+  }
+  .cardList .footer {
+    padding-left: 14px;
+    gap: 8px;
+  }
+  .cardList .deadline {
     font-size: 13px;
-  }
-
-  .mediaGlyph {
-    width: 48%;
+    line-height: 20px;
   }
 }
 
-/* F11: карточка — настоящая ссылка: видимый focus-ring на клавиатуре */
-.card:focus-visible {
-  outline: 3px solid #28be46;
-  outline-offset: 3px;
-  border-radius: 14px;
+/* ─── 900: рельса не помещается — футер возвращается в строку ────── */
+@media (max-width: 900px) {
+  .cardList .panel {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .cardList .footer {
+    width: 100%;
+    margin-top: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    border-left: 0;
+    border-top: var(--rule-hair, 0.5px) solid var(--line-navy);
+    padding: 10px 0 0;
+    min-height: 38px;
+  }
+  .cardList .statusChip {
+    order: 2;
+    margin-left: auto;
+  }
+  .cardList .deadline {
+    order: 1;
+  }
+  .cardList .arrow {
+    order: 3;
+  }
+}
+
+/* ─── Телефон (768): список остаётся строкой с тайлом слева ──────── */
+/* Компактный список не сворачиваем в стек: тайл узкий, строка низкая.
+   Floor 15px для меток; день держим 24/32 (крупное число, не floor). */
+@media (max-width: 768px) {
+  .cardList .media {
+    width: 68px;
+    margin: 10px 0 10px 10px;
+  }
+  .cardList .dateTile {
+    padding: 10px 6px;
+  }
+  .cardList .dateTile b {
+    font-size: 24px;
+    line-height: 32px;
+  }
+  .cardList .dateTile span {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .title,
+  .cardList .title {
+    font-size: 20px;
+    line-height: 28px;
+  }
+  .panel,
+  .cardList .panel {
+    padding: 14px 16px 16px;
+  }
+  .sportChip,
+  .pointsChip,
+  .statusChip {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .deadline,
+  .cardList .deadline {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .dateTile span {
+    font-size: 15px;
+    line-height: 20px;
+  }
+}
+
+/* ─── Служебное: полный текст даты для скринридеров ──────────────── */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }

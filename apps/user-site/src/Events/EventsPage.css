@@ -1,251 +1,540 @@
-/* EventsPage.css — аудит «Мероприятия»: табы с честным контрастом,
-   поиск инлайн в ряду табов, сетка карточек-плакатов, новости ниже. */
+/* EventsPage.css — афиша v6 (DESIGN v2.0, чек-лист §12).
+Жанр страницы: product. H1/H2 — ink-12; navy живёт в active-плашке
+сегмента, ссылках и navy-плакатах карточек. Все значения — роли из
+tokens.css с каноническими fallback-страховками; per-component hex
+вне fallback запрещён. Hairline 0.5px, веса 400/700, пары px,
+tabular-nums на счётчиках, фокус ink-10 offset 2px, phone 768 /
+floor 15 / coarse 44.Reduced motion без !important. */
 @import url("../fonts.css");
 
+/* Фокус не закрыт sticky-шапкой; якоря лендинга ниже её высоты (§7). */
+html {
+  scroll-padding-top: var(--header-h, 64px);
+}
+
+/* Скроллбар в языке палитры страницы. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-6, #c9d3cf) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ink-6, #c9d3cf);
+  border-radius: var(--r-pill, 999px);
+  border: 2px solid var(--surface-ground, #f6f8f7);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-7, #bcc6c2);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .events-page {
-  font-family: "Kontora";
+  font-family:
+    "Kontora",
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
   margin: 0 auto;
   position: relative;
   width: 100%;
   max-width: 80rem;
 }
 
-.events-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 20px;
-  margin-bottom: 17px;
-}
-
-.events-title {
-  font-family: "Kontora";
-  font-style: normal;
-  font-weight: 700;
-  font-size: clamp(22px, 5vw, 55px);
-  line-height: clamp(28px, 6.5vw, 72px);
-  display: flex;
-  align-items: center;
-  margin: 0;
-  color: #003466;
-}
-
-/* ─── Тулбар: табы + поиск в одном ряду ────────────────────────────── */
-
-.events-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 22px;
-}
-
-.events-tabs {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-/* Неактивный таб читаем (тёмно-серый ≥ 4.5:1 на светлой пилюле с
-   бордером), активный — заливка navy, а не «белая пилюля с ringом». */
-.tab-btn {
-  font-family: "Kontora";
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 10px 24px;
-  border: 1px solid #d7dee8;
-  background: #ffffff;
-  color: #41586e;
-  border-radius: 999px;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background 0.18s ease-out,
-    color 0.18s ease-out,
-    border-color 0.18s ease-out;
-}
-
-.tab-btn:hover {
-  border-color: #06315e;
-  color: #06315e;
-}
-
-.tab-btn.active {
-  background: #06315e;
-  border-color: #06315e;
-  color: #ffffff;
-}
-
-.tab-btn:focus-visible {
-  outline: 2px solid #06315e;
+/* Единый нейтральный фокус для всех контролов страницы (§6/§12). */
+.events-page :focus-visible {
+  outline: 2px solid var(--ink-10, #616c68);
   outline-offset: 2px;
 }
 
+/* ─── Заголовок страницы: H1 ink-12 + лид ≤52ch ──────────────────── */
+.events-header {
+  margin-bottom: 22px;
+}
+.events-title {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 32px;
+  line-height: 40px;
+  letter-spacing: -0.02em;
+  margin: 0 0 6px;
+  color: var(--ink-12, #1b241f);
+}
+.events-subtitle {
+  margin: 0;
+  max-width: 52ch;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  color: var(--ink-11, #4a5551);
+}
+
+/* ─── Тулбар: сегмент-контроль + поиск + сортировка + режим ──────── */
+.events-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.events-seg {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--ink-3, #ecf0ed);
+  border-radius: var(--r-pill, 999px);
+  padding: 4px;
+}
+.seg-btn {
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  border: none;
+  background: transparent;
+  color: var(--ink-11, #4a5551);
+  padding: 6px 18px;
+  border-radius: var(--r-pill, 999px);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition:
+    background-color 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    color 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.seg-btn:hover {
+  color: var(--ink-12, #1b241f);
+}
+.seg-btn:active {
+  transform: scale(0.97);
+}
+/* Active-плашка таба — законная роль navy (§1.2). */
+.seg-btn[aria-selected="true"] {
+  background: var(--navy, #003466);
+  color: var(--on-navy-100, #ffffff);
+  box-shadow: var(--shadow-button, 0 1px 2px rgba(27, 36, 31, 0.12));
+}
+.seg-count {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-10, #616c68);
+  background: var(--ink-4, #e4eae6);
+  border-radius: var(--r-pill, 999px);
+  padding: 0 8px;
+}
+.seg-btn[aria-selected="true"] .seg-count {
+  background: var(--glass-navy, rgba(255, 255, 255, 0.1));
+  color: var(--on-navy-100, #ffffff);
+}
+
+/* Правый блок тулбара. */
+.events-tools {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex: 1;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  min-width: 280px;
+}
+
+/* Видимые label: placeholder — пример, не подпись (§6). */
+.events-search-label {
+  display: block;
+  margin: 0 0 6px 2px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-10, #616c68);
+}
+
+/* ─── Поиск: well (fill, без рамки), focus углубляет fill ────────── */
 .events-search {
+  flex: 0 1 340px;
+  min-width: 220px;
+}
+.events-search-box {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1;
-  min-width: 220px;
-  max-width: 360px;
   height: 44px;
-  background: #ffffff;
-  border: 1px solid #d7dee8;
-  border-radius: 999px;
-  padding: 0 12px 0 14px;
+  background: var(--ink-3, #ecf0ed);
+  border: 0;
+  border-radius: var(--r-pill, 999px);
+  padding: 0 8px 0 15px;
   box-sizing: border-box;
-  transition:
-    border-color 0.18s ease-out,
-    box-shadow 0.18s ease-out;
+  transition: background-color 150ms
+    var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
 }
-
-.events-search:focus-within {
-  border-color: #06315e;
-  box-shadow: 0 0 0 3px rgba(6, 49, 94, 0.12);
+.events-search-box:hover {
+  background: var(--ink-4, #e4eae6);
 }
-
-.events-search > svg {
-  color: #6b7c8e;
+.events-search-box:focus-within {
+  background: var(--ink-4, #e4eae6);
+  outline: 2px solid var(--ink-10, #616c68);
+  outline-offset: 2px;
+}
+.events-search-box > svg {
+  color: var(--ink-10, #616c68);
   flex-shrink: 0;
 }
-
 .events-search-input {
   border: none;
   outline: none;
   background: transparent;
-  font-family: "Kontora";
-  font-size: 15px;
-  color: #06315e;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  color: var(--ink-12, #1b241f);
   flex: 1;
   min-width: 0;
   height: 100%;
 }
-
-.events-search-input::placeholder {
-  color: #93a3b3;
+.events-search-input:focus-visible {
+  outline: none; /* кольцо рисует контейнер поля */
 }
-
+.events-search-input::placeholder {
+  color: var(--ink-10, #616c68);
+}
+.events-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
 .events-search-clear {
   border: none;
   background: none;
-  color: #6b7c8e;
+  color: var(--ink-10, #616c68);
   cursor: pointer;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-pill, 999px);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition:
+    color 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    background-color 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.events-search-clear:hover {
+  color: var(--ink-12, #1b241f);
+  background: var(--ink-5, #dbe3df);
+}
+.events-search-clear:active {
+  transform: scale(0.97);
+}
+
+/* ─── Сортировка: тот же well-рецепт ─────────────────────────────── */
+.events-sort {
+  flex: 0 0 auto;
+}
+.events-sort-box {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
+}
+.events-sort-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 44px;
+  min-width: 190px;
+  border: 0;
+  border-radius: var(--r-pill, 999px);
+  background: var(--ink-3, #ecf0ed);
+  color: var(--ink-12, #1b241f);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  padding: 0 36px 0 15px;
+  cursor: pointer;
+  transition: background-color 150ms
+    var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.events-sort-select:hover,
+.events-sort-select:focus-visible {
+  background: var(--ink-4, #e4eae6);
+}
+.events-sort-chevron {
+  position: absolute;
+  right: 12px;
+  pointer-events: none;
+  color: var(--ink-10, #616c68);
+}
+
+/* ─── Переключатель «Сетка / Список» ─────────────────────────────── */
+.view-toggle {
+  display: inline-flex;
+  gap: 3px;
+  background: var(--ink-3, #ecf0ed);
+  border-radius: var(--r-pill, 999px);
   padding: 4px;
-  border-radius: 50%;
-  flex-shrink: 0;
+}
+.vt-btn {
+  width: 38px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: none;
+  background: transparent;
+  color: var(--ink-11, #4a5551);
+  border-radius: var(--r-pill, 999px);
+  cursor: pointer;
+  transition:
+    background-color 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    color 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.vt-btn:hover {
+  color: var(--ink-12, #1b241f);
+}
+.vt-btn:active {
+  transform: scale(0.97);
+}
+.vt-btn[aria-pressed="true"] {
+  background: var(--navy, #003466);
+  color: var(--on-navy-100, #ffffff);
+  box-shadow: var(--shadow-button, 0 1px 2px rgba(27, 36, 31, 0.12));
 }
 
-.events-search-clear:hover {
-  color: #06315e;
-}
-
+/* Счётчик результатов: постоянный live-регион. */
 .events-found {
-  margin: 0 0 18px 2px;
-  font-family: "Kontora";
+  margin: 6px 2px 16px;
+  min-height: 21px;
   font-size: 14px;
-  font-weight: 600;
-  color: #41586e;
+  line-height: 21px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-10, #616c68);
 }
 
-/* ─── Сетка событий ────────────────────────────────────────────────── */
-
+/* ─── Сетка событий: 2 крупные карточки в ряд ────────────────────── */
 .events-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 22px;
-  margin-bottom: 56px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+  margin-bottom: 48px;
   width: 100%;
 }
+.events-grid__item {
+  display: flex;
+  min-width: 0;
+}
+.events-grid__item > * {
+  flex: 1;
+  min-width: 0;
+}
+/* Режим списка: горизонтальные строки. */
+.events-grid--list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
 
-.no-events {
+/* ─── Состояния: ошибка сети и пустой результат (§6) ─────────────── */
+.state-msg {
   grid-column: 1 / -1;
   text-align: center;
-  padding: 60px 20px;
-  background: #f8f9fa;
-  border-radius: 12px;
-  border: 2px dashed #dee2e6;
+  padding: 40px 24px 44px;
+  margin-bottom: 48px;
+  background: var(--surface-panel, #fbfcfb);
+  border: var(--rule-hair, 0.5px) solid var(--ink-6, #c9d3cf);
+  border-radius: var(--r-card, 12px);
+  box-shadow: var(--shadow-card, 0 1px 2px rgba(27, 36, 31, 0.12));
+}
+.state-msg__icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 14px;
+  border-radius: var(--r-pill, 999px);
+  display: grid;
+  place-items: center;
+}
+.state-msg__icon--gray {
+  background: var(--ink-3, #ecf0ed);
+  color: var(--ink-10, #616c68);
+}
+.state-msg__icon--red {
+  background: var(--red-bg, #f7dada);
+  color: var(--red-deep, #9b2c2c);
+  border: var(--rule-hair, 0.5px) solid var(--red-edge, #eeb1b1);
+}
+.state-msg h3 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
+  color: var(--ink-12, #1b241f);
+}
+.state-msg p {
+  margin: 0 auto 16px;
+  max-width: 52ch;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  color: var(--ink-11, #4a5551);
+}
+/* Empty/failed: одна secondary-кнопка, не primary (§6). */
+.state-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  border: var(--rule-hair, 0.5px) solid var(--ink-7, #bcc6c2);
+  background: var(--surface-panel, #fbfcfb);
+  color: var(--navy, #003466);
+  border-radius: var(--r-control, 6px);
+  padding: 8px 22px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  box-shadow: var(--shadow-button, 0 1px 2px rgba(27, 36, 31, 0.12));
+  transition:
+    border-color 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    color 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.state-btn:hover {
+  border-color: var(--navy, #003466);
+  color: var(--navy-800, #06315e);
+}
+.state-btn:active {
+  transform: scale(0.97);
+}
+.state-btn--navy {
+  border-color: transparent;
+  background: var(--navy, #003466);
+  color: var(--on-navy-100, #ffffff);
+}
+.state-btn--navy:hover {
+  background: var(--navy-800, #06315e);
+  color: var(--on-navy-100, #ffffff);
 }
 
-.no-events h3 {
-  color: #495057;
-  margin: 20px 0 10px 0;
-  font-size: 24px;
+/* ─── Скелетон: форма карточки v6 ────────────────────────────────── */
+.events-page .skeleton-event-card {
+  min-height: 0;
+  height: auto;
+}
+.events-page .skeleton-event-card .skeleton-image {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+.events-page .skeleton-event-card .skeleton-content {
+  position: static;
+  padding: 16px 18px 14px;
+  gap: 10px;
+}
+.events-page .skeleton-event-card .skeleton-title {
+  width: 72%;
+  height: 18px;
+}
+.events-page .skeleton-event-card .skeleton-date {
+  width: 52%;
+  height: 12px;
+}
+.events-page .skeleton-event-card .skeleton-description {
+  width: 42%;
+  height: 12px;
+}
+.events-page .skeleton-event-card .skeleton-footer {
+  display: flex;
+  width: 60%;
+  height: 12px;
 }
 
-.no-events p {
-  color: #6c757d;
-  max-width: 400px;
-  margin: 0 auto;
-  line-height: 1.6;
-}
-
-/* ─── Новости клуба: секция ниже афиши, компактные карточки ────────── */
-
+/* ─── Новости клуба: секция ниже афиши ───────────────────────────── */
 .news-feed {
   margin-bottom: 40px;
   padding-top: 26px;
-  border-top: 1px solid #eef1f5;
+  border-top: var(--rule-hair, 0.5px) solid var(--ink-6, #c9d3cf);
 }
-
 .news-feed__title {
-  font-family: "Kontora";
   font-weight: 700;
-  font-size: 22px;
-  color: #06315e;
+  font-size: 24px;
+  line-height: 32px;
+  letter-spacing: -0.01em;
+  color: var(--ink-12, #1b241f);
   margin: 0 0 14px;
 }
-
 .news-feed__list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
-
 .news-card {
   display: flex;
   flex-direction: row;
   align-items: stretch;
-  background: #ffffff;
-  border: 1px solid #e3e8ef;
-  border-radius: 14px;
+  background: var(--surface-panel, #fbfcfb);
+  border: var(--rule-hair, 0.5px) solid var(--ink-6, #c9d3cf);
+  border-radius: var(--r-card, 12px);
   overflow: hidden;
-  box-shadow: 0 1px 5px rgba(6, 49, 94, 0.07);
-  transition:
-    transform 0.18s ease-out,
-    box-shadow 0.18s ease-out;
+  box-shadow: var(--shadow-card, 0 1px 2px rgba(27, 36, 31, 0.12));
+  transition: border-color 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
 }
-
+/* Hover — только цвет, без lift (§5). */
 .news-card:hover,
 .news-card:focus-within {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(6, 49, 94, 0.13);
+  border-color: var(--navy, #003466);
 }
-
 .news-card__cover {
-  width: 128px;
+  width: 116px;
   min-height: 100%;
   object-fit: cover;
   display: block;
   flex-shrink: 0;
 }
-
-/* Фолбэк новости — не одинаковая заглушка для всех: глиф и тон
-   градиента зависят от типа новости (аудит P1). */
+/* Фолбэк новости — единый navy-плакат с глифом темы (§2.4). */
 .news-card__cover--fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(255, 255, 255, 0.92);
+  display: grid;
+  place-items: center;
+  color: var(--on-navy-90, rgba(255, 255, 255, 0.9));
   box-sizing: border-box;
+  border-right: var(--rule-hair, 0.5px) solid
+    var(--line-navy, rgba(255, 255, 255, 0.18));
+  background:
+    radial-gradient(
+      110% 90% at 80% 10%,
+      rgba(255, 255, 255, 0.16),
+      transparent 60%
+    ),
+    linear-gradient(140deg, var(--navy-700, #0a4c86), var(--ink-900, #04213f));
 }
-
 .news-card__body {
   display: flex;
   flex-direction: column;
@@ -253,50 +542,53 @@
   padding: 14px 16px;
   min-width: 0;
 }
-
 .news-card__meta {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
 }
-
+/* Чип типа — identity-пара §2.3: tint + своё кольцо + navy-текст. */
 .news-card__tag {
-  font-family: "Kontora";
-  font-size: 11px;
+  font-size: 13px;
+  line-height: 20px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #06315e;
-  background: #eef4fb;
-  border-radius: 999px;
-  padding: 3px 9px;
+  letter-spacing: 0.08em;
+  color: var(--navy, #003466);
+  background: var(--identity-bg, #ccd6e0);
+  border: var(--rule-hair, 0.5px) solid var(--identity-edge, #94aabe);
+  border-radius: var(--r-pill, 999px);
+  padding: 2px 10px;
 }
-
+.news-card__tag--demo {
+  color: var(--amber-deep, #6b4f0e);
+  background: var(--amber-bg, #fdf6e7);
+  border-color: var(--amber-edge, #e8d4a4);
+}
 .news-card__date {
-  font-family: "Kontora";
   font-size: 13px;
-  color: #6c757d;
+  line-height: 20px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-10, #616c68);
 }
-
 /* Пин читается как подпись, а не как действие «закрепить мне». */
 .news-card__pinned {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   margin-left: auto;
-  color: #b07c10;
-  font-family: "Kontora";
-  font-size: 12px;
-  font-weight: 600;
+  color: var(--amber-deep, #6b4f0e);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 700;
 }
-
 .news-card__title {
-  font-family: "Kontora";
   font-weight: 700;
   font-size: 16px;
-  line-height: 1.3;
-  color: #1f2937;
+  line-height: 24px;
+  color: var(--ink-12, #1b241f);
   margin: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -304,12 +596,11 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-
 .news-card__excerpt {
-  font-family: "Kontora";
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: #4b5563;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 400;
+  color: var(--ink-11, #4a5551);
   margin: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -317,88 +608,151 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* Ошибка загрузки новостей — компактная, с повторной попыткой. */
+.news-feed__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border: var(--rule-hair, 0.5px) solid var(--ink-6, #c9d3cf);
+  border-radius: var(--r-card, 12px);
+  background: var(--surface-panel, #fbfcfb);
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--ink-11, #4a5551);
+}
+.news-feed__error .state-btn {
+  padding: 8px 16px;
+}
 
-/* ─── Адаптив ──────────────────────────────────────────────────────── */
-
-@media (max-width: 680px) {
+/* ─── Адаптив: 900 — одна колонка ────────────────────────────────── */
+@media (max-width: 900px) {
   .events-grid {
     grid-template-columns: 1fr;
   }
 }
 
-@media (max-width: 640px) {
+/* ─── Телефон (768): floor 15px, стек тулбара ────────────────────── */
+@media (max-width: 768px) {
+  .events-title {
+    font-size: 24px;
+    line-height: 32px;
+  }
   .events-toolbar {
     flex-direction: column;
     align-items: stretch;
   }
-
-  .events-tabs {
+  .events-seg {
     width: 100%;
   }
-
-  .tab-btn {
+  .seg-btn {
     flex: 1;
+    font-size: 15px;
+    line-height: 20px;
   }
-
+  .seg-count {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .events-tools {
+    min-width: 0;
+    justify-content: space-between;
+  }
   .events-search {
+    flex: 1 1 100%;
     max-width: none;
   }
-
+  .events-sort {
+    flex: 1;
+  }
+  .events-sort-select {
+    width: 100%;
+    min-width: 0;
+  }
+  .events-search-label {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .events-found {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .state-msg h3 {
+    font-size: 20px;
+    line-height: 28px;
+  }
+  .state-btn {
+    font-size: 15px;
+    line-height: 20px;
+  }
   .news-feed__list {
     grid-template-columns: 1fr;
   }
-
   .news-card {
     flex-direction: column;
   }
-
   .news-card__cover {
     width: 100%;
     height: 96px;
   }
+  .news-card__cover--fallback {
+    border-right: 0;
+    border-bottom: var(--rule-hair, 0.5px) solid
+      var(--line-navy, rgba(255, 255, 255, 0.18));
+  }
+  .news-card__tag,
+  .news-card__date,
+  .news-card__pinned {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .news-card__excerpt {
+    font-size: 15px;
+    line-height: 20px;
+  }
 }
 
-/* ─── Reduced motion ───────────────────────────────────────────────── */
-
-@media (prefers-reduced-motion: reduce) {
-  .tab-btn,
-  .events-search,
-  .news-card,
-  .news-card:hover,
-  .news-card:focus-within {
-    transition: none !important;
+/* ─── Touch: цели 44pt (§8) ──────────────────────────────────────── */
+@media (pointer: coarse) {
+  .seg-btn {
+    min-height: 44px;
   }
+  .vt-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .state-btn {
+    min-height: 44px;
+  }
+  .events-search-box,
+  .events-sort-select {
+    height: 48px;
+  }
+  .events-search-clear {
+    width: 40px;
+    height: 40px;
+  }
+}
 
-  .news-card:hover,
-  .news-card:focus-within {
+/* ─── Reduced motion: без !important, цвет остаётся, travel выключен */
+@media (prefers-reduced-motion: reduce) {
+  .seg-btn,
+  .vt-btn,
+  .state-btn,
+  .events-search-clear {
+    transition:
+      background-color 150ms linear,
+      color 150ms linear;
+  }
+  .seg-btn:active,
+  .vt-btn:active,
+  .state-btn:active,
+  .events-search-clear:active {
     transform: none;
   }
-}
-
-/* F33: сброс фильтров в пустом состоянии */
-.events-reset-btn {
-  margin-top: 14px;
-  padding: 11px 20px;
-  min-height: 44px;
-  border: 1.5px solid #06315e;
-  border-radius: 99px;
-  background: transparent;
-  color: #06315e;
-  font-family: "Kontora", system-ui, sans-serif;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background-color 0.18s ease-out,
-    color 0.18s ease-out;
-}
-
-.events-reset-btn:hover {
-  background: #06315e;
-  color: #ffffff;
-}
-
-.events-reset-btn:focus-visible {
-  outline: 2px solid #28be46;
-  outline-offset: 2px;
+  .news-card {
+    transition: border-color 150ms linear;
+  }
 }

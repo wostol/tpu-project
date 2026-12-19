@@ -41,7 +41,8 @@ const prisma = new PrismaClient();
  *   user@tpu.ru     / user123      — участник, 680 баллов, Серебряный лев
  *   captain@tpu.ru  / captain123   — капитан команды, 2750 баллов, Золотой лев
  *   fan@tpu.ru      / fan123       — болельщик, 40 баллов
- *   admin@tpu.ru    / admin123     — администратор
+ *   admin@tpu.ru    / пароль из ADMIN_SEED_PASSWORD (dev-дефолт admin123) — администратор.
+ *   Тестовый вход работает только при AUTH_TEST_LOGIN_ENABLED="true" (В1 аудита).
  *   pf@tpu.ru       / pf123        — кафедра ФФК (экспорт бонусов)
  *   member123       — Алексей/Ольга (участники команды)
  *   pending123      — Игорь/Анна (заявки в команду)
@@ -60,18 +61,16 @@ const daysFromNow = (days: number, hour = 18, minute = 0): Date => {
 
 /* ─── Справочники ─────────────────────────────────────────────────────────── */
 
+// Вопрос 5 аудита: ЖЦ заказа — 5 статусов (выдача «из рук в руки»):
+// pending → preparing → ready → completed; нетерминальные → cancelled.
+// Убраны processing / picked_up / refunded — при личной передаче они
+// не несут отдельного пользовательского смысла.
 const ORDER_STATUSES = [
-  // К4: pending — заказ УЖЕ оплачен баллами (D7: оплата в один шаг),
-  // он ждёт подтверждения админом. Название «Ожидает оплаты» вводило
-  // в заблуждение — исправлено в этом пакете (см. README, решение К4).
-  { code: "pending", name: "Ожидает подтверждения", sortOrder: 1 },
-  { code: "processing", name: "В обработке", sortOrder: 2 },
-  { code: "preparing", name: "Готовится", sortOrder: 3 },
-  { code: "ready", name: "Готов к выдаче", sortOrder: 4 },
-  { code: "picked_up", name: "Выдан", sortOrder: 5 },
-  { code: "completed", name: "Завершён", sortOrder: 6 },
-  { code: "cancelled", name: "Отменён", sortOrder: 7 },
-  { code: "refunded", name: "Возврат оформлен", sortOrder: 8 },
+  { code: "pending", name: "Оформлен", sortOrder: 1 },
+  { code: "preparing", name: "Готовится", sortOrder: 2 },
+  { code: "ready", name: "Готов к выдаче", sortOrder: 3 },
+  { code: "completed", name: "Получен", sortOrder: 4 },
+  { code: "cancelled", name: "Отменён", sortOrder: 5 },
 ];
 
 /**
@@ -408,6 +407,17 @@ const ACHIEVEMENTS_SEED: Array<{
 ];
 
 async function main(): Promise<void> {
+  // В2 (аудит): сид — данные разработки. В production запуск запрещён,
+  // если явно не выставлен SEED_ALLOW_IN_PRODUCTION="true".
+  if (
+    process.env.NODE_ENV === "production" &&
+    process.env.SEED_ALLOW_IN_PRODUCTION !== "true"
+  ) {
+    console.error(
+      '❌ Отказ: прогон сида в production (NODE_ENV=production). Если это осознанно — выставьте SEED_ALLOW_IN_PRODUCTION="true".',
+    );
+    process.exit(1);
+  }
   console.log("🌱 Полный сид всех данных «Сибирские львы»...");
 
   /* ─── 0. Очистка (в порядке FK) ──────────────────────────────────────── */
@@ -451,21 +461,16 @@ async function main(): Promise<void> {
 
   /* ─── 1. Справочники ─────────────────────────────────────────────────── */
   await prisma.orderStatus.createMany({ data: ORDER_STATUSES });
+  // Вопрос 5 аудита: 5 статусов (processing/picked_up/refunded упразднены).
   const st = {
     pending: await prisma.orderStatus.findUniqueOrThrow({
       where: { code: "pending" },
-    }),
-    processing: await prisma.orderStatus.findUniqueOrThrow({
-      where: { code: "processing" },
     }),
     preparing: await prisma.orderStatus.findUniqueOrThrow({
       where: { code: "preparing" },
     }),
     ready: await prisma.orderStatus.findUniqueOrThrow({
       where: { code: "ready" },
-    }),
-    picked_up: await prisma.orderStatus.findUniqueOrThrow({
-      where: { code: "picked_up" },
     }),
     completed: await prisma.orderStatus.findUniqueOrThrow({
       where: { code: "completed" },
@@ -1018,7 +1023,9 @@ async function main(): Promise<void> {
     user: await bcrypt.hash("user123", 10),
     captain: await bcrypt.hash("captain123", 10),
     fan: await bcrypt.hash("fan123", 10),
-    admin: await bcrypt.hash("admin123", 10),
+    // В2 (аудит): пароль сид-админа — из env; dev-дефолт оставлен для
+    // локальной работы (в проде сид вообще не запускается — guard выше).
+    admin: await bcrypt.hash(process.env.ADMIN_SEED_PASSWORD || "admin123", 10),
     pf: await bcrypt.hash("pf123", 10),
     member: await bcrypt.hash("member123", 10),
     pending: await bcrypt.hash("pending123", 10),
@@ -1176,7 +1183,6 @@ async function main(): Promise<void> {
       participantPoints: 150,
       fanPoints: 30,
       maxParticipants: 200,
-      price: 0,
       location: "Стадион «Политехник»",
       address: "ул. Спортивная, 15",
       contactEmail: "sport@university.ru",
@@ -1205,7 +1211,6 @@ async function main(): Promise<void> {
       participantPoints: 100,
       fanPoints: 25,
       maxParticipants: 80,
-      price: 0,
       location: "Открытая площадка М2",
       address: "ул. Молодёжная, 8",
       contactEmail: "basket@university.ru",
@@ -1234,7 +1239,6 @@ async function main(): Promise<void> {
       participantPoints: 120,
       fanPoints: 40,
       maxParticipants: 100,
-      price: 0,
       location: "Спорткомплекс «Здоровье»",
       address: "пр. Спортивный, 25",
       contactEmail: "volley@university.ru",
@@ -1263,7 +1267,6 @@ async function main(): Promise<void> {
       participantPoints: 200,
       fanPoints: 15,
       maxParticipants: 60,
-      price: 0,
       location: "Университетский бассейн",
       address: "ул. Академическая, 12",
       contactEmail: "swim@university.ru",
@@ -1294,7 +1297,6 @@ async function main(): Promise<void> {
       participantPoints: 60,
       fanPoints: 10,
       maxParticipants: 64,
-      price: 0,
       location: "Зал №3, учебный корпус 11",
       address: "пр. Ленина, 2",
       contactEmail: "tt@university.ru",
@@ -1323,7 +1325,6 @@ async function main(): Promise<void> {
       participantPoints: 50,
       fanPoints: 10,
       maxParticipants: 300,
-      price: 0,
       location: "Университетский лесопарк",
       address: "Лесопарк «Политехник»",
       contactEmail: "ski@university.ru",
@@ -1354,7 +1355,6 @@ async function main(): Promise<void> {
       participantPoints: 10,
       fanPoints: 0,
       maxParticipants: 120,
-      price: 0,
       location: "Лекционный корпус, ауд. 215",
       address: "пр. Ленина, 30",
       contactEmail: "olymp@university.ru",
@@ -1383,7 +1383,6 @@ async function main(): Promise<void> {
       participantPoints: 15,
       fanPoints: 0,
       maxParticipants: 80,
-      price: 0,
       location: "Конференц-зал НК, корп. 10",
       address: "ул. Усова, 7",
       contactEmail: "conf@university.ru",
@@ -1623,15 +1622,9 @@ async function main(): Promise<void> {
           { toStatusId: st.pending.id, createdAt: daysFromNow(-40) },
           {
             fromStatusId: st.pending.id,
-            toStatusId: st.processing.id,
-            changedById: admin.id,
-            createdAt: daysFromNow(-38),
-          },
-          {
-            fromStatusId: st.processing.id,
             toStatusId: st.preparing.id,
             changedById: admin.id,
-            createdAt: daysFromNow(-36),
+            createdAt: daysFromNow(-38),
           },
           {
             fromStatusId: st.preparing.id,
@@ -1641,12 +1634,6 @@ async function main(): Promise<void> {
           },
           {
             fromStatusId: st.ready.id,
-            toStatusId: st.picked_up.id,
-            changedById: admin.id,
-            createdAt: daysFromNow(-30),
-          },
-          {
-            fromStatusId: st.picked_up.id,
             toStatusId: st.completed.id,
             changedById: admin.id,
             createdAt: daysFromNow(-29),
@@ -1682,20 +1669,16 @@ async function main(): Promise<void> {
       pickupAddress: pickupPoint1.address,
       pickupReminderSentAt: daysFromNow(-1, 10),
       pickupReminderCount: 1,
+      // Вопрос 2 аудита: демо-код получения (виден в уведомлении/письме).
+      pickupCode: "205814",
       statusHistory: {
         create: [
           { toStatusId: st.pending.id, createdAt: daysFromNow(-3) },
           {
             fromStatusId: st.pending.id,
-            toStatusId: st.processing.id,
-            changedById: admin.id,
-            createdAt: daysFromNow(-2),
-          },
-          {
-            fromStatusId: st.processing.id,
             toStatusId: st.preparing.id,
             changedById: admin.id,
-            createdAt: daysFromNow(-2, 12),
+            createdAt: daysFromNow(-2),
           },
           {
             fromStatusId: st.preparing.id,
@@ -1756,7 +1739,7 @@ async function main(): Promise<void> {
     data: {
       userId: captain.id,
       totalPoints: 1100,
-      statusId: st.processing.id,
+      statusId: st.preparing.id,
       createdAt: daysFromNow(-2),
       number: "TPU-2026-0004",
       pickupPointId: pickupPoint1.id,
@@ -1766,7 +1749,7 @@ async function main(): Promise<void> {
           { toStatusId: st.pending.id, createdAt: daysFromNow(-2) },
           {
             fromStatusId: st.pending.id,
-            toStatusId: st.processing.id,
+            toStatusId: st.preparing.id,
             changedById: admin.id,
             createdAt: daysFromNow(-1),
           },
@@ -1789,7 +1772,7 @@ async function main(): Promise<void> {
     },
   });
   console.log(
-    "  ✓ заказы: 4 (completed/ready/pending у Ивана, processing у Марии) — точка выдачи, номер TPU-2026-… и таймлайн у каждого",
+    "  ✓ заказы: 4 (completed/ready/pending у Ивана, preparing у Марии) — точка выдачи, номер TPU-2026-… и таймлайн у каждого",
   );
 
   /* ─── 8. История баллов (B-022: entryType) ──────────────────────────── */
@@ -1990,7 +1973,7 @@ async function main(): Promise<void> {
         userId: user.id,
         title: "Заказ готов к выдаче",
         message:
-          "Ваш заказ TPU-2026-0002 (Кепка с логотипом) готов. Ждём вас в точке выдачи №1.",
+          "Ваш заказ TPU-2026-0002 (Кепка с логотипом) готов. Ждём вас в точке выдачи №1. Код получения: 205814 — назовите его при выдаче.",
         type: "order_status",
         linkType: "order",
         linkId: order2.id,
@@ -2033,13 +2016,13 @@ async function main(): Promise<void> {
       },
       {
         userId: captain.id,
-        title: "Заказ в обработке",
+        title: "Заказ готовится",
         message:
-          "Ваш заказ TPU-2026-0004 (Худи «Сибирские львы», размер M) передан на комплектацию.",
+          "Ваш заказ TPU-2026-0004 (Худи «Сибирские львы», размер M) готовится.",
         type: "order_status",
         linkType: "order",
         linkId: order4.id,
-        dedupeKey: `order_${order4.id}_processing`,
+        dedupeKey: `order_${order4.id}_preparing`,
         createdAt: daysFromNow(-2),
         isRead: true,
         readAt: daysFromNow(-1, 9),
@@ -2321,7 +2304,7 @@ async function main(): Promise<void> {
     "   user@tpu.ru / user123 · captain@tpu.ru / captain123 · fan@tpu.ru / fan123",
   );
   console.log(
-    "   admin@tpu.ru / admin123 · pf@tpu.ru / pf123 · member123 (Алексей/Ольга) · pending123 (Игорь/Анна)",
+    "   admin@tpu.ru / пароль из ADMIN_SEED_PASSWORD (dev-дефолт admin123) · pf@tpu.ru / pf123 · member123 (Алексей/Ольга) · pending123 (Игорь/Анна)",
   );
 }
 

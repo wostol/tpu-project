@@ -32,12 +32,17 @@ export interface OrderRow {
   userId: string;
   totalPoints: number;
   status: string;
+  /** Человекочитаемое название статуса из справочника (аудит С7) —
+   *  чтобы фронт не тащил свой словарь статусов. */
+  statusName: string;
+  /** Вопрос 2 аудита: код получения (не NULL только после перевода в ready). */
+  pickupCode: string | null;
   /** Э5 (§3.6): сквозной номер заказа. */
   number: string | null;
   /** Э5 (D17): точка выдачи — снапшот выбран при оформлении. */
   pickupPointId: number | null;
   pickupAddress: string | null;
-  /** Э5 (D8/D20): причина отмены/возврата. */
+  /** Э5 (D8): причина отмены. */
   cancelReason: string | null;
   createdAt: Date;
   items: OrderItemRow[];
@@ -67,8 +72,10 @@ export interface CreateOrderInput {
 export interface StatusChangeMeta {
   /** Кто переводит (UUID) — null = система/планировщик. */
   changedById?: string | null;
-  /** Причина (обязательна для cancelled/refunded — инвариант кода). */
+  /** Причина (обязательна для cancelled — инвариант кода). */
   reason?: string | null;
+  /** Вопрос 2 аудита: код получения — пишется в заказ при переводе в ready. */
+  pickupCode?: string | null;
 }
 
 export interface OrderTimelineRow {
@@ -94,7 +101,8 @@ export interface OrdersRepositoryPort {
   /** Аудит корзины §6: заказ по ключу идемпотентности checkout. */
   findOrderByIdempotencyKey(key: string): Promise<OrderRow | null>;
   /**
-   * Э5: перевод статуса + строка таймлайна + cancelReason при отмене.
+   * Э5: перевод статуса + строка таймлайна + cancelReason при отмене
+   * (+pickupCode при переводе в ready, вопрос 2 аудита).
    */
   updateStatus(
     orderId: number,
@@ -106,6 +114,4 @@ export interface OrdersRepositoryPort {
    * отсюда (у легаси-заказов до Э5 пусто, фабрика дат не возвращается).
    */
   findTimeline(orderId: number): Promise<OrderTimelineRow[]>;
-  /** B-020: заказы в picked_up старше cutoff — для авто-завершения через 24ч. */
-  findStalePickedUp(olderThan: Date): Promise<OrderRow[]>;
 }

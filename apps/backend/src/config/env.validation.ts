@@ -27,6 +27,12 @@ export const envValidationSchema = Joi.object({
     .valid("development", "production", "test")
     .default("development"),
 
+  // В1 (аудит): тестовый вход — только разработка. По умолчанию ВЫКЛ;
+  // в проде не включать: эндпоинт отвечает 404, брутфорс исключён.
+  AUTH_TEST_LOGIN_ENABLED: Joi.boolean().default(false),
+  // С5 (аудит): Swagger UI. По умолчанию ВЫКЛ — прод не отдаёт схему API.
+  SWAGGER_ENABLED: Joi.boolean().default(false),
+
   // TPU OAuth — пустые пока сервер ТПУ не активен; заполнятся в .env
   TPU_OAUTH_CLIENT_ID: Joi.string().allow("").default(""),
   TPU_OAUTH_CLIENT_SECRET: Joi.string().allow("").default(""),

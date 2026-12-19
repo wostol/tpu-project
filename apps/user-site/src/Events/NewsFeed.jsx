@@ -1,24 +1,25 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { apiRequest } from "../auth/apiClient";
 import { imageUrl } from "../config";
-import { error as logError } from "../lib/logger";
+import { error as logError, warn as logWarn } from "../lib/logger";
 
 /**
  * NewsFeed — Р3 (F-131, D1): новости в ленте мероприятий.
  *
- * Аудит «Мероприятия» (P1): новости — секция ниже сетки событий
- * (порядок задаёт EventsPage), карточки компактные. Фолбэк-оформление
- * зависит от типа новости: «приём заявок» → флаг, «итоги/результаты» →
- * кубок, прочее → инфо; тон градиента — от той же категории. Одинаковой
- * заглушки «календарь на navy» для всех новостей больше нет.
+ * Редизайн v2 (аудит A4, A13):
+ *  • фолбэк-обложка новости — единый navy-плакат с глифом темы
+ *    (флаг / кубок / инфо); цветовых тонов по типу новости больше нет;
+ *  • сид-подстановка при ошибке API работает ТОЛЬКО в dev-режиме и
+ *    помечена тегом «Демо» — в проде никаких выдуманных «новостей»,
+ *    честный блок ошибки с кнопкой повторной попытки;
+ *  • даты демо-новостей фиксированы, а не «всегда свежие» от Date.now().
  *
  * Источник данных: GET /api/news (B-202 — опубликованные посты,
- * закреплённые сверху). До подключения обновлённого бэкенда вёрстка
- * отрабатывает на ЛОКАЛЬНЫХ данных сида (те же посты, что сеет
- * prisma/seed.ts) — при ошибке запроса подставляются они.
+ * закреплённые сверху).
  */
 
 // Сид-фолбэк — зеркалит prisma/seed.ts (раздел «Этап 7: новости»).
+// Только dev: фиксированные даты, явная пометка «Демо» в интерфейсе.
 const SEED_NEWS = [
   {
     id: 1,
@@ -27,7 +28,7 @@ const SEED_NEWS = [
       "Сборные факультетов собираются на традиционный турнир 11×11 — регистрация команд до конца недели.",
     coverUrl: null,
     pinned: true,
-    publishedAt: new Date(Date.now() - 6 * 86400000).toISOString(),
+    publishedAt: "2026-12-12T09:00:00.000Z",
   },
   {
     id: 2,
@@ -36,31 +37,31 @@ const SEED_NEWS = [
       "Три сотни участников, две дистанции и общий финиш в лесопарке — подводим результаты кросса.",
     coverUrl: null,
     pinned: false,
-    publishedAt: new Date(Date.now() - 23 * 86400000).toISOString(),
+    publishedAt: "2026-11-25T09:00:00.000Z",
   },
 ];
 
-// Глифы тем (Material Icons, 24×24).
+// Глифы тем (Material Icons, 24×24). Тон фолбэка единый — navy.
 const ICON_FLAG = "M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6z";
 const ICON_TROPHY =
   "M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V17H7v2h10v-2h-4v-1.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z";
 const ICON_INFO =
   "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z";
 
-/** Тип новости по ключевым словам → { глиф, тон градиента }. */
+/** Тип новости по ключевым словам → глиф (тон единый, navy). */
 const classifyNews = (item) => {
   const text = `${item.title ?? ""} ${item.excerpt ?? ""}`;
   if (/(при[её]м|заявк|регистрац|кубок|турнир|спартакиад)/i.test(text)) {
-    return { path: ICON_FLAG, tone: "#0b5cad" };
+    return ICON_FLAG;
   }
   if (
     /(итог|результат|подводим|чемпион|победит|рекорд|фини|кросс|медал)/i.test(
       text,
     )
   ) {
-    return { path: ICON_TROPHY, tone: "#2e7d32" };
+    return ICON_TROPHY;
   }
-  return { path: ICON_INFO, tone: "#06315e" };
+  return ICON_INFO;
 };
 
 const formatDate = (iso) => {
@@ -71,8 +72,8 @@ const formatDate = (iso) => {
   });
 };
 
-const NewsCard = ({ item }) => {
-  const theme = classifyNews(item);
+const NewsCard = ({ item, demo = false }) => {
+  const iconPath = classifyNews(item);
   return (
     <article className="news-card" aria-label="Новость клуба">
       {item.coverUrl ? (
@@ -83,21 +84,24 @@ const NewsCard = ({ item }) => {
           loading="lazy"
         />
       ) : (
+        // Единый navy-плакат с глифом темы — градиент задан в CSS
+        // (news-card__cover--fallback), инлайн-тонов больше нет.
         <div
           className="news-card__cover news-card__cover--fallback"
-          style={{
-            background: `linear-gradient(135deg, ${theme.tone} 0%, #04213f 100%)`,
-          }}
           aria-hidden="true"
         >
           <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor">
-            <path d={theme.path} />
+            <path d={iconPath} />
           </svg>
         </div>
       )}
       <div className="news-card__body">
         <div className="news-card__meta">
-          <span className="news-card__tag">Новость</span>
+          <span
+            className={`news-card__tag ${demo ? "news-card__tag--demo" : ""}`}
+          >
+            {demo ? "Демо" : "Новость"}
+          </span>
           <time className="news-card__date" dateTime={item.publishedAt ?? ""}>
             {formatDate(item.publishedAt)}
           </time>
@@ -126,31 +130,74 @@ const NewsCard = ({ item }) => {
 const NewsFeed = () => {
   const [news, setNews] = useState([]);
   const [visible, setVisible] = useState(false);
+  const [demo, setDemo] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
+  const [reloading, setReloading] = useState(false);
 
-  useEffect(() => {
+  const loadNews = useCallback(async () => {
     let cancelled = false;
-    (async () => {
-      try {
-        // B-202: живой ответ; пустой массив = новостей просто нет.
-        const data = await apiRequest("/news?limit=6", { method: "GET" });
-        if (!cancelled) {
-          const list = Array.isArray(data) ? data : [];
-          setNews(list);
-          setVisible(list.length > 0);
-        }
-      } catch (e) {
-        // Бэкенд ещё не обновлён (нет /news) — вёрстка на данных сида.
-        logError("News API недоступен, показаны сид-новости:", e?.message);
-        if (!cancelled) {
+    setReloading(true);
+    try {
+      // B-202: живой ответ; пустой массив = новостей просто нет.
+      const data = await apiRequest("/news?limit=6", { method: "GET" });
+      if (!cancelled) {
+        const list = Array.isArray(data) ? data : [];
+        setNews(list);
+        setVisible(list.length > 0);
+        setDemo(false);
+        setFailed(false);
+      }
+    } catch (e) {
+      if (!cancelled) {
+        logError("News API недоступен:", e?.message);
+        if (import.meta.env.DEV) {
+          // Dev-режим: показываем данные сида с явной пометкой «Демо».
+          logWarn("NewsFeed: показаны демо-новости (dev-only)");
           setNews(SEED_NEWS);
           setVisible(true);
+          setDemo(true);
+          setFailed(false);
+        } else {
+          // Прод: честная ошибка, никаких выдуманных новостей (аудит A4).
+          setNews([]);
+          setVisible(false);
+          setFailed(true);
         }
       }
-    })();
+    } finally {
+      if (!cancelled) setReloading(false);
+    }
     return () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    loadNews();
+  }, [loadNews, retryKey]);
+
+  if (failed) {
+    return (
+      <section className="news-feed" aria-label="Новости клуба">
+        <h2 className="news-feed__title">Новости клуба</h2>
+        <div className="news-feed__error" role="alert">
+          <span>
+            Не удалось загрузить новости клуба. Проверьте подключение и
+            попробуйте снова.
+          </span>
+          <button
+            type="button"
+            className="state-btn"
+            onClick={() => setRetryKey((k) => k + 1)}
+            disabled={reloading}
+          >
+            {reloading ? "Загружаем…" : "Попробовать снова"}
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   if (!visible) return null;
 
@@ -159,7 +206,7 @@ const NewsFeed = () => {
       <h2 className="news-feed__title">Новости клуба</h2>
       <div className="news-feed__list">
         {news.map((item) => (
-          <NewsCard key={item.id} item={item} />
+          <NewsCard key={item.id} item={item} demo={demo} />
         ))}
       </div>
     </section>

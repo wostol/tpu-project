@@ -5,11 +5,13 @@ import {
   Res,
   HttpCode,
   HttpStatus,
+  NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
 import { Response } from "express";
 import { ConfigService } from "@nestjs/config";
 import { ApiTags, ApiOperation, ApiResponse } from "@nestjs/swagger";
+import { Throttle } from "@nestjs/throttler";
 import { AuthQueryService } from "./auth-query.service";
 import { LoginViaTpuUseCase } from "../../application/use-cases/auth/login-via-tpu.use-case";
 import { RefreshTokenUseCase } from "../../application/use-cases/auth/refresh-token.use-case";
@@ -42,14 +44,34 @@ export class AuthController {
     private readonly tokenBlacklist: TokenBlacklistService,
   ) {}
 
+  /**
+   * Тестовый вход (email/password) — ТОЛЬКО для разработки.
+   *
+   * В1 (аудит, высокий дефект): раньше эндпоинт был доступен всегда,
+   * включая прод, без отдельного лимита — брутфорс любого аккаунта
+   * с хэшем (включая ADMIN/PF) шёл под общим лимитом 100/мин/IP.
+   * Теперь:
+   *   • гейт AUTH_TEST_LOGIN_ENABLED (по умолчанию ВЫКЛ; в проде не
+   *     включать — эндпоинт отвечает 404, как несуществующий);
+   *   • жёсткий троттлинг 5 попыток/мин (подбор паролей).
+   */
   @Post("test-login")
   @Public()
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: "Тестовый вход (без TPU OAuth)" })
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({
+    summary: "Тестовый вход (только dev: AUTH_TEST_LOGIN_ENABLED)",
+  })
   async testLogin(
     @Body() dto: TestLoginDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ user: unknown }> {
+    const enabled =
+      this.configService.get<boolean>("auth.testLoginEnabled") ?? false;
+    if (!enabled) {
+      // Наружу — обычный 404: в проде эндпоинта «не существует».
+      throw new NotFoundException();
+    }
     const result = await this.authQueryService.testLogin(
       dto.email,
       dto.password,

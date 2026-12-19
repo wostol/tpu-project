@@ -35,10 +35,30 @@ export interface UserProfile {
  *
  * Контракт: возвращает доменные сущности/снапшоты, не Prisma-модели.
  */
+/**
+ * Изменение балансов — ТОЛЬКО дельтами (аудит, критический дефект К1).
+ *
+ * Раньше порт принимал АБСОЛЮТНЫЕ значения, посчитанные агрегатом по
+ * снапшоту: два параллельных checkout читали один баланс и оба писали
+ * «свою» версию — двойное списание. Теперь репозиторий применяет
+ * ОТНОСИТЕЛЬНЫЕ изменения:
+ *   • totalPointsDelta < 0 — списание с guard «баланс ≥ |дельта|» на уровне
+ *     UPDATE (нехватка → доменная ошибка, транзакция откатывается);
+ *   • totalPointsDelta > 0 — начисление/возврат инкрементом (lost update
+ *     невозможен);
+ *   • lifetimePointsDelta ≥ 0 — уровень никогда не падает (B-026);
+ *   • physEdBonusDelta > 0 — бонус физ-ры только растёт (B-016).
+ * Инварианты (достаточность баланса и т.д.) по-прежнему проверяет
+ * UserAggregate по снапшоту — БД-guard является второй линией обороны.
+ */
 export interface UserPointsChange {
-  totalPoints: number;
-  lifetimePoints: number;
-  physEdBonus?: number;
+  /** Дельта текущего баланса: < 0 — списание (guarded), > 0 — начисление. */
+  totalPointsDelta: number;
+  /** Дельта lifetime-баланса: ≥ 0 (уровень не падает от покупок). */
+  lifetimePointsDelta: number;
+  /** Дельта накопленного бонуса физ-ры: > 0. */
+  physEdBonusDelta?: number;
+  /** Зафиксировать уровень (делает LevelUpHandler через отдельный метод). */
   currentLevelId?: number | null;
 }
 
@@ -85,9 +105,10 @@ export interface UsersRepositoryPort {
   createFromSso(data: CreateUserData): Promise<UserSnapshot>;
 
   /**
-   * Атомарно применяет изменение баллов/бонуса/уровня. Вызывается только
-   * с данными, посчитанными UserAggregate (инварианты — в агрегате).
-   * Должен выполняться в одной транзакции с записью PointsHistory.
+   * Атомарно применяет ИЗМЕНЕНИЕ (дельту) балансов/бонуса/уровня. Вызывается
+   * только с дельтами, посчитанными UserAggregate (инварианты — в агрегате;
+   * списание дополнительно защищено guard-условием в БД). Должен выполняться
+   * в одной транзакции с записью PointsHistory.
    */
   applyPointsChange(userId: string, change: UserPointsChange): Promise<void>;
   /**

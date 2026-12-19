@@ -4,12 +4,17 @@ import type { OrderRow } from "../../application/ports/repositories/orders.repos
 /**
  * OrderMapper — единое место, где доменный OrderRow превращается в ответ API.
  *
- * B-020: статус — код строки ('pending' | 'processing' | ... | 'refunded'),
- * пришёл из OrderStatus-справочника через репозиторий.
+ * B-020: статус — код строки ('pending' | 'preparing' | 'ready' |
+ * 'completed' | 'cancelled', вопрос 5 аудита), пришёл из OrderStatus-
+ * справочника через репозиторий. С7 (аудит): рядом с кодом отдаём
+ * человекочитаемое statusName — фронт не тащит собственный словарь статусов.
  *
- * Э5: в ответе появляются сквозной номер заказа (number), точка выдачи
- * (pickupAddress — снапшот на момент оформления, D17), причина отмены
- * (cancelReason, D8/D20) и подпись размера в позициях (sizeLabel, Э3).
+ * Э5: в ответе — сквозной номер заказа (number), точка выдачи (pickupAddress
+ * — снапшот на момент оформления, D17), причина отмены (cancelReason, D8)
+ * и подпись размера в позициях (sizeLabel, Э3).
+ *
+ * Вопрос 2 аудита: pickupCode показывается владельцу, пока заказ ждёт
+ * в точке выдачи (ready) — если уведомление потерялось, код виден в карточке.
  *
  * Две формы:
  *  - toSummary — для списка заказов (компактная, без массива позиций);
@@ -24,6 +29,7 @@ export class OrderMapper {
       id: order.id,
       number: order.number,
       status: order.status,
+      statusName: order.statusName,
       date: this.fmtDate(order.createdAt),
       time: this.fmtTime(order.createdAt),
       totalPoints: order.totalPoints,
@@ -32,6 +38,8 @@ export class OrderMapper {
       coverName: first?.name ?? "Заказ",
       pickupAddress: order.pickupAddress,
       cancelReason: order.cancelReason,
+      // Код получения — только пока заказ ждёт в точке (ready).
+      pickupCode: order.status === "ready" ? order.pickupCode : null,
     };
   }
 

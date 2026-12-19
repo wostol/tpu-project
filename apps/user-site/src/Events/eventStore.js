@@ -4,43 +4,46 @@ import { apiRequest } from "../auth/apiClient";
 
 const normalizeEvent = (raw) => {
   if (!raw) return null;
-
   const start = new Date(raw.startDate);
   const end = new Date(raw.endDate);
   const durationMs = end - start;
-  const hours = Math.floor(durationMs / (1000 * 60 * 60));
-  const minutes = Math.round((durationMs % (1000 * 60 * 60)) / (1000 * 60));
-  const duration = minutes > 0 ? `${hours} ч. ${minutes} мин.` : `${hours} ч.`;
-
+  let duration = "";
+  if (Number.isFinite(durationMs) && durationMs > 0) {
+    let hours = Math.floor(durationMs / (1000 * 60 * 60));
+    let minutes = Math.round((durationMs % (1000 * 60 * 60)) / (1000 * 60));
+    if (minutes === 60) {
+      hours += 1;
+      minutes = 0;
+    }
+    duration = minutes > 0 ? `${hours} ч. ${minutes} мин.` : `${hours} ч.`;
+  }
   const reg = raw.userRegistration || {};
-
   // Р3 (F-130): конфигурация команд — эффективная (событие переопределяет,
   // иначе дефолт вида спорта); myTeam — активная команда пользователя
-  // на этом событии (логика записи: члену команды форма индивидуальной
-  // записи не показывается).
+  // на этом событии (члену команды форма индивидуальной записи не показывается).
   const teamConfig = raw.teamConfig ?? {
     allowTeams: raw.allowTeams ?? raw.sport?.isTeam ?? false,
     minSize: raw.teamMinSize ?? raw.sport?.teamMinSize ?? null,
     maxSize: raw.teamMaxSize ?? raw.sport?.teamMaxSize ?? null,
     maxTeams: raw.maxTeams ?? null,
   };
-
+  // Отменённая/удалённая регистрация не считается активной.
+  const regStatus = reg.status;
+  const regActive =
+    Boolean(regStatus) && regStatus !== "cancelled" && regStatus !== "deleted";
   return {
     id: raw.uuid || raw.id,
     title: raw.title,
     description: raw.description || "",
     fullDescription: raw.fullDescription || raw.description || "",
-
     myRole: raw.myRole || raw.registrationType || reg.role || "participant",
     registeredAt: raw.registeredAt || reg.registeredAt || raw.createdAt || null,
     teamName: raw.teamName || reg.teamName || null,
-
     // Р3 (F-130): вид спорта (карточка, фолбэк-обложка, конфиг команд).
     sport: raw.sport ?? null,
     coverUrl: raw.coverUrl ?? null,
     teamConfig,
     myTeam: raw.myTeam ?? null,
-
     startDate: raw.startDate,
     endDate: raw.endDate,
     duration,
@@ -51,16 +54,12 @@ const normalizeEvent = (raw) => {
     maxParticipants: raw.maxParticipants || 0,
     currentParticipants: raw.currentParticipants || 0,
     currentFans: raw.currentFans || 0,
-
-    isRegistered: Boolean(raw.isRegistered || reg.status),
+    isRegistered: Boolean(raw.isRegistered || regActive),
     userRegistration: reg,
-
     status: raw.status || "registration",
     eventType: raw.eventType || "event",
     registrationDeadline: raw.registrationDeadline || null,
-
     level: raw.level || "Не указан",
-    price: raw.price ?? 0,
     requirements: raw.requirements || "Не указаны",
     rules: raw.rules || "Не указаны",
     equipment: raw.equipment || "Не требуется",
@@ -114,18 +113,12 @@ const useEventStore = create((set, get) => ({
       logError("[eventStore] fetchEventById called without id");
       return null;
     }
-
     if (!skipLoadingState) {
       set({ loading: true, error: null });
     }
-
     try {
-      const rawData = await apiRequest(`/events/${id}`, {
-        method: "GET",
-      });
-
+      const rawData = await apiRequest(`/events/${id}`, { method: "GET" });
       const normalized = normalizeEvent(rawData);
-
       if (!normalized || !normalized.id) {
         logError("[eventStore] Event has no ID:", rawData);
         if (!skipLoadingState) {
@@ -137,31 +130,26 @@ const useEventStore = create((set, get) => ({
         }
         return null;
       }
-
       set((state) => {
         const existingIndex = state.events.findIndex(
           (e) => e.id === normalized.id,
         );
-
         const mergedEvent =
           existingIndex !== -1
             ? { ...state.events[existingIndex], ...normalized }
             : normalized;
-
         const newEvents =
           existingIndex !== -1
             ? state.events.map((e, i) =>
                 i === existingIndex ? mergedEvent : e,
               )
             : [...state.events, mergedEvent];
-
         return {
           selectedEvent: mergedEvent,
           events: newEvents,
           loading: skipLoadingState ? state.loading : false,
         };
       });
-
       return normalized;
     } catch (error) {
       if (!skipLoadingState) {
@@ -188,14 +176,11 @@ const useEventStore = create((set, get) => ({
     }));
   },
 
-  // Багфикс «верстка скачет при записи»: регистрация больше НЕ трогает
-  // глобальные loading/error. Раньше set({loading:true}) подменял всю
-  // страницу скелетоном, а ошибка 409 («вы уже в команде») попадала в
-  // error → EventDetail рисовал «Мероприятие не найдено». Теперь:
-  //   • локальный статус — забота вызывающего (кнопка в EventDetail);
-  //   • после успеха событие перезагружается ТИХО (skipLoadingState),
-  //     обновляется только блок регистрации;
-  //   • ошибка ПРОБРАСЫВАЕТСЯ и показывается инлайн в карточке записи.
+  // Багфикс «верстка скачет при записи»: регистрация НЕ трогает
+  // глобальные loading/error. Локальный статус — забота вызывающего
+  // (кнопка в EventDetail); после успеха событие перезагружается ТИХО
+  // (skipLoadingState), обновляется только блок регистрации; ошибка
+  // ПРОБРАСЫВАЕТСЯ и показывается инлайн в карточке записи.
   registerForEvent: async (eventId, registrationType) => {
     const result = await apiRequest(`/events/${eventId}/register`, {
       method: "POST",
@@ -205,20 +190,41 @@ const useEventStore = create((set, get) => ({
     return result;
   },
 
+  // Отписка — тот же тихий паттерн: событие остаётся в афише (публичный
+  // список не теряет карточку), статус записи и счётчики обновляются
+  // локально, глобальный loading не подменяет страницу скелетоном.
   unsubscribeFromEvent: async (eventId) => {
-    set({ loading: true, error: null });
     try {
       await apiRequest(`/events/${eventId}/unregister`, { method: "DELETE" });
+      const patch = (e) => {
+        if (!e || e.id !== eventId) return e;
+        const wasRegistered = Boolean(e.isRegistered);
+        const wasFan = e.myRole === "fan";
+        return {
+          ...e,
+          isRegistered: false,
+          myRole: null,
+          userRegistration: {},
+          currentParticipants:
+            wasRegistered && !wasFan
+              ? Math.max(0, (e.currentParticipants || 0) - 1)
+              : e.currentParticipants,
+          currentFans:
+            wasRegistered && wasFan
+              ? Math.max(0, (e.currentFans || 0) - 1)
+              : e.currentFans,
+        };
+      };
       set((state) => ({
-        events: state.events.filter((e) => e.id !== eventId),
+        events: state.events.map(patch),
         selectedEvent:
-          state.selectedEvent?.id === eventId ? null : state.selectedEvent,
-        loading: false,
+          state.selectedEvent?.id === eventId
+            ? patch(state.selectedEvent)
+            : state.selectedEvent,
       }));
       return { success: true };
     } catch (error) {
       logError(`❌ Ошибка отписки от события #${eventId}:`, error);
-      set({ error: error.message, loading: false });
       throw error;
     }
   },

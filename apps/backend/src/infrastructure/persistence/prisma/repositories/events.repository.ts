@@ -52,6 +52,17 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
     sport: true,
   } as const;
 
+  /**
+   * В3 (аудит, высокий дефект): SELECT ... FOR UPDATE внутри транзакции UoW.
+   * Сериализует регистрации на одном событии: пока транзакция не
+   * закоммитилась, конкурентная регистрация ждёт на локе и затем видит
+   * уже учтённую строку → лимит участников не превышается.
+   */
+  async lockEventRow(eventId: number): Promise<void> {
+    await this.db
+      .$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
+  }
+
   async findAll(): Promise<EventRow[]> {
     const events = await this.db.event.findMany({
       orderBy: { startDate: "asc" },
@@ -335,7 +346,7 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
       participantPoints: event.participantPoints,
       fanPoints: event.fanPoints,
       maxParticipants: event.maxParticipants,
-      price: event.price,
+      // Вопрос 1 аудита: price удалён из схемы (участие бесплатное).
       duration: event.duration,
       level: event.level,
       rules: event.rules,

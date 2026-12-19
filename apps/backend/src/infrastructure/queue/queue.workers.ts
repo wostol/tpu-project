@@ -85,11 +85,6 @@ export class QueueWorkersService implements OnModuleInit, OnModuleDestroy {
     });
     this.cronQueues = [cronQueue];
     await cronQueue.upsertJobScheduler(
-      SCHEDULED_JOBS.ORDERS_AUTO_COMPLETE.id,
-      { pattern: SCHEDULED_JOBS.ORDERS_AUTO_COMPLETE.cron },
-      { data: {} },
-    );
-    await cronQueue.upsertJobScheduler(
       SCHEDULED_JOBS.EVENT_REMINDERS.id,
       { pattern: SCHEDULED_JOBS.EVENT_REMINDERS.cron },
       { data: {} },
@@ -99,10 +94,11 @@ export class QueueWorkersService implements OnModuleInit, OnModuleDestroy {
     this.logger.log(`Очереди запущены: ${names} + cron-джобы`);
   }
 
-  private async routeScheduled(jobName: string, _data: unknown): Promise<unknown> {
+  private async routeScheduled(
+    jobName: string,
+    _data: unknown,
+  ): Promise<unknown> {
     switch (jobName) {
-      case SCHEDULED_JOBS.ORDERS_AUTO_COMPLETE.id:
-        return this.scheduledJobsProcessor.handleOrdersAutoComplete();
       case SCHEDULED_JOBS.EVENT_REMINDERS.id:
         return this.scheduledJobsProcessor.handleEventReminders();
       default:

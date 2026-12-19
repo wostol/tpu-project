@@ -34,6 +34,12 @@ export interface OrderEmailData {
     contact: string | null;
     responsible: string | null;
   } | null;
+  /**
+   * Вопрос 2 аудита: код получения. Пишется при переводе в ready; студент
+   * называет его при выдаче, админ сверяет (POST /orders/:id/complete).
+   * NULL у легаси-заказов и писем, не связанных с выдачей.
+   */
+  pickupCode?: string | null;
 }
 
 export type OrderEmailTemplateId =
@@ -79,6 +85,13 @@ function pickupBlock(data: OrderEmailData): string {
   if (p.responsible) lines.push(`Ответственный: ${p.responsible}`);
   if (p.contact) lines.push(`Контакт: ${p.contact}`);
   return lines.join("<br>");
+}
+
+/** Блок кода получения (вопрос 2 аудита) — в шаблоны готовности/напоминания. */
+function pickupCodeBlock(data: OrderEmailData): string {
+  return data.pickupCode
+    ? `<p><strong>Код получения: ${data.pickupCode}</strong> — назовите его при выдаче в точке.</p>`
+    : "";
 }
 
 /** «Заказ оформлен» — подтверждение checkout (pending). */
@@ -127,7 +140,7 @@ export function renderOrderReady(data: OrderEmailData): RenderedEmail {
     )
     .join("<br>")}</p>
 <p><strong>Точка выдачи:</strong><br>${pickupBlock(data)}</p>
-<p>При себе иметь студенческий билет.</p>
+${pickupCodeBlock(data)}<p>При себе иметь студенческий билет.</p>
 <p style="color:#666;font-size:12px;margin-top:24px">${footer()}</p>`.trim();
   const text = `${data.userName}, ваш заказ готов!
 
@@ -140,6 +153,8 @@ ${itemsList(data)}
 ${pickupBlock(data)
   .replace(/<br>/g, "\n")
   .replace(/<[^>]+>/g, "")}
+
+${data.pickupCode ? `Код получения: ${data.pickupCode} — назовите его при выдаче.` : ""}
 
 При себе иметь студенческий билет.
 
@@ -160,7 +175,7 @@ export function renderPickupReminder(data: OrderEmailData): RenderedEmail {
     )
     .join("<br>")}</p>
 <p><strong>Точка выдачи:</strong><br>${pickupBlock(data)}</p>
-<p>Если заказ больше не нужен — напишите нам, мы оформим возврат баллов.</p>
+${pickupCodeBlock(data)}<p>Если заказ больше не нужен — напишите нам, мы оформим возврат баллов.</p>
 <p style="color:#666;font-size:12px;margin-top:24px">${footer()}</p>`.trim();
   const text = `${data.userName}, напоминаем: ваш заказ ещё не получен.
 
@@ -173,6 +188,8 @@ ${itemsList(data)}
 ${pickupBlock(data)
   .replace(/<br>/g, "\n")
   .replace(/<[^>]+>/g, "")}
+
+${data.pickupCode ? `Код получения: ${data.pickupCode} — назовите его при выдаче.` : ""}
 
 Если заказ больше не нужен — напишите нам, мы оформим возврат баллов.
 

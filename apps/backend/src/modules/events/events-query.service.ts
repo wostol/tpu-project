@@ -158,7 +158,7 @@ export class EventsQueryService {
       participantPoints: event.participantPoints,
       fanPoints: event.fanPoints,
       maxParticipants: event.maxParticipants,
-      price: event.price,
+      // Вопрос 1 аудита: price удалён (участие бесплатное).
       duration: event.duration,
       level: event.level,
       rules: event.rules,

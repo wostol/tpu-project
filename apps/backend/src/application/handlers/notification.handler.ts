@@ -113,11 +113,19 @@ export class NotificationHandler implements IEventHandler<
         // Э7: диплинк на карточку заказа; дедуп — один статус одного
         // заказа уведомляет один раз (P2: повторные публикации молча
         // пропускаются UNIQUE dedupeKey).
+        //
+        // Вопрос 2 аудита: при переходе в ready уведомление несёт КОД
+        // ПОЛУЧЕНИЯ — студент называет его при выдаче, админ сверяет
+        // (POST /orders/:id/complete с кодом).
+        const isReady = event.toStatus === "ready";
+        const codeLine = event.pickupCode
+          ? ` Код получения: ${event.pickupCode} — назовите его при выдаче.`
+          : "";
         await this.notifications.create({
           userId: event.userId,
-          title: "Статус заказа изменён",
-          message: `Заказ #${event.orderId}: ${this.statusLabel(event.fromStatus)} → ${this.statusLabel(event.toStatus)}`,
-          type: "info",
+          title: isReady ? "Заказ готов к выдаче" : "Статус заказа изменён",
+          message: `Заказ #${event.orderId}: ${this.statusLabel(event.fromStatus)} → ${this.statusLabel(event.toStatus)}.${codeLine}`,
+          type: isReady ? "success" : "info",
           linkType: "order",
           linkId: event.orderId,
           dedupeKey: `order:${event.orderId}:${event.toStatus}`,
@@ -127,6 +135,8 @@ export class NotificationHandler implements IEventHandler<
         // pending) и «готов к выдаче» (→ ready). Через очередь: с Redis —
         // асинхронно с ретраями, без Redis (dev) — инлайн в лог/SMTP.
         // Внутри try внешнего уровня: письмо не роняет бизнес-флоу.
+        // (Код получения в письмо грузится из БД в момент отправки —
+        // MailService.loadOrderEmailData.)
         const emailTemplate =
           event.toStatus === "pending"
             ? ("order-created" as const)
@@ -171,17 +181,15 @@ export class NotificationHandler implements IEventHandler<
     }
   }
 
+  /** Подписи статусов — 5-статусный ЖЦ (вопрос 5 аудита). */
   private statusLabel(status: string): string {
     const labels: Record<string, string> = {
       cart: "Корзина",
-      pending: "Ожидает оплаты",
-      processing: "В обработке",
+      pending: "Оформлен",
       preparing: "Готовится",
       ready: "Готов к выдаче",
-      picked_up: "Выдан",
-      completed: "Завершён",
+      completed: "Получен",
       cancelled: "Отменён",
-      refunded: "Возврат оформлен",
     };
     return labels[status] ?? status;
   }

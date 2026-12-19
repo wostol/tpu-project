@@ -159,10 +159,12 @@ export class MarkAttendanceUseCase {
             )
           : null;
 
+        // К1 (аудит): дельты вместо абсолютов — параллельные начисления
+        // (отметки разных событий одному студенту) не затирают друг друга.
         await repos.users.applyPointsChange(user.id, {
-          totalPoints: user.totalPoints,
-          lifetimePoints: user.lifetimePoints,
-          ...(physEdBonus ? { physEdBonus: user.physEdBonus } : {}),
+          totalPointsDelta: history.points,
+          lifetimePointsDelta: history.points,
+          ...(physEdBonus ? { physEdBonusDelta: bonusHistory!.points } : {}),
         });
         await repos.pointsHistory.create({ userId: user.id, ...history });
         if (bonusHistory) {
