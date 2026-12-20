@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import useEventStore, {
   useSelectedEvent,
@@ -7,15 +13,23 @@ import useEventStore, {
 } from "./eventStore";
 import { useIsAuthenticated } from "../auth/authStore";
 import { EventDetailSkeleton } from "../components/ui/Skeleton";
+import {
+  ToastContainer,
+  useNotifications,
+} from "../components/ui/Notification";
 import "./EventDetail.css";
 import logo from "../image/lionsib.svg";
-import { apiRequest } from "../auth/apiClient";
 import TeamPanel from "./TeamPanel";
+import RegistrationCard from "./RegistrationCard";
+import teamsStore from "./teamsStore";
 // Редизайн v2: единый navy-плакат без цвета вида спорта.
 import { eventCover } from "../lib/sportFallback";
 import { imageUrl } from "../config";
 // Аудит A6: человекочитаемые тексты ошибок вместо err.message.
 import { friendlyError } from "../lib/apiErrors";
+// GSAP: одна срежиссированная входная последовательность (§5: ≤500ms,
+// reduced-motion — выключена), дальше — только CSS-переходы состояний.
+import gsap from "gsap";
 
 const calculateDuration = (start, end) => {
   if (!start || !end) return "";
@@ -23,15 +37,6 @@ const calculateDuration = (start, end) => {
   const hours = Math.floor(diffMs / (1000 * 60 * 60));
   const minutes = Math.round((diffMs % (1000 * 60 * 60)) / (1000 * 60));
   return minutes === 0 ? `${hours} ч.` : `${hours} ч. ${minutes} мин.`;
-};
-
-const pluralize = (count, one, few, many) => {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod100 >= 11 && mod100 <= 14) return many;
-  if (mod10 === 1) return one;
-  if (mod10 >= 2 && mod10 <= 4) return few;
-  return many;
 };
 
 const EventDetail = () => {
@@ -44,31 +49,16 @@ const EventDetail = () => {
 
   const fetchEventById = useEventStore((state) => state.fetchEventById);
   const clearSelectedEvent = useEventStore((state) => state.clearSelectedEvent);
-  const registerForEvent = useEventStore((state) => state.registerForEvent);
 
   const isAuthenticated = useIsAuthenticated();
+  const { notifications, addNotification, removeNotification } =
+    useNotifications();
 
-  const [registrationType, setRegistrationType] = useState("participant");
-  const [registrationSuccess, setRegistrationSuccess] = useState(false);
-  const [registrationError, setRegistrationError] = useState(null);
-  const [registerLoading, setRegisterLoading] = useState(false);
-  const [isCheckingRegistration, setIsCheckingRegistration] = useState(true);
+  // Мост рельса → секцию #teams: открыть модалку создания/управления
+  // командой (модалки живут в TeamPanel — рядом с данными).
+  const [bridgeIntent, setBridgeIntent] = useState(null);
 
-  useEffect(() => {
-    if (
-      event &&
-      !eventLoading &&
-      event.isRegistered !== undefined &&
-      event.isRegistered !== null
-    ) {
-      if (event.isRegistered && event.userRegistration?.role) {
-        setRegistrationType(
-          event.userRegistration.role === "fan" ? "fan" : "participant",
-        );
-      }
-      setIsCheckingRegistration(false);
-    }
-  }, [event?.isRegistered, event?.userRegistration?.role, eventLoading]);
+  const rootRef = useRef(null);
 
   useEffect(() => {
     if (id) {
@@ -76,29 +66,17 @@ const EventDetail = () => {
     }
     return () => {
       clearSelectedEvent();
+      teamsStore.getState().reset();
     };
   }, [id, fetchEventById, clearSelectedEvent]);
 
-  const formatDate = (dateString) => {
-    if (!dateString) return "";
-    return new Date(dateString).toLocaleDateString("ru-RU", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
-  };
-
-  /** «чт, 15 мая 2026» — формат фактовой панели. */
-  const formatFactDate = (dateString) => {
-    if (!dateString) return "";
-    return new Date(dateString).toLocaleDateString("ru-RU", {
-      weekday: "short",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
-  };
+  // Команды грузим вместе с событием: список нужен И рельсе (select
+  // «С командой»), И секции #teams — один источник, один fetch.
+  useEffect(() => {
+    if (event?.id && event.teamConfig?.allowTeams) {
+      teamsStore.getState().fetchTeams(event.id);
+    }
+  }, [event?.id, event?.teamConfig?.allowTeams]);
 
   const formatTime = (dateString) => {
     if (!dateString) return "";
@@ -116,12 +94,14 @@ const EventDetail = () => {
       .replace(/\.$/, "");
   };
 
-  // Дедлайн у CTA: «16 декабря».
-  const formatDeadlineLong = (dateString) => {
+  /** «чт, 15 мая 2026» — формат фактовой панели. */
+  const formatFactDate = (dateString) => {
     if (!dateString) return "";
     return new Date(dateString).toLocaleDateString("ru-RU", {
+      weekday: "short",
       day: "numeric",
       month: "long",
+      year: "numeric",
     });
   };
 
@@ -135,32 +115,8 @@ const EventDetail = () => {
     .replace("ч.", "ч")
     .trim();
 
-  const calculateAvailableSpots = (type) => {
-    if (!event) return 0;
-    if (type === "participant") {
-      const max = event.maxParticipants || 0;
-      const current = event.currentParticipants || 0;
-      return Math.max(0, max - current);
-    }
-    // B-009: без магического лимита для болельщиков.
-    const MAX_FANS_FALLBACK = 1000;
-    return Math.max(
-      0,
-      (event.maxFans ?? MAX_FANS_FALLBACK) - (event.currentFans || 0),
-    );
-  };
-
-  const availableParticipants = calculateAvailableSpots("participant");
-  // Р3 (логика записи): пользователь в активной команде события —
-  // индивидуальная запись не нужна (бэкенд тоже отклонит с 409).
-  const inTeam = Boolean(event?.myTeam);
-  const canRegisterAsParticipant =
-    availableParticipants > 0 && !event?.isRegistered && !inTeam;
-  const canRegisterAsSpectator = !event?.isRegistered;
-
   // Мероприятие «прошло», когда оно началось, либо помечено завершённым/
-  // отменённым. На таких событиях нет регистрации и команд — только
-  // карточка итогов.
+  // отменённым. На таких событиях нет регистрации и команд.
   const isPastEvent = useMemo(() => {
     if (!event) return false;
     if (event.status === "completed" || event.status === "cancelled")
@@ -168,81 +124,92 @@ const EventDetail = () => {
     return !!event.startDate && new Date(event.startDate) <= new Date();
   }, [event?.startDate, event?.status]);
 
-  const rewardPoints =
-    registrationType === "participant"
-      ? (event?.participantPoints ?? 0)
-      : (event?.fanPoints ?? 0);
+  // Правила края (§7 ТЗ): запись/команды закрываются в дедлайн регистрации.
+  const registrationClosed = useMemo(() => {
+    if (!event?.registrationDeadline) return false;
+    return new Date(event.registrationDeadline) <= new Date();
+  }, [event?.registrationDeadline]);
 
-  // Р3 (F-130): обложка + подпись конфигурации команд.
+  // Р3 (F-130): обложка + факт «Формат участия» (6-я ячейка панели фактов).
   const cover = useMemo(
     () => eventCover(event),
     [event?.coverUrl, event?.sport],
   );
-  const teamConfigNote = useMemo(() => {
+
+  const formatFact = useMemo(() => {
     const cfg = event?.teamConfig;
-    if (!cfg || !cfg.allowTeams) return null;
+    if (!cfg || !cfg.allowTeams) return "Индивидуальный";
     const size =
       cfg.minSize && cfg.maxSize
         ? cfg.minSize === cfg.maxSize
           ? `${cfg.minSize} чел.`
           : `${cfg.minSize}–${cfg.maxSize} чел.`
-        : cfg.minSize || cfg.maxSize
-          ? `от ${cfg.minSize ?? cfg.maxSize} чел.`
-          : "состав уточняется";
-    const source = cfg.overridden
-      ? "установлено организатором"
-      : "наследуется от вида спорта";
-    const teamsLimit = cfg.maxTeams ? `, лимит ${cfg.maxTeams} команд` : "";
-    return `${size} в команде — ${source}${teamsLimit}`;
+        : "";
+    return size ? `Командный · ${size}` : "Командный";
   }, [event?.teamConfig]);
 
-  // Багфикс «перерисовывается вся страница»: статус записи — локальный,
-  // событие перезагружается ТИХО (fetchEventById(id, true)). Ошибки
-  // показываются инлайн в карточке записи (аудит A6 — через словарь).
-  const handleRegister = async () => {
-    if (!isAuthenticated) {
-      // Маршрута /login нет (App.jsx использует /dev-login).
-      navigate("/dev-login");
-      return;
-    }
-    try {
-      setRegisterLoading(true);
-      setRegistrationError(null);
-      await registerForEvent(id, registrationType);
-      setRegistrationSuccess(true);
-      setTimeout(() => setRegistrationSuccess(false), 3000);
-    } catch (err) {
-      setRegistrationError(
-        friendlyError(err, "Не удалось записаться. Попробуйте ещё раз."),
-      );
-    } finally {
-      setRegisterLoading(false);
-    }
-  };
+  // «О мероприятии»: лид ≤52ch + абзацы ≤65ch (§3 DESIGN v2).
+  const aboutParagraphs = useMemo(() => {
+    const raw =
+      event?.fullDescription || event?.description || "Описание отсутствует";
+    return String(raw)
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+  }, [event?.fullDescription, event?.description]);
 
-  const [unregisterLoading, setUnregisterLoading] = useState(false);
-  const handleUnregister = async () => {
-    setUnregisterLoading(true);
-    try {
-      await apiRequest(`/events/${id}/unregister`, { method: "DELETE" });
-      // Тихое обновление: без скелетона на всю страницу.
-      await fetchEventById(id, true);
-      setRegistrationSuccess(false);
-      setRegistrationError(null);
-    } catch (err) {
-      setRegistrationError(
-        friendlyError(err, "Не удалось отписаться. Попробуйте ещё раз."),
-      );
-    } finally {
-      setUnregisterLoading(false);
-    }
-  };
+  // GSAP: входная последовательность страницы. Только transform/opacity,
+  // stagger 40–80ms, суммарно ≤500ms; при reduced-motion не запускается.
+  useLayoutEffect(() => {
+    if (!event || eventLoading) return undefined;
+    const ctx = gsap.context(() => {
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.from(".detail-hero__content > *", {
+          autoAlpha: 0,
+          y: 12,
+          duration: 0.4,
+          stagger: 0.06,
+          ease: "power2.out",
+          clearProps: "all",
+        });
+        gsap.from(".fact", {
+          autoAlpha: 0,
+          y: 14,
+          duration: 0.4,
+          stagger: 0.05,
+          ease: "power2.out",
+          clearProps: "all",
+        });
+        gsap.from(".detail-section", {
+          autoAlpha: 0,
+          y: 16,
+          duration: 0.45,
+          stagger: 0.08,
+          ease: "power2.out",
+          clearProps: "all",
+        });
+        gsap.from(".reg-card", {
+          autoAlpha: 0,
+          y: 18,
+          duration: 0.5,
+          delay: 0.08,
+          ease: "power2.out",
+          clearProps: "all",
+        });
+      });
+    }, rootRef);
+    return () => ctx.revert();
+  }, [event?.id, eventLoading]);
 
-  // Команды изменились — тихо перезагружаем событие, чтобы карточка
-  // записи узнала про myTeam и isRegistered.
+  // Команды изменились — тихо перезагружаем событие (myTeam, isRegistered),
+  // чтобы статус-панель рельсы узнала правду без скелетона на всю страницу.
   const handleTeamsChanged = () => {
     fetchEventById(id, true);
   };
+
+  const notify = (title, message, opts) =>
+    addNotification(title, message, opts);
 
   if (eventLoading) {
     return <EventDetailSkeleton />;
@@ -252,17 +219,6 @@ const EventDetail = () => {
     return (
       <div className="event-detail">
         <div className="state-msg">
-          <span className="state-msg__icon state-msg__icon--red">
-            <svg
-              width="28"
-              height="28"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
-            </svg>
-          </span>
           <h3>Мероприятие не найдено</h3>
           <p>
             {error
@@ -277,6 +233,10 @@ const EventDetail = () => {
             Вернуться к афише
           </button>
         </div>
+        <ToastContainer
+          notifications={notifications}
+          onClose={removeNotification}
+        />
       </div>
     );
   }
@@ -296,27 +256,18 @@ const EventDetail = () => {
       ? `${formatTime(event.startDate)} – ${formatTime(event.endDate)}`
       : formatTime(event?.startDate);
 
-  const roleLabel =
-    event.userRegistration?.role === "fan" ? "болельщик" : "участник";
+  const allowTeams = Boolean(event.teamConfig?.allowTeams);
+  const showTeams = allowTeams && !isPastEvent;
 
-  // Условия роли — список в карточке регистрации.
-  const perks =
-    registrationType === "participant"
-      ? [
-          "Активное участие в мероприятии",
-          `Начислим +${rewardPoints} баллов после отметки присутствия`,
-          "Командное взаимодействие",
-          "Спортивная форма обязательна",
-        ]
-      : [
-          "Посещение в качестве зрителя",
-          `Начислим +${rewardPoints} баллов за поддержку`,
-          "Возможность фотографировать",
-          "Бесплатное посещение",
-        ];
+  // Sticky-панель телефона (§6 ТЗ): баллы + «Записаться», скроллит к карточке.
+  const mobileBarVisible =
+    !isPastEvent &&
+    !registrationClosed &&
+    !event?.isRegistered &&
+    !event?.myTeam;
 
   return (
-    <div className="event-detail">
+    <div className="event-detail" ref={rootRef}>
       {/* ── Hero: обложка/единый navy-плакат + scrim + заголовок ── */}
       <header className="detail-hero">
         {cover.type === "image" ? (
@@ -363,48 +314,91 @@ const EventDetail = () => {
       </header>
 
       <div className="detail-body">
-        {/* ── Левая колонка: факты, описание, детали, контакты ── */}
+        {/* ── Правая рельса (sticky): единственный блок — карточка
+               «Регистрация». В DOM идёт первой: на телефоне карточка
+               встаёт сразу после hero (порядок §6 ТЗ), на десктопе
+               грид уводит её во вторую колонку. ── */}
+        <aside className="detail-rail" aria-label="Регистрация на мероприятие">
+          <RegistrationCard
+            event={event}
+            isAuthenticated={isAuthenticated}
+            isPastEvent={isPastEvent}
+            registrationClosed={registrationClosed}
+            notify={notify}
+            onBridge={setBridgeIntent}
+          />
+        </aside>
+
+        {/* ── Основная колонка: факты → о мероприятии → команды (#teams)
+               → детали → контакты (порядок §1 ТЗ) ── */}
         <div className="detail-main">
-          {/* Фактовая панель 3×2: главные факты — за одну секунду,
-              без скролла (аудит A9 вместо дампа пар «метка: значение»). */}
-          <div className="facts">
-            <div className="fact">
+          {/* Фактовая панель 3×2: главные факты — за одну секунду, без
+              скролла (аудит A9). Пустой серой ячейки нет: шестая клетка —
+              формат участия, его же читает рельса. */}
+          <div className="facts" role="list" aria-label="Основные факты">
+            <div className="fact" role="listitem">
               <p className="fact__label">Дата</p>
               <p className="fact__value">{formatFactDate(event.startDate)}</p>
             </div>
-            <div className="fact">
+            <div className="fact" role="listitem">
               <p className="fact__label">Время</p>
-              <p className="fact__value">{timeRange}</p>
+              <p className="fact__value fact__value--num">{timeRange}</p>
             </div>
-            <div className="fact">
+            <div className="fact" role="listitem">
               <p className="fact__label">Место</p>
-              <p className="fact__value">{event.location}</p>
-            </div>
-            <div className="fact">
-              <p className="fact__label">Баллы</p>
-              <p className="fact__value fact__value--points">
-                +{event.participantPoints} участнику
-                <small>+{event.fanPoints} болельщику</small>
+              <p className="fact__value" title={event.location}>
+                {event.location}
               </p>
             </div>
-            <div className="fact">
+            <div className="fact" role="listitem">
+              <p className="fact__label">Баллы</p>
+              <p className="fact__value fact__value--num">
+                +{event.participantPoints} участнику
+                {event.fanPoints > 0 && (
+                  <small>+{event.fanPoints} болельщику</small>
+                )}
+              </p>
+            </div>
+            <div className="fact" role="listitem">
               <p className="fact__label">Уровень</p>
-              <p className="fact__value">{event.level ?? "Не указан"}</p>
+              <p className="fact__value">{event.level || "Не указан"}</p>
+            </div>
+            <div className="fact" role="listitem">
+              <p className="fact__label">Формат участия</p>
+              <p className="fact__value">{formatFact}</p>
             </div>
           </div>
 
-          {/* Аудит A7: полное описание (fullDescription), короткое
-              осталось карточке афиши. */}
+          {/* О мероприятии: лид ≤52ch + абзацы ≤65ch (DESIGN v2 §3). */}
           <section className="detail-section">
             <h2 className="detail-section__title">О мероприятии</h2>
-            <p>
-              {event.fullDescription ||
-                event.description ||
-                "Описание отсутствует"}
-            </p>
+            <div className="about">
+              <p className="about__lead">{aboutParagraphs[0]}</p>
+              {aboutParagraphs.slice(1).map((p, i) => (
+                <p key={i} className="about__text">
+                  {p}
+                </p>
+              ))}
+            </div>
           </section>
 
-          {/* Детали — dl-список с hairline-разделителями. */}
+          {/* Команды и составы — полноширинная секция основной колонки,
+              якорь #teams (§1 ТЗ): ростер-чипы и действия не помещаются
+              в рельсу 360px, это вторичный поток после конверсии. */}
+          {showTeams && (
+            <TeamPanel
+              eventId={event.id}
+              teamConfig={event.teamConfig}
+              registrationClosed={registrationClosed}
+              isRegistered={Boolean(event.isRegistered)}
+              notify={notify}
+              onTeamsChanged={handleTeamsChanged}
+              bridgeIntent={bridgeIntent}
+              onBridgeHandled={() => setBridgeIntent(null)}
+            />
+          )}
+
+          {/* Детали — dl-справочник с hairline-разделителями. */}
           <section className="detail-section">
             <h2 className="detail-section__title">Детали</h2>
             <dl className="spec">
@@ -412,12 +406,6 @@ const EventDetail = () => {
                 <div className="spec__row">
                   <dt>Вид спорта</dt>
                   <dd>{event.sport.name}</dd>
-                </div>
-              )}
-              {event.format && (
-                <div className="spec__row">
-                  <dt>Формат</dt>
-                  <dd>{event.format}</dd>
                 </div>
               )}
               {event.rules && (
@@ -441,7 +429,7 @@ const EventDetail = () => {
             </dl>
           </section>
 
-          {/* Контакты — пилюли-ссылки; секция скрыта, если контактов нет. */}
+          {/* Контакты — чипы-ссылки; секция скрыта, если контактов нет. */}
           {(event.contactEmail || event.contactPhone) && (
             <section className="detail-section">
               <h2 className="detail-section__title">Контакты организатора</h2>
@@ -452,13 +440,16 @@ const EventDetail = () => {
                     href={`mailto:${event.contactEmail}`}
                   >
                     <svg
-                      width="17"
-                      height="17"
+                      width="16"
+                      height="16"
                       viewBox="0 0 24 24"
-                      fill="currentColor"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
                       aria-hidden="true"
                     >
-                      <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z" />
+                      <rect x="3" y="5" width="18" height="14" rx="2" />
+                      <path d="m3 7 9 6 9-6" />
                     </svg>
                     {event.contactEmail}
                   </a>
@@ -469,13 +460,15 @@ const EventDetail = () => {
                     href={`tel:${event.contactPhone}`}
                   >
                     <svg
-                      width="17"
-                      height="17"
+                      width="16"
+                      height="16"
                       viewBox="0 0 24 24"
-                      fill="currentColor"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
                       aria-hidden="true"
                     >
-                      <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" />
+                      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
                     </svg>
                     {event.contactPhone}
                   </a>
@@ -484,271 +477,63 @@ const EventDetail = () => {
             </section>
           )}
         </div>
-
-        {/* ── Правая колонка: sticky-регистрация + команды ── */}
-        <aside className="reg" aria-label="Регистрация на мероприятие">
-          <div className="reg__card">
-            <h2 className="reg__title">
-              {isPastEvent ? "Мероприятие" : "Регистрация"}
-            </h2>
-
-            {/* Аудит A8: скелетон вместо текста «Проверка статуса…» —
-                карточка не прыгает по высоте. */}
-            {isCheckingRegistration ? (
-              <div className="reg-skeleton" aria-hidden="true">
-                <div className="reg-skeleton__line reg-skeleton__line--seg" />
-                <div className="reg-skeleton__line reg-skeleton__line--chip" />
-                <div className="reg-skeleton__line" />
-                <div className="reg-skeleton__line reg-skeleton__line--btn" />
-              </div>
-            ) : isPastEvent ? (
-              <div className="reg-state">
-                <span className="reg-state__icon reg-state__icon--gray">
-                  <svg
-                    width="28"
-                    height="28"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
-                  </svg>
-                </span>
-                <h3>Мероприятие завершено</h3>
-                <p>Регистрация закрыта.</p>
-                {event?.isRegistered && (
-                  <p className="reg-state__note">
-                    Вы были записаны как <strong>{roleLabel}</strong>
-                    {event.userRegistration?.registeredAt
-                      ? ` · ${formatDate(event.userRegistration.registeredAt)}`
-                      : ""}
-                    .
-                  </p>
-                )}
-                {event.userRegistration?.status === "attended" && (
-                  <p className="reg-state__attended">
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                    </svg>
-                    Посещение подтверждено — баллы начислены
-                  </p>
-                )}
-                {/* Честный placeholder будущих итогов (аудит A4). */}
-                <div className="reg-results">
-                  Здесь появятся результаты, фотоотчёт и ссылки на мероприятие в
-                  социальных сетях
-                </div>
-              </div>
-            ) : event?.isRegistered ? (
-              <div className="reg-state">
-                <span className="reg-state__icon reg-state__icon--green">
-                  <svg
-                    width="28"
-                    height="28"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                  </svg>
-                </span>
-                <h3>Вы записаны</h3>
-                <p>
-                  Роль: {roleLabel}
-                  {event.userRegistration?.registeredAt
-                    ? ` · ${formatDate(event.userRegistration.registeredAt)}`
-                    : ""}
-                  . Баллы начислят после отметки присутствия.
-                </p>
-                <button
-                  type="button"
-                  className="reg-ghost-btn"
-                  onClick={handleUnregister}
-                  disabled={unregisterLoading}
-                >
-                  {unregisterLoading ? "Отписываем…" : "Отписаться"}
-                </button>
-              </div>
-            ) : event?.myTeam ? (
-              /* Р3: активная команда — индивидуальная запись не нужна. */
-              <div className="reg-state">
-                <span className="reg-state__icon reg-state__icon--amber">
-                  <svg
-                    width="28"
-                    height="28"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
-                  </svg>
-                </span>
-                <h3>
-                  {event.myTeam.status === "approved"
-                    ? `Вы в составе команды «${event.myTeam.name}»`
-                    : `Заявка в «${event.myTeam.name}» на рассмотрении`}
-                </h3>
-                <p>
-                  {event.myTeam.status === "approved"
-                    ? "Состав подтверждён — вы записаны на мероприятие вместе с командой."
-                    : "Капитан команды рассмотрит заявку. Если её отклонят, вы сможете записаться индивидуально."}
-                </p>
-                <p className="reg-state__note">
-                  {event.myTeam.isCaptain && "Вы капитан этой команды. "}
-                  Индивидуальная запись нужна игрокам без команды: из них
-                  организаторы собирают составы на месте.
-                </p>
-              </div>
-            ) : (
-              <>
-                {teamConfigNote && (
-                  <p className="reg-team-note">
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" />
-                    </svg>
-                    {teamConfigNote}
-                  </p>
-                )}
-
-                {/* Сегмент «Участник / Болельщик»: остаток мест виден
-                    прямо в кнопках, до выбора роли. */}
-                <div
-                  className="role-seg"
-                  role="group"
-                  aria-label="Роль на мероприятии"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={registrationType === "participant"}
-                    onClick={() => setRegistrationType("participant")}
-                    disabled={!canRegisterAsParticipant}
-                  >
-                    Участник
-                    <small>
-                      {availableParticipants > 0
-                        ? `осталось ${availableParticipants} ${pluralize(
-                            availableParticipants,
-                            "место",
-                            "места",
-                            "мест",
-                          )}`
-                        : "мест нет"}
-                    </small>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={registrationType === "fan"}
-                    onClick={() => setRegistrationType("fan")}
-                    disabled={!canRegisterAsSpectator}
-                  >
-                    Болельщик
-                    <small>вход свободный</small>
-                  </button>
-                </div>
-
-                {/* Зелёная строка начисления — акцент системы. */}
-                <span className="reg-points">
-                  <svg
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                  </svg>
-                  +{rewardPoints} баллов{" "}
-                  {registrationType === "participant"
-                    ? "за участие"
-                    : "болельщику"}
-                </span>
-
-                <ul className="reg-perks">
-                  {perks.map((perk) => (
-                    <li key={perk}>{perk}</li>
-                  ))}
-                </ul>
-
-                {event.registrationDeadline && (
-                  <p className="reg-deadline">
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V9h14v11z" />
-                    </svg>
-                    Регистрация до{" "}
-                    {formatDeadlineLong(event.registrationDeadline)}
-                  </p>
-                )}
-
-                {/* Кнопка всегда называет действие (меняется вместе с
-                    ролью) — единственный зелёный CTA на странице. */}
-                <button
-                  type="button"
-                  className="reg-cta"
-                  onClick={handleRegister}
-                  disabled={!isAuthenticated || registerLoading}
-                  title={
-                    !isAuthenticated
-                      ? "Необходимо войти в систему для регистрации"
-                      : ""
-                  }
-                >
-                  {registerLoading
-                    ? "Записываем…"
-                    : !isAuthenticated
-                      ? "Войдите для записи"
-                      : `Записаться как ${
-                          registrationType === "participant"
-                            ? "участник"
-                            : "болельщик"
-                        }`}
-                </button>
-
-                {event.registrationDeadline && (
-                  <p className="reg-note">
-                    Отписаться можно в любой момент до{" "}
-                    {formatDeadlineLong(event.registrationDeadline)}
-                  </p>
-                )}
-
-                {registrationSuccess && (
-                  <div className="reg-message reg-message--ok" role="status">
-                    Регистрация прошла успешно!
-                  </div>
-                )}
-                {registrationError && (
-                  <div className="reg-message reg-message--err" role="alert">
-                    {registrationError}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {/* Команды — только на будущих мероприятиях; после любого
-              изменения состава событие тихо перезагружается. */}
-          {!isPastEvent && (
-            <TeamPanel eventId={event.id} onTeamsChanged={handleTeamsChanged} />
-          )}
-        </aside>
       </div>
+
+      {/* Телефон (<768): sticky-нижняя панель с safe-area — баллы +
+          «Записаться», скроллит к карточке регистрации (§6 ТЗ). */}
+      {mobileBarVisible && (
+        <MobileCtaBar event={event} isAuthenticated={isAuthenticated} />
+      )}
+
+      <ToastContainer
+        notifications={notifications}
+        onClose={removeNotification}
+      />
+    </div>
+  );
+};
+
+/* ── Sticky-CTA телефона ──────────────────────────────────────────── */
+
+const MobileCtaBar = ({ event, isAuthenticated }) => {
+  const navigate = useNavigate();
+  const [cardVisible, setCardVisible] = useState(false);
+
+  // Панель прячется, когда карточка регистрации уже на экране —
+  // дублировать кнопку рядом с собой незачем.
+  useEffect(() => {
+    const target = document.getElementById("registration-card");
+    if (!target || typeof IntersectionObserver === "undefined")
+      return undefined;
+    const io = new IntersectionObserver(
+      ([entry]) =>
+        setCardVisible(entry.isIntersecting && entry.intersectionRatio >= 0.35),
+      { threshold: [0, 0.35, 1] },
+    );
+    io.observe(target);
+    return () => io.disconnect();
+  }, []);
+
+  if (cardVisible) return null;
+
+  const handleClick = () => {
+    if (!isAuthenticated) {
+      navigate("/dev-login");
+      return;
+    }
+    document
+      .getElementById("registration-card")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  return (
+    <div className="mobile-cta">
+      <span className="mobile-cta__points">
+        +{event.participantPoints} баллов
+      </span>
+      <button type="button" className="mobile-cta__btn" onClick={handleClick}>
+        Записаться
+      </button>
     </div>
   );
 };

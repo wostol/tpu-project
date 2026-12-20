@@ -18,6 +18,10 @@ import ScrollToTop from "./components/ui/ScrollToTop";
 import ScrollToHash from "./components/ui/ScrollToHash";
 import ErrorBoundary from "./components/ui/ErrorBoundary";
 import Loader from "./components/ui/Loader";
+// Фундамент тем (DESIGN.md §2/§7): data-theme / data-contrast / data-font.
+import { ThemeProvider } from "./theme/ThemeProvider";
+// Глобальные тосты: один провайдер над приложением вместо локальных копий.
+import { ToastProvider } from "./components/ui/Toast";
 
 const EventsPage = lazy(() => import("./Events/EventsPage"));
 const EventDetail = lazy(() => import("./Events/EventDetail"));
@@ -118,10 +122,14 @@ function AppContent() {
 function App() {
   return (
     <Router basename={BASE_URL}>
-      <ScrollToTop />
-      <LoadingProvider>
-        <AppContent />
-      </LoadingProvider>
+      <ThemeProvider>
+        <ToastProvider>
+          <ScrollToTop />
+          <LoadingProvider>
+            <AppContent />
+          </LoadingProvider>
+        </ToastProvider>
+      </ThemeProvider>
     </Router>
   );
 }

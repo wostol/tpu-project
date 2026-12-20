@@ -12,6 +12,8 @@ import { useCartStore, cartTotalCount } from "../../Shop/cartStore.js";
 // Аудит §3: сворачиваем личные действия в меню аватара.
 import NotificationsBell from "./NotificationsBell";
 import AvatarMenu from "./AvatarMenu";
+// Фундамент тем: переключатель light/dark + высокий контраст + крупный текст.
+import ThemeToggle from "../../theme/ThemeToggle";
 
 /* ---------- Навигация ---------- */
 
@@ -595,6 +597,9 @@ const Header = () => {
             aria-hidden="true"
           />
           <li className="nav-group__item">
+            <ThemeToggle />
+          </li>
+          <li className="nav-group__item">
             {/* Р3 (F-132): колокольчик — только для авторизованных. */}
             {isAuthenticated && <NotificationsBell />}
           </li>
@@ -793,6 +798,7 @@ const Header = () => {
               целей; при открытом drawer кластер гасится через inert. */}
           {isMobile && (
             <div className="header-quick" ref={quickRef}>
+              <ThemeToggle />
               {isAuthenticated && <NotificationsBell />}
               <Pill
                 to="/cart"

@@ -52,7 +52,7 @@ html {
   min-height: 44px; /* тач-цель, §10 */
   padding: var(--space-xs) var(--space-md);
   border-radius: var(--r-control);
-  background: var(--color-brand);
+  background: var(--brand-fill, var(--color-brand));
   color: var(--color-on-brand);
   font: 700 var(--text-sm)/1.2 var(--font-body);
   text-decoration: none;
@@ -77,7 +77,7 @@ html {
   z-index: var(--z-sticky-nav);
   width: 100%;
   font-family: var(--font-body);
-  color: var(--color-brand);
+  color: var(--brand-ink, var(--color-brand));
   background: var(--header-bg);
   -webkit-backdrop-filter: saturate(140%) blur(14px);
   backdrop-filter: saturate(140%) blur(14px);
@@ -164,7 +164,7 @@ html {
   font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-label);
   line-height: 1;
-  color: var(--color-brand);
+  color: var(--brand-ink, var(--color-brand));
   white-space: nowrap;
 }
 .brand:focus-visible {
@@ -241,7 +241,7 @@ html {
   border: 0;
   border-radius: var(--r-pill);
   background: transparent;
-  color: var(--color-brand);
+  color: var(--brand-ink, var(--color-brand));
   font: inherit;
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
@@ -263,12 +263,12 @@ html {
 }
 /* Активный пункт: tinted-плашка (индикатор) + bold. */
 .pill.is-active {
-  color: var(--color-brand);
+  color: var(--brand-ink, var(--color-brand));
   font-weight: var(--weight-bold);
 }
 /* CTA «Войти» — ЕДИНСТВЕННАЯ залитая плашка в шапке */
 .pill--cta {
-  background: var(--color-brand);
+  background: var(--brand-fill, var(--color-brand));
   color: var(--color-on-brand);
   font-weight: var(--weight-bold);
   text-decoration: none;
@@ -354,7 +354,7 @@ html {
   width: 24px;
   height: 2px;
   border-radius: var(--r-tight);
-  background: var(--color-brand);
+  background: var(--brand-fill, var(--color-brand));
   transition:
     transform var(--dur-short) var(--ease-out),
     opacity var(--dur-short) var(--ease-out);
@@ -570,7 +570,7 @@ html {
     top: calc(100% + 9px);
     left: 50%;
     padding: var(--space-xs) var(--space-sm);
-    background: var(--color-brand);
+    background: var(--brand-fill, var(--color-brand));
     color: var(--color-on-brand);
     font-size: var(--text-xs);
     font-weight: var(--weight-regular);
@@ -594,7 +594,7 @@ html {
     left: 50%;
     transform: translateX(-50%) translateY(-4px);
     border: 5px solid transparent;
-    border-bottom-color: var(--color-brand);
+    border-bottom-color: var(--brand-ink, var(--color-brand));
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -733,7 +733,7 @@ html {
     border: 0;
     border-radius: var(--r-pill);
     background: transparent;
-    color: var(--color-brand);
+    color: var(--brand-ink, var(--color-brand));
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     transition:
@@ -764,7 +764,7 @@ html {
     font-weight: var(--weight-bold);
     letter-spacing: var(--tracking-label);
     line-height: 1;
-    color: var(--color-brand);
+    color: var(--brand-ink, var(--color-brand));
   }
   .drawer-brand__subtitle {
     font-size: var(--text-xs);
@@ -945,13 +945,13 @@ html {
 .notifications-panel__title {
   font-weight: var(--weight-bold);
   font-size: var(--text-md);
-  color: var(--color-brand);
+  color: var(--brand-ink, var(--color-brand));
 }
 
 .notifications-panel__read-all {
   border: 0;
   background: transparent;
-  color: var(--color-brand);
+  color: var(--brand-ink, var(--color-brand));
   font: inherit;
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
@@ -1066,7 +1066,7 @@ html {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: var(--color-brand);
+  background: var(--brand-fill, var(--color-brand));
   color: var(--color-on-brand);
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
@@ -1297,4 +1297,25 @@ html {
     overflow-y: auto;
     min-height: 0;
   }
+}
+
+/* ── Тёмная тема: шапка остаётся «дышащей», но на тёмном стекле ──────
+   Фон задаётся здесь, а не в tokens.css: переменная объявлена на .header
+   и не наследуется от :root. Бренд-чернила и заливка разведены по ролям. */
+:root[data-theme="dark"] .header {
+  --header-bg: rgb(11 18 25 / 0.72);
+  --header-bg-scrolled: rgb(11 18 25 / 0.92);
+}
+
+:root[data-theme="dark"] .brand__title {
+  color: var(--ink-12);
+}
+
+:root[data-theme="dark"] .pill--cta {
+  background: var(--brand-fill);
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .nav-divider::before {
+  background: var(--line-strong);
 }

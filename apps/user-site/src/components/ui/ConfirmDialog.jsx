@@ -35,6 +35,18 @@ const ConfirmDialog = ({
   const dialogRef = useRef(null);
   const cancelRef = useRef(null);
   const restoreFocusRef = useRef(null);
+  // onCancel/isolated в ref: эффект фокус-трапа не должен зависеть от
+  // идентичности колбэка. Раньше каждый ввод символа в поле причины
+  // пересоздавал onCancel → эффект пересоздавался → cleanup возвращал фокус
+  // на кнопку-опener, и фокус «уплывал» с поля на основную страницу.
+  const onCancelRef = useRef(onCancel);
+  const isLoadingRef = useRef(isLoading);
+  useEffect(() => {
+    onCancelRef.current = onCancel;
+  }, [onCancel]);
+  useEffect(() => {
+    isLoadingRef.current = isLoading;
+  }, [isLoading]);
 
   // Куда вернётся фокус: элемент, открывший диалог.
   useEffect(() => {
@@ -44,10 +56,11 @@ const ConfirmDialog = ({
   }, [isOpen]);
 
   const handleCancel = useCallback(() => {
-    if (!isLoading) onCancel?.();
-  }, [isLoading, onCancel]);
+    if (!isLoadingRef.current) onCancelRef.current?.();
+  }, []);
 
-  // Esc + focus trap + возврат фокуса.
+  // Esc + focus trap. Зависимость только от isOpen: пока диалог открыт,
+  // эффект не пересоздаётся при вводе в поле и не крадёт фокус.
   useEffect(() => {
     if (!isOpen) return undefined;
 
@@ -79,6 +92,7 @@ const ConfirmDialog = ({
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      // Возврат фокуса — только при реальном закрытии/размонтировании.
       restoreFocusRef.current?.focus?.();
     };
   }, [isOpen, handleCancel]);

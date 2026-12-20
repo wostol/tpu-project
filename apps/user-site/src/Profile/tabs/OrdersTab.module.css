@@ -67,7 +67,7 @@
   align-items: center;
   gap: 12px;
   padding: 12px 18px;
-  border-bottom: 1px dashed var(--hairline-strong);
+  border-bottom: 1px solid var(--hairline);
   background: rgba(11, 31, 51, 0.02);
 }
 .receiptNumber {
@@ -93,25 +93,7 @@
 .receiptLeft {
   grid-area: left;
   padding: 16px 12px;
-  border-right: 1px dashed var(--hairline-strong);
-  position: relative;
-}
-.receiptLeft::before,
-.receiptLeft::after {
-  content: "";
-  position: absolute;
-  right: -7px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--paper);
-  border: 1px solid var(--hairline);
-}
-.receiptLeft::before {
-  top: -7px;
-}
-.receiptLeft::after {
-  bottom: -7px;
+  border-right: 1px solid var(--hairline);
 }
 .coverStack {
   position: relative;
@@ -424,12 +406,57 @@
   color: var(--ink);
 }
 .historyDetail {
-  padding: 12px 14px 14px 54px;
+  display: grid;
+  grid-template-rows: 0fr;
   background: rgba(11, 31, 51, 0.02);
   border-bottom: 1px solid var(--hairline);
+  transition: grid-template-rows var(--dur-short, 200ms)
+    var(--ease-out, ease-out);
+}
+.historyDetail[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.historyDetailClip {
+  overflow: hidden;
+  min-height: 0;
+  visibility: hidden;
+  transition: visibility 0s 200ms;
+}
+.historyDetail[data-open="true"] .historyDetailClip {
+  visibility: visible;
+  transition: visibility 0s;
+}
+.historyDetailInner {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px 18px;
+  padding: 12px 14px 14px 54px;
+}
+.historyToggleAll {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 3px 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--color-rule-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-xs, 12px);
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-short, 200ms) var(--ease-out, ease-out),
+    background-color var(--dur-short, 200ms) var(--ease-out, ease-out),
+    color var(--dur-short, 200ms) var(--ease-out, ease-out);
+}
+.historyToggleAll:hover {
+  border-color: var(--color-brand);
+  background: var(--color-tint-brand);
+  color: var(--color-brand);
+}
+.historyToggleAll:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 .historyDetailCell {
   display: flex;
@@ -497,7 +524,7 @@
   padding: 12px 14px;
   border-radius: var(--r-panel);
   background: var(--surface);
-  border: 1px dashed var(--hairline-strong);
+  border: 1px solid var(--hairline);
   font-size: 13px;
   color: var(--muted);
   line-height: 18px;
@@ -514,15 +541,11 @@
   }
   .receiptLeft {
     border-right: 0;
-    border-bottom: 1px dashed var(--hairline-strong);
+    border-bottom: 1px solid var(--hairline);
     padding: 14px;
     display: flex;
     align-items: center;
     gap: 14px;
-  }
-  .receiptLeft::before,
-  .receiptLeft::after {
-    display: none;
   }
   .coverStack {
     width: 88px;
@@ -540,14 +563,6 @@
     padding: 6px 0;
     min-width: 0;
   }
-  .statusStep:not(:last-child)::after {
-    top: auto;
-    left: 8px;
-    bottom: -6px;
-    width: 2px;
-    height: 12px;
-    height: 6px;
-  }
   .statusStep:not(:last-child) {
     padding-bottom: 12px;
   }
@@ -555,18 +570,17 @@
     top: 22px;
     left: 8px;
     width: 2px;
-    height: 100%;
     height: calc(100% - 22px);
   }
   .statusStepDot {
     flex-shrink: 0;
   }
-  .historyDetail {
+  .historyDetailInner {
     grid-template-columns: 1fr 1fr;
-    padding-left: 50px;
+    padding: 10px 14px 12px 50px;
   }
   .historyRow {
-    grid-template-columns: 28px 1fr auto auto;
+    grid-template-columns: 28px minmax(0, 1fr) auto auto;
   }
   .historyExpandIcon {
     display: none;

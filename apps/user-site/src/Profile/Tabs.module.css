@@ -1,160 +1,153 @@
-/* Tabs — таб-бар личного кабинета (Tab/TabList/TabPanel из Tabs.jsx).
-   Все значения — из канонического блока DESIGN.md §12 (pages/tokens.css).
-   Паттерн «дышащей» активной плашки: активный таб — tint-brand + вес 700
-   + ink-bar цвета --color-accent (зелёный — сигнал живого действия).
-   Веса только 300/400/700 (А5), кегли — rem-шкала (А6), переходы —
-   явные свойства на --dur-short/--ease-out (А9/А10), hover только под
-   (hover: hover) (А18). */
+/* Tabs — таб-бар личного кабинета (Tab/TabList/TabPanel из TabsPanel.jsx).
+ *
+ * Редизайн: меню-подчёркивание вместо карточки-пилюли. Полоса —
+ * прозрачная, снизу hairline 0.5px; активный таб — бренд-чернила + вес
+ * 700; зелёная полоса (ink-bar) лежит на hairline и продлена на всю
+ * ширину активного таба — это единственный цветной элемент меню
+ * (зелёный = сигнал живого действия, DESIGN.md §1.2).
+ *
+ * Иконок в меню нет: подпись самодостаточна. Счётчик — pill-бейдж (§8.4).
+ * Веса только 300/400/700 (А5), переходы — явные свойства (А9/А10),
+ * hover только под (hover: hover) (А18). */
 
 .tabList {
-    position: relative;
-    display: flex;
-    gap: var(--space-2xs);
-    padding: var(--space-2xs);
-    border-radius: var(--r-card);
-    background: var(--color-paper);
-    border: 1px solid var(--color-rule);
-    box-shadow: var(--shadow-soft);
-    overflow-x: auto;
-    scrollbar-width: thin;
-    -webkit-overflow-scrolling: touch;
-    scroll-snap-type: x proximity;
+  position: relative;
+  display: flex;
+  gap: var(--space-2xs);
+  padding: 0 var(--space-xs);
+  border-bottom: 0.5px solid var(--color-rule);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
 }
 
 /* Тонкий брендированный скроллбар (канон §13.3) */
 .tabList::-webkit-scrollbar {
-    height: 5px;
+  height: 5px;
 }
 .tabList::-webkit-scrollbar-thumb {
-    background: var(--color-rule-strong);
-    border-radius: var(--r-pill);
+  background: var(--color-rule-strong);
+  border-radius: var(--r-pill);
 }
 
 /* Затухание-подсказка прокрутки: показывается только когда за краем
    есть скрытые вкладки (классы ставит TabList из scroll-состояния).
-   Фейд — в цвет фона списка, не «вырезает» содержимое маской. */
+   Фейд — в цвет фона страницы, не «вырезает» содержимое маской. */
 .tabListScrollRight::after,
 .tabListScrollLeft::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 36px;
-    pointer-events: none;
-    z-index: var(--z-base);
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 36px;
+  pointer-events: none;
+  z-index: var(--z-base);
 }
 .tabListScrollRight::after {
-    right: 0;
-    background: linear-gradient(
-        to right,
-        transparent,
-        var(--color-paper)
-    );
+  right: 0;
+  background: linear-gradient(to right, transparent, var(--paper));
 }
 .tabListScrollLeft::before {
-    left: 0;
-    background: linear-gradient(
-        to left,
-        transparent,
-        var(--color-paper)
-    );
+  left: 0;
+  background: linear-gradient(to left, transparent, var(--paper));
 }
 
 .tab {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-xs);
-    /* тач-цель ≥44px (§10): визуальная высота меньше — за счёт вертикали
-       контейнера; добираем padding-ом */
-    padding: var(--space-sm) var(--space-sm);
-    border: 0;
-    background: transparent;
-    color: var(--color-ink-2);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-regular);
-    line-height: 1.3;
-    border-radius: var(--r-control);
-    cursor: pointer;
-    white-space: nowrap;
-    scroll-snap-align: start;
-    transition:
-        color var(--dur-short) var(--ease-out),
-        background-color var(--dur-short) var(--ease-out);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  /* тач-цель ≥44px (§10): высота строки + вертикальные паддинги */
+  padding: var(--space-sm) var(--space-sm) calc(var(--space-sm) + 2px);
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  line-height: 1.3;
+  border-radius: var(--r-control) var(--r-control) 0 0;
+  cursor: pointer;
+  white-space: nowrap;
+  scroll-snap-align: start;
+  transition:
+    color var(--dur-short) var(--ease-out),
+    background-color var(--dur-short) var(--ease-out);
 }
 
 @media (hover: hover) {
-    .tab:hover {
-        color: var(--color-ink);
-        background: var(--color-tint-brand);
-    }
+  .tab:hover {
+    color: var(--color-ink);
+    background: var(--color-tint-brand);
+  }
 }
 .tab:active {
-    color: var(--color-ink);
+  color: var(--color-ink);
 }
 
 .tabActive {
-    color: var(--color-brand);
-    background: var(--color-tint-brand-strong);
-    font-weight: var(--weight-bold);
-}
-
-.tabIcon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: inherit;
-    flex-shrink: 0;
+  color: var(--color-brand);
+  font-weight: var(--weight-bold);
 }
 
 .tabLabel {
-    letter-spacing: normal;
+  letter-spacing: normal;
 }
 
 /* Счётчик — настоящий pill-бейдж (§8.4): в покое — нейтральный,
-   на активном табе — зелёная заливка с navy-цифрами (не белый — А3) */
+   на активном табе — зелёная заливка с navy-цифрами (не белый — А3).
+   Счётчик достижений убран (ревью): число носит только «Заказы»
+   и ожидающие решения заявки «Команд». */
 .tabCounter {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 20px;
-    height: 20px;
-    padding: 0 6px;
-    border-radius: var(--r-pill);
-    background: var(--color-paper-2);
-    color: var(--color-ink-2);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-bold);
-    font-variant-numeric: tabular-nums;
-    margin-left: var(--space-3xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--color-paper-2);
+  color: var(--color-ink-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  margin-left: var(--space-3xs);
 }
 .tabCounterActive {
-    background: var(--color-accent);
-    color: var(--color-accent-ink);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
 }
 
-/* Ink-bar — скользящий индикатор активного таба (§6.2: анимируем только
-   transform; width обновляется мгновенно). Лежит в padding-зоне списка. */
+/* Ink-bar — зелёная полоса активного таба. Продлена на всю ширину
+   кнопки (не только подписи) и лежит прямо на нижней hairline меню,
+   «перекрывая» её. Позицию и ширину анимирует GSAP (TabsPanel.jsx):
+   двигается только transform (x) + width, layout не трогаем. */
 .inkBar {
-    position: absolute;
-    bottom: 4px;
-    left: 0;
-    height: 2px;
-    border-radius: var(--r-pill);
-    background: var(--color-accent);
-    transition: transform var(--dur-short) var(--ease-out);
-    pointer-events: none;
+  position: absolute;
+  bottom: -0.5px;
+  left: 0;
+  height: 3px;
+  width: 0;
+  border-radius: var(--r-pill);
+  background: var(--color-accent);
+  pointer-events: none;
+  z-index: 1;
 }
 
 @media (max-width: 768px) {
-    .tab {
-        padding: var(--space-xs) var(--space-sm);
-        font-size: var(--text-xs);
-    }
+  .tab {
+    padding: var(--space-xs) var(--space-sm) calc(var(--space-xs) + 2px);
+    font-size: var(--text-xs);
+  }
 }
 @media (max-width: 480px) {
-    .tab {
-        padding: var(--space-xs) var(--space-sm);
-        gap: var(--space-2xs);
-    }
+  .tab {
+    padding: var(--space-xs) var(--space-sm) calc(var(--space-xs) + 2px);
+    gap: var(--space-2xs);
+  }
+  .tabCounter {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+  }
 }

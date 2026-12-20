@@ -1,16 +1,66 @@
-/* PointsHistory — стили, извлечённые из ProfileTabs.module.css */
+/* PointsHistory — лента операций по дням (две валюты: баллы клуба и
+   зачёт физ-ры). Глифы-кружки убраны: знак несёт число, тип — подпись.
+   Детали раскрываются grid-template-rows 0fr→1fr (§5 DESIGN.md). */
 
 .historyWrap {
   display: flex;
   flex-direction: column;
   gap: 0;
 }
+
+/* ── «Открыть все / Свернуть все» ────────────────────────────────── */
+.expandAllBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  padding: var(--space-2xs) var(--space-2xs) var(--space-xs);
+}
+.expandAllHint {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.expandAllBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: var(--space-3xs) var(--space-sm);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--color-rule-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-short) var(--ease-out),
+    background-color var(--dur-short) var(--ease-out),
+    color var(--dur-short) var(--ease-out);
+}
+.expandAllBtn:hover {
+  border-color: var(--color-brand);
+  background: var(--color-tint-brand);
+  color: var(--color-brand);
+}
+.expandAllBtn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.expandAllIconOpen {
+  transform: rotate(180deg);
+}
+.expandAllBtn svg {
+  transition: transform var(--dur-short) var(--ease-out);
+}
+
 .dayGroup {
   position: relative;
 }
 .dayHeader {
   position: sticky;
-  top: 132px;
+  top: 116px; /* шапка (68) + таб-бар (~48) */
   z-index: 5;
   display: flex;
   justify-content: space-between;
@@ -22,7 +72,7 @@
   border-top: 1px solid var(--hairline);
   margin-top: 12px;
 }
-.dayHeader:first-child {
+.dayHeader:first-of-type {
   margin-top: 0;
 }
 .dayHeaderDate {
@@ -30,11 +80,14 @@
   font-weight: 700;
   color: var(--ink);
   letter-spacing: normal;
+  overflow-wrap: anywhere;
 }
 .dayHeaderMeta {
   font-size: var(--text-xs);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
 }
 .dayHeaderMetaPositive {
   color: var(--accent-text);
@@ -44,6 +97,13 @@
   color: var(--danger);
   font-weight: 700;
 }
+/* Итог физ-ры в заголовке дня — та же иерархия, другой смысл: без
+   зелёного, приглушённо (физра — не валюта клуба). */
+.dayHeaderMetaPhys {
+  color: var(--muted);
+  font-weight: 700;
+}
+
 .opsList {
   list-style: none;
   margin: 0;
@@ -51,8 +111,8 @@
 }
 .opRow {
   display: grid;
-  grid-template-columns: 28px 1fr auto auto;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto auto 28px;
+  gap: var(--space-md);
   align-items: center;
   padding: 12px 14px;
   background: var(--surface);
@@ -63,25 +123,19 @@
 .opRow:hover {
   background: rgba(11, 31, 51, 0.02);
 }
-.opGlyph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: rgba(11, 31, 51, 0.06);
-  color: var(--muted);
-  flex-shrink: 0;
+.opRow:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
-.opGlyphIncome {
-  background: var(--color-success-bg);
-  color: var(--color-success-ink);
+/* Строка зачёта физ-ры — лёгкий tint, чтобы две валюты визуально
+   не смешивались (статус не кодируется только цветом: тег «физ-ра»). */
+.opRowPhys {
+  background: rgba(18, 102, 179, 0.03);
 }
-.opGlyphExpense {
-  background: color-mix(in srgb, var(--color-danger) 35%, transparent);
-  color: var(--danger);
+.opRowPhys:hover {
+  background: rgba(18, 102, 179, 0.06);
 }
+
 .opMeta {
   display: flex;
   flex-direction: column;
@@ -89,12 +143,27 @@
   min-width: 0;
 }
 .opType {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: var(--text-sm);
   font-weight: 700;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.opTypeTag {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--color-tint-brand-strong);
+  color: var(--color-brand);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  line-height: 1.4;
 }
 .opReason {
   font-size: var(--text-xs);
@@ -120,6 +189,7 @@
   font-size: var(--text-xs);
   color: var(--faint);
   letter-spacing: var(--tracking-label);
+  white-space: nowrap;
 }
 .opAmount {
   font-size: var(--text-md);
@@ -138,10 +208,6 @@
 .opAmountRefund {
   color: var(--danger-ink);
 }
-.opGlyphRefund {
-  background: var(--color-danger-bg);
-  color: var(--danger-ink);
-}
 .opAmountZero {
   color: var(--muted);
 }
@@ -149,36 +215,51 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  background: transparent;
+  width: 28px;
+  height: 28px;
   color: var(--muted);
-  cursor: pointer;
   border-radius: 50%;
   transition:
     transform var(--dur-short) var(--ease-out),
     color var(--dur-short) var(--ease-out);
 }
-.opExpandBtn:hover {
-  color: var(--ink);
-}
 .opExpandBtnOpen {
   transform: rotate(180deg);
   color: var(--accent-text);
 }
+
+/* ── Детали строки: всегда в DOM, раскрытие — grid-template-rows ──── */
 .opDetail {
-  padding: 0 14px 14px 54px;
+  display: grid;
+  grid-template-rows: 0fr;
   background: var(--surface);
   border-bottom: 1px solid var(--hairline);
+  transition: grid-template-rows var(--dur-short) var(--ease-out);
+}
+.opDetail[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.opDetailClip {
+  overflow: hidden;
+  min-height: 0;
+  visibility: hidden;
+  transition: visibility 0s 200ms;
+}
+.opDetail[data-open="true"] .opDetailClip {
+  visibility: visible;
+  transition: visibility 0s;
+}
+.opDetailInner {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px 18px;
+  padding: 12px 14px 14px;
 }
 .opDetailCell {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 .opDetailLabel {
   font-size: var(--text-xs);
@@ -192,7 +273,9 @@
   color: var(--ink);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
+
 .historyEnd {
   display: flex;
   flex-direction: column;
@@ -213,7 +296,8 @@
 .historyEndStats {
   display: flex;
   justify-content: center;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 6px 18px;
   font-size: var(--text-sm);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -230,6 +314,15 @@
   color: var(--danger-ink);
   font-weight: 700;
 }
+/* Итог физ-ры — отдельной строкой: эти баллы НЕ входят в баланс клуба. */
+.historyEndPhys {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  line-height: 1.4;
+  max-width: 52ch;
+  margin: 0 auto;
+}
+
 .emptyFilter {
   display: flex;
   flex-direction: column;
@@ -308,29 +401,43 @@
     transform: rotate(360deg);
   }
 }
+
+/* ── Адаптив ──────────────────────────────────────────────────────── */
 @media (max-width: 768px) {
   .opRow {
-    grid-template-columns: 28px 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
   }
   .opExpandBtn,
   .opBalanceAfter {
     display: none;
   }
-  .opDetail {
+  .opDetailInner {
     grid-template-columns: 1fr 1fr;
-    padding-left: 50px;
+    padding: 10px 14px 12px;
+  }
+  .dayHeader {
+    top: 108px;
+  }
+  .dayHeaderMeta {
+    white-space: normal;
+  }
+  .historyEndStats {
+    flex-direction: column;
+    gap: 4px;
   }
 }
 @media (max-width: 480px) {
-  .opRow,
-  .historyRow {
-    padding: 10px 10px;
-    gap: 10px;
+  .opRow {
+    padding: 10px;
+    gap: 8px;
   }
-  .opDetail,
-  .historyDetail {
-    padding-left: 38px;
-    padding-right: 10px;
+  .opDetailInner {
+    grid-template-columns: 1fr;
+    padding: 10px 10px 12px;
+  }
+  .expandAllBar {
+    padding: var(--space-2xs) 0 var(--space-xs);
   }
 }
 
@@ -357,7 +464,7 @@
   composes: skeletonLineShort from "./common.module.css";
 }
 
-/* Скелетон- размеры хвоста строки операций (вместо inline-стилей, А16) */
+/* Скелетон-размеры строки операций (вместо inline-стилей, А16) */
 .skeletonLineThin {
   height: 10px;
 }

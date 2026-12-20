@@ -300,4 +300,19 @@
   .notifPreview {
     grid-template-columns: 1fr;
   }
+  .toggleRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-sm, 12px);
+  }
+  .toggleRow .switchTrack {
+    align-self: flex-end;
+  }
+  .logoutRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .tpuPanelHead {
+    flex-wrap: wrap;
+  }
 }

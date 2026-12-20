@@ -4,6 +4,7 @@ import ExitButton from "../../components/ui/ExitButton";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import { useProfileData } from "../ProfileDataContext";
 import { Lock, Bell, Mail, ArrowUpRight, Info } from "./icons";
+import useTabEntrance from "./useTabEntrance";
 
 const STORAGE_KEY = "sportclub-notifications";
 
@@ -61,6 +62,7 @@ const ToggleRow = ({ id, title, description, checked, disabled, onChange }) => (
  * Данные пользователя и logout берутся из ProfileDataContext.
  */
 const SettingsTab = () => {
+  const entranceRef = useTabEntrance();
   const { user, userFullName, userGroup, userFaculty, logout } =
     useProfileData();
   const [prefs, setPrefs] = useState(loadPrefs);
@@ -127,7 +129,7 @@ const SettingsTab = () => {
   const pushDisabled = pushState === "denied" || pushState === "unsupported";
 
   return (
-    <div className={styles.settingsTab}>
+    <div className={styles.settingsTab} ref={entranceRef}>
       {/* ----- УВЕДОМЛЕНИЯ ----- */}
       <section
         className={styles.settingsSection}

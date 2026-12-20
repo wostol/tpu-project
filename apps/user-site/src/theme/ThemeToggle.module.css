@@ -1,0 +1,221 @@
+/* ThemeToggle — кнопка-иконка в шапке + портал-меню.
+   Визуальный язык шапки: 44px цель, pill, tinted hover. */
+
+.trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill, 999px);
+  background: transparent;
+  color: var(--brand-ink, #003466);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-hover, 150ms) var(--ease-out-quart, ease-out),
+    color var(--dur-hover, 150ms) var(--ease-out-quart, ease-out),
+    transform var(--dur-press, 150ms) var(--ease-out-quart, ease-out);
+}
+
+.trigger:hover {
+  background: var(--color-tint-brand, rgba(0, 52, 102, 0.06));
+}
+
+.trigger:active {
+  transform: scale(0.97);
+}
+
+.trigger:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring, #616c68);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
+.trigger[aria-expanded="true"] {
+  background: var(--color-tint-brand-strong, rgba(0, 52, 102, 0.1));
+}
+
+.triggerIcon {
+  display: flex;
+  width: 22px;
+  height: 22px;
+}
+
+.triggerIcon svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Индикатор того, что включён режим доступности. */
+.triggerBadge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
+  display: flex;
+}
+
+.triggerBadgeDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success-fill, #28be46);
+  box-shadow: 0 0 0 1.5px var(--surface-panel, #fbfcfb);
+}
+
+.menu {
+  position: fixed;
+  z-index: var(--z-dropdown, 100);
+  padding: 6px;
+  background: var(--surface-panel, #fbfcfb);
+  border: 0.5px solid var(--line, #bcc6c2);
+  border-radius: var(--radius-sheet, 14px);
+  box-shadow: var(--elevation-menu, 0 4px 8px -4px rgb(27 36 31 / 0.16));
+  animation: menuIn var(--dur-menu-in, 150ms) var(--ease-out-quart, ease-out);
+}
+
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.groupLabel {
+  margin: 8px 10px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-10, #616c68);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-control, 8px);
+  background: transparent;
+  color: var(--ink-12, #1b241f);
+  font: inherit;
+  font-size: var(--font-size-sm, 13px);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover, 150ms) var(--ease-out-quart, ease-out),
+    color var(--dur-hover, 150ms) var(--ease-out-quart, ease-out);
+}
+
+.item:hover {
+  background: var(--color-tint-brand, rgba(0, 52, 102, 0.06));
+}
+
+.item:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring, #616c68);
+  outline-offset: -2px;
+}
+
+.itemChecked {
+  font-weight: 700;
+}
+
+.itemIcon {
+  display: flex;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--ink-10, #616c68);
+}
+
+.itemChecked .itemIcon {
+  color: var(--brand-ink, #003466);
+}
+
+.itemIcon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.itemLabel {
+  flex: 1;
+  min-width: 0;
+}
+
+.checkDot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 1.5px solid var(--brand-ink, #003466);
+  border-radius: 50%;
+}
+
+.checkDotInner {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand-ink, #003466);
+}
+
+.separator {
+  height: 0.5px;
+  margin: 6px 4px;
+  background: var(--line-soft, #c9d3cf);
+}
+
+/* Переключатель «высокий контраст / крупный текст». */
+.switch {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--ink-5, #dbe3df);
+  transition: background-color var(--dur-hover, 150ms) ease-out;
+}
+
+.switchOn {
+  background: var(--brand-fill, #003466);
+}
+
+.switchThumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface-raised, #fff);
+  box-shadow: 0 1px 2px rgb(27 36 31 / 0.24);
+  transition: transform var(--dur-hover, 150ms) var(--ease-out-quart, ease-out);
+}
+
+.switchOn .switchThumb {
+  transform: translateX(14px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    animation: none;
+  }
+  .trigger,
+  .item,
+  .switch,
+  .switchThumb {
+    transition: none;
+  }
+}

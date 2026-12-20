@@ -83,15 +83,55 @@ function mockApiPlugin() {
         try {
           if (resource === "events") {
             const events = readFile("events.json");
-            if (id === "my") {
+            if (segments[2] === "teams") {
+              // Команды события (Р3): список публичный, POST — создание.
+              const teams = readFile("teams.json").map((t) => ({
+                ...t,
+                eventId: parseInt(id, 10),
+              }));
+              if (req.method === "POST") {
+                status = 201;
+                data = { ...teams[0], name: "Новая команда (мок)" };
+              } else {
+                data = teams;
+              }
+            } else if (id === "my") {
               const user = readFile("user.json");
               data = events.filter((e) => user.registeredEvents.includes(e.id));
+            } else if (
+              id &&
+              (segments[2] === "register" || segments[2] === "unregister")
+            ) {
+              data = { ok: true };
             } else if (id) {
               const numericId = parseInt(id, 10);
               data = events.find((e) => e.id === numericId);
               if (!data) status = 404;
             } else {
               data = events;
+            }
+          } else if (resource === "teams" && id) {
+            // Мутации состава: join/approve/reject/leave — мок подтверждает.
+            if (req.method === "POST" && segments[2] === "members") {
+              data = { ok: true };
+            } else if (req.method === "POST") {
+              const teams = readFile("teams.json");
+              const team = teams.find((t) => t.id === parseInt(id, 10));
+              data = {
+                ...(team ?? teams[0]),
+                myMembership: { status: "pending", isCaptain: false },
+              };
+            } else if (req.method === "DELETE") {
+              data = { ok: true, deleted: true };
+            } else if (req.method === "PATCH") {
+              // PATCH /teams/:id (переименование/набор/капитанство) —
+              // бэкендом ещё не поддерживается, мок отвечает честным 404.
+              status = 404;
+              data = { error: "Not implemented in mocks" };
+            } else {
+              data = readFile("teams.json").find(
+                (t) => t.id === parseInt(id, 10),
+              );
             }
           } else if (resource === "user" && segments[1] === "me") {
             data = readFile("user.json");

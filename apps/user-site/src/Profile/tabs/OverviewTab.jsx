@@ -8,20 +8,12 @@ import {
   formatDate,
   formatEventDate,
   pluralizePoints,
+  isPhysEdEntry,
 } from "./pointsUtils";
-import {
-  Calendar,
-  Location,
-  Clock,
-  ArrowRight,
-  Trophy,
-  ShoppingBag,
-  Sparkle,
-  Retry,
-  Plus,
-  Minus,
-  Receipt,
-} from "./icons";
+// Иконки — только функциональные (стрелки ссылок, Retry): декоративные
+// глифы у фактов/операций/ссылок убраны вместе с SVG-избытком (ревью).
+import { ArrowRight, Retry } from "./icons";
+import useTabEntrance from "./useTabEntrance";
 
 /*
  * Вкладка «Обзор» — лист фактов, а не приветствие.
@@ -75,6 +67,7 @@ const countdownText = (iso) => {
 };
 
 const OverviewTab = () => {
+  const entranceRef = useTabEntrance();
   const {
     user,
     userFullName,
@@ -157,8 +150,10 @@ const OverviewTab = () => {
       const t = new Date(op.createdAt).getTime();
       return Number.isFinite(t) && t >= weekAgo;
     });
+    // Баллы клуба: зачёт физкультуры (entryType='phys_ed_bonus') — отдельная
+    // валюта (User.physEdBonus), в недельный факт клуба не входит.
     const weekPoints = weekItems.reduce(
-      (sum, op) => sum + Number(op.points || 0),
+      (sum, op) => sum + (isPhysEdEntry(op) ? 0 : Number(op.points || 0)),
       0,
     );
 
@@ -191,7 +186,7 @@ const OverviewTab = () => {
     user?.firstName || (userFullName || "").split(" ")[0] || "спортсмен";
 
   return (
-    <div className={styles.overviewTab}>
+    <div className={styles.overviewTab} ref={entranceRef}>
       {/* 1. ЛЕНТА ФАКТОВ */}
       <section
         className={styles.factsRibbon}
@@ -203,17 +198,6 @@ const OverviewTab = () => {
           <>
             {facts.weekPoints !== 0 && (
               <span className={styles.factItem}>
-                <span
-                  className={`${styles.factItemIcon} ${
-                    facts.weekPoints > 0 ? "" : styles.factItemIconSteel
-                  }`}
-                >
-                  {facts.weekPoints > 0 ? (
-                    <Plus size={14} />
-                  ) : (
-                    <Minus size={14} />
-                  )}
-                </span>
                 <span
                   className={`${styles.factItemValue} ${
                     facts.weekPoints > 0
@@ -232,9 +216,6 @@ const OverviewTab = () => {
             )}
             {facts.eventsAhead > 0 && (
               <span className={styles.factItem}>
-                <span className={styles.factItemIcon}>
-                  <Calendar size={14} />
-                </span>
                 <span className={styles.factItemValue}>
                   {facts.eventsAhead}
                 </span>
@@ -253,9 +234,6 @@ const OverviewTab = () => {
             )}
             {facts.ordersReady > 0 && (
               <span className={styles.factItem}>
-                <span className={styles.factItemIcon}>
-                  <ShoppingBag size={14} />
-                </span>
                 <span className={styles.factItemValue}>
                   {facts.ordersReady}
                 </span>
@@ -316,7 +294,6 @@ const OverviewTab = () => {
               {new Date(nearestEvent.startDate).getFullYear()}
             </span>
           </div>
-          <div className={styles.ticketPerf} aria-hidden="true" />
           <div className={styles.ticketBody}>
             <h2 className={styles.ticketTitle}>{nearestEvent.title}</h2>
             <div className={styles.ticketMeta}>
@@ -331,16 +308,10 @@ const OverviewTab = () => {
               </span>
               {nearestEvent.location && (
                 <span className={styles.ticketMetaItem}>
-                  <span className={styles.ticketMetaIcon}>
-                    <Location size={13} />
-                  </span>
                   {nearestEvent.location}
                 </span>
               )}
               <span className={styles.ticketMetaItem}>
-                <span className={styles.ticketMetaIcon}>
-                  <Clock size={13} />
-                </span>
                 {formatEventDate(nearestEvent.startDate)}
               </span>
               {(() => {
@@ -388,7 +359,6 @@ const OverviewTab = () => {
           <ul className={styles.recentList} aria-busy="true" aria-live="polite">
             {[0, 1, 2, 3].map((i) => (
               <li key={i} className={styles.recentItem}>
-                <span className={`${styles.skeleton} ${styles.recentGlyph}`} />
                 <div className={styles.recentBody}>
                   <span
                     className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineMedium}`}
@@ -438,27 +408,8 @@ const OverviewTab = () => {
                 /^возврат/i.test(item.reason || "");
               const meta = getTypeMeta(item.reason, points);
               const date = formatDate(item.createdAt);
-              const Glyph =
-                meta.role === "income"
-                  ? Plus
-                  : meta.role === "expense"
-                    ? Minus
-                    : Info;
               return (
                 <li key={item.id} className={styles.recentItem}>
-                  <span
-                    className={`${styles.recentGlyph} ${
-                      isRefund
-                        ? styles.recentGlyphRefund
-                        : isPositive
-                          ? styles.recentGlyphIncome
-                          : isZero
-                            ? ""
-                            : ""
-                    }`}
-                  >
-                    <Glyph size={14} />
-                  </span>
                   <div className={styles.recentBody}>
                     <span className={styles.recentType}>{meta.label}</span>
                     <span className={styles.recentMeta}>
@@ -490,32 +441,20 @@ const OverviewTab = () => {
       {/* 4. БЫСТРЫЕ ССЫЛКИ — ОДНА СТРОКА КОМПАКТНЫХ ДЕЙСТВИЙ */}
       <nav className={styles.quickLinks} aria-label="Быстрые действия">
         <Link to="/events" className={styles.quickLink}>
-          <span className={styles.quickLinkIcon}>
-            <Calendar size={16} />
-          </span>
           Мероприятия
           <span className={styles.quickLinkSub}>записаться</span>
         </Link>
         <Link to="/shop" className={styles.quickLink}>
-          <span className={styles.quickLinkIcon}>
-            <ShoppingBag size={16} />
-          </span>
           Магазин
           <span className={styles.quickLinkSub}>обменять баллы</span>
         </Link>
         <Link to="/profile?tab=points" className={styles.quickLink}>
-          <span className={styles.quickLinkIcon}>
-            <Receipt size={16} />
-          </span>
           История операций
           <span className={styles.quickLinkSub}>
             {formatPoints(totalPoints)} {pluralizePoints(totalPoints)}
           </span>
         </Link>
         <Link to="/levels" className={styles.quickLink}>
-          <span className={styles.quickLinkIcon}>
-            <Trophy size={16} />
-          </span>
           Правила программы
           <span className={styles.quickLinkSub}>как начисляются баллы</span>
         </Link>
@@ -524,9 +463,6 @@ const OverviewTab = () => {
       {/* 5. ТИХИЙ НАМЁК «ДО СЛЕДУЮЩЕГО УРОВНЯ N» */}
       {nextLevelHint && (
         <div className={styles.nextLevelHint}>
-          <span className={styles.nextLevelHintIcon}>
-            <Sparkle size={16} />
-          </span>
           <span>
             До «{nextLevelHint.name}» —{" "}
             <span className={styles.nextLevelHintStrong}>

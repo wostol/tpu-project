@@ -19,17 +19,10 @@ import {
   canCancelOrder,
 } from "../../lib/orderStatus";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
-import {
-  ShoppingBag,
-  Location,
-  ChevronDown,
-  Check,
-  X,
-  ArrowRight,
-  Calendar,
-  Lock,
-  Retry,
-} from "./icons";
+// Иконки — только функциональные (стрелки, Check степпера, Retry):
+// декоративные глифы у меток убраны вместе с SVG-избытком (ревью табов).
+import { ChevronDown, Check, ArrowRight, Retry } from "./icons";
+import useTabEntrance from "./useTabEntrance";
 
 /*
  * Вкладка «Заказы» — квитанция с перфорацией и степпером статуса.
@@ -82,7 +75,10 @@ const orderNumber = (order) =>
 const OrdersTab = () => {
   const { orders, ordersError, reloadOrders, refreshProfile } =
     useProfileData();
-  const [expandedId, setExpandedId] = useState(null);
+  const entranceRef = useTabEntrance();
+  // История раскрывается мультивременно (ревью): сколько угодно карточек
+  // сразу — Set открытых id вместо одного active id.
+  const [expandedIds, setExpandedIds] = useState(() => new Set());
 
   /* ── Отмена заказа из pending (D8: причина обязательна) ─────────── */
   const [cancelDialogId, setCancelDialogId] = useState(null);
@@ -130,7 +126,12 @@ const OrdersTab = () => {
   };
 
   const toggleExpand = (id) =>
-    setExpandedId((prev) => (prev === id ? null : id));
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   const lists = useMemo(() => {
     const safe = Array.isArray(orders) ? orders : [];
@@ -139,6 +140,15 @@ const OrdersTab = () => {
       history: safe.filter((o) => isTerminalStatus(o.status)),
     };
   }, [orders]);
+
+  /* «Открыть все / Свернуть все» для истории — рядом с заголовком секции. */
+  const allHistoryOpen =
+    lists.history.length > 0 && expandedIds.size >= lists.history.length;
+  const toggleAllHistory = () => {
+    setExpandedIds(
+      allHistoryOpen ? new Set() : new Set(lists.history.map((o) => o.id)),
+    );
+  };
 
   /* Загрузка: заказы ещё null (F2 — не путать с «заказов нет»). */
   if (orders == null && !ordersError) {
@@ -311,23 +321,16 @@ const OrdersTab = () => {
 
           <div className={styles.receiptMeta}>
             <span className={styles.receiptMetaItem}>
-              <span className={styles.receiptMetaIcon}>
-                <Calendar size={13} />
-              </span>
               {order.date}
               {order.time ? `, ${order.time}` : ""}
             </span>
             <span className={styles.receiptMetaItem}>
-              <span className={styles.receiptMetaIcon}>
-                <ShoppingBag size={13} />
-              </span>
               {order.itemsCount} {positionsWord(order.itemsCount)}
             </span>
           </div>
 
           {cancelled ? (
             <div className={styles.cancelledBlock}>
-              <X size={14} />
               {statusLabel(order)}
               {order.totalPoints > 0 &&
                 ` — ${formatPoints(order.totalPoints)} ${pluralizePoints(
@@ -368,9 +371,6 @@ const OrdersTab = () => {
 
               {showPickupCode && (
                 <div className={styles.pickupCode}>
-                  <span className={styles.pickupCodeIcon}>
-                    <Lock size={14} />
-                  </span>
                   <span>
                     <span className={styles.pickupCodeLabel}>
                       Код получения
@@ -387,9 +387,6 @@ const OrdersTab = () => {
               )}
 
               <div className={styles.pickupPoint}>
-                <span className={styles.pickupPointIcon}>
-                  <Location size={14} />
-                </span>
                 <span>
                   <span className={styles.pickupPointLabel}>Точка выдачи</span>
                   <br />
@@ -433,7 +430,7 @@ const OrdersTab = () => {
   const renderHistoryRow = (order) => {
     const cover = imageUrl(order.coverImage) || cap;
     const extra = Math.max(Number(order.itemsCount) - 1, 0);
-    const isOpen = expandedId === order.id;
+    const isOpen = expandedIds.has(order.id);
     const cancelled = isCancelledStatus(order.status);
     const tone = statusTone(order.status);
 
@@ -498,65 +495,68 @@ const OrdersTab = () => {
             <ChevronDown size={14} />
           </span>
         </div>
-        {isOpen && (
-          <div
-            id={`history-detail-${order.id}`}
-            className={styles.historyDetail}
-          >
-            <div className={styles.historyDetailCell}>
-              <span className={styles.historyDetailLabel}>Дата</span>
-              <span className={styles.historyDetailValue}>
-                {order.date}
-                {order.time ? ` ${order.time}` : ""}
-              </span>
-            </div>
-            <div className={styles.historyDetailCell}>
-              <span className={styles.historyDetailLabel}>Позиций</span>
-              <span className={styles.historyDetailValue}>
-                {order.itemsCount}
-              </span>
-            </div>
-            <div className={styles.historyDetailCell}>
-              <span className={styles.historyDetailLabel}>Статус</span>
-              <span className={styles.historyDetailValue}>
-                {statusLabel(order)}
-              </span>
-            </div>
-            <div className={styles.historyDetailCell}>
-              <span className={styles.historyDetailLabel}>Сумма</span>
-              <span className={styles.historyDetailValue}>
-                {amountSign}
-                {formatPoints(order.totalPoints)}{" "}
-                {pluralizePoints(order.totalPoints)}
-              </span>
-            </div>
-            {order.cancelReason && (
+        <div
+          id={`history-detail-${order.id}`}
+          className={styles.historyDetail}
+          data-open={isOpen ? "true" : "false"}
+        >
+          <div className={styles.historyDetailClip}>
+            <div className={styles.historyDetailInner}>
+              <div className={styles.historyDetailCell}>
+                <span className={styles.historyDetailLabel}>Дата</span>
+                <span className={styles.historyDetailValue}>
+                  {order.date}
+                  {order.time ? ` ${order.time}` : ""}
+                </span>
+              </div>
+              <div className={styles.historyDetailCell}>
+                <span className={styles.historyDetailLabel}>Позиций</span>
+                <span className={styles.historyDetailValue}>
+                  {order.itemsCount}
+                </span>
+              </div>
+              <div className={styles.historyDetailCell}>
+                <span className={styles.historyDetailLabel}>Статус</span>
+                <span className={styles.historyDetailValue}>
+                  {statusLabel(order)}
+                </span>
+              </div>
+              <div className={styles.historyDetailCell}>
+                <span className={styles.historyDetailLabel}>Сумма</span>
+                <span className={styles.historyDetailValue}>
+                  {amountSign}
+                  {formatPoints(order.totalPoints)}{" "}
+                  {pluralizePoints(order.totalPoints)}
+                </span>
+              </div>
+              {order.cancelReason && (
+                <div
+                  className={styles.historyDetailCell}
+                  style={{ gridColumn: "1 / -1" }}
+                >
+                  <span className={styles.historyDetailLabel}>
+                    Причина отмены
+                  </span>
+                  <span className={styles.historyDetailValue}>
+                    {order.cancelReason}
+                  </span>
+                </div>
+              )}
               <div
                 className={styles.historyDetailCell}
                 style={{ gridColumn: "1 / -1" }}
               >
-                <span className={styles.historyDetailLabel}>
-                  Причина отмены
-                </span>
-                <span className={styles.historyDetailValue}>
-                  {order.cancelReason}
-                </span>
+                <Link
+                  to={`/profile/orders/${order.id}`}
+                  className={styles.panelLink}
+                >
+                  Открыть заказ
+                  <ArrowRight size={13} />
+                </Link>
               </div>
-            )}
-            <div
-              className={styles.historyDetailCell}
-              style={{ gridColumn: "1 / -1" }}
-            >
-              <Link
-                to={`/profile/orders/${order.id}`}
-                className={styles.panelLink}
-              >
-                Открыть заказ
-                <ArrowRight size={13} />
-              </Link>
             </div>
           </div>
-        )}
+        </div>
       </React.Fragment>
     );
   };
@@ -564,7 +564,7 @@ const OrdersTab = () => {
   const dialogOrder = cancelDialogOrder();
 
   return (
-    <div className={styles.ordersTab}>
+    <div className={styles.ordersTab} ref={entranceRef}>
       <section className={styles.ordersSection} aria-label="Текущие заказы">
         <div className={styles.sectionHeader}>
           <h2 className={styles.sectionTitle}>
@@ -588,6 +588,16 @@ const OrdersTab = () => {
             История
             <span className={styles.ordersCount}>{lists.history.length}</span>
           </h2>
+          {lists.history.length > 1 && (
+            <button
+              type="button"
+              className={styles.historyToggleAll}
+              onClick={toggleAllHistory}
+              aria-expanded={allHistoryOpen}
+            >
+              {allHistoryOpen ? "Свернуть все" : "Открыть все"}
+            </button>
+          )}
         </div>
         {lists.history.length === 0 ? (
           <p className={styles.ordersHint}>

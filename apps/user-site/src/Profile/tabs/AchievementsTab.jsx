@@ -5,6 +5,7 @@ import LevelLadder from "./LevelLadder";
 import { useProfileData } from "../ProfileDataContext";
 import { apiRequest } from "../../auth/apiClient";
 import { ArrowUpRight, Check, ChevronDown, X } from "./icons";
+import useTabEntrance from "./useTabEntrance";
 import { TrophyForm } from "./TrophyForms";
 import {
   currentSeason,
@@ -521,6 +522,7 @@ const ShelfSkeleton = () => (
 );
 
 const AchievementsTab = () => {
+  const entranceRef = useTabEntrance();
   const { achievements: profileFacts } = useProfileData();
 
   /* Витрина достижений (GET /profile/achievements, B-031) — лениво:
@@ -927,7 +929,7 @@ const AchievementsTab = () => {
   const yearPickerHidden = yearOptions.length <= 1;
 
   return (
-    <div className={styles.achievementsTab}>
+    <div className={styles.achievementsTab} ref={entranceRef}>
       {/* 0. МЕТРО-ТРОПА УРОВНЕЙ — «где я на всём пути» (не часть полки;
           единственный дом званий — §1.1) */}
       <LevelLadder />

@@ -2,27 +2,43 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import styles from "./PointsHistory.module.css";
 import { apiRequest } from "../../auth/apiClient";
 import { useProfileData } from "../ProfileDataContext";
-import { getTypeMeta, formatDate, pluralizePoints } from "./pointsUtils";
-import { Plus, Minus, Info, Retry, ChevronDown, Clock, Receipt } from "./icons";
+import {
+  getTypeMeta,
+  formatDate,
+  pluralizePoints,
+  isPhysEdEntry,
+} from "./pointsUtils";
+import { Retry, ChevronDown } from "./icons";
+import useTabEntrance from "./useTabEntrance";
 
 /*
  * История операций — лента по дням с бегущим балансом.
  *
  * Архитектура:
  *   - страницы грузятся через /profile/points?page=N&limit=K (как раньше);
- *   - бегущий баланс считается на клиенте реверс-обходом от totalPoints:
- *     balanceAfter(самая свежая) = totalPoints, дальше вычитаем points
- *     каждой более старой операции;
- *   - фильтр (sign + месяц createdAt) применяется на клиенте;
- *   - группировка по дням с липкими заголовками;
- *   - одна кодировка смысла: знак+цвет у числа, глиф+слово у типа
- *     (никаких ПРИХОД/РАСХОД-чипов и цветной левой границы);
- *   - строка раскрывается в полную карточку: время, тип, баланс после;
- *   - конец фида: «История за всё время · N операций · заработано X /
- *     потрачено Y» — только когда загрузили всё;
- *   - пустой фильтр — конкретный текст + кнопка сброса;
+ *   - БЕГУЩИЙ БАЛАНС СЧИТАЕТСЯ В ДВУХ ВАЛЮТАХ (фикс ревью):
+ *     записи entryType='phys_ed_bonus' идут в зачёт по физкультуре
+ *     (User.physEdBonus) и НЕ меняют баланс баллов клуба (totalPoints) —
+ *     раньше они попадали в общий счётчик и история врала. Теперь у
+ *     обычной операции колонка «баланс после» (реверс-обход от
+ *     totalPoints), у бонуса физ-ры — «в зачёте физ-ры» (реверс-обход от
+ *     physEdBonus);
+ *   - РАСКРЫТИЕ ДЕТАЛЕЙ — МУЛЬТИВРЕМЕННОЕ (фикс ревью): открыто может
+ *     быть сколько угодно строк сразу (expandedIds — Set), плюс кнопки
+ *     «Открыть все» / «Свернуть все» над лентой. Раньше активной могла
+ *     быть только одна строка;
+ *   - детальная строка всегда в DOM и раскрывается анимацией
+ *     grid-template-rows 0fr→1fr (§5 DESIGN.md), visibility управляет
+ *     доступностью для скринридеров;
+ *   - глифы-кружки с Plus/Minus у строк убраны (переизбыток SVG):
+ *     знак несёт само число, тип — подпись;
+ *   - группировка по дням с липкими заголовками; в итоге дня сумма
+ *     разделена на «баллы клуба» и «физ-ру»;
+ *   - конец фида: «заработано / потрачено» — только баллы клуба,
+ *     зачёт физкультуры — отдельной строкой;
  *   - скелетоны на первой загрузке, retry на ошибку сети;
- *   - onStats отдаёт наверх счётчики и список месяцев для тулбара.
+ *   - onStats отдаёт наверх счётчики и список месяцев для тулбара;
+ *   - появление ленты — GSAP-каскад (useTabEntrance).
  */
 
 const formatPoints = (n) => Number(n).toLocaleString("ru-RU");
@@ -57,7 +73,8 @@ const PointsHistory = ({
   onStats,
   onResetFilters,
 }) => {
-  const { totalPoints } = useProfileData();
+  const { totalPoints, physEdBonus } = useProfileData();
+  const entranceRef = useTabEntrance();
 
   const [items, setItems] = useState([]);
   const [page, setPage] = useState(1);
@@ -65,7 +82,8 @@ const PointsHistory = ({
   const [initialLoad, setInitialLoad] = useState(true);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState(null);
-  const [expandedId, setExpandedId] = useState(null);
+  // Мультивременное раскрытие: Set открытых id (раньше — один id).
+  const [expandedIds, setExpandedIds] = useState(() => new Set());
 
   const fetchHistory = useCallback(
     async (currentPage) => {
@@ -125,16 +143,28 @@ const PointsHistory = ({
     onStats?.({ all, income, expense, months });
   }, [items, onStats]);
 
-  // Бегущий баланс: реверс-обход от totalPoints. Самая свежая операция
-  // оставляет баланс = totalPoints, каждая более старая вычитает свой points.
+  /* Бегущий баланс в двух валютах (реверс-обход от свежих к старым):
+   *   - club:   balanceAfter = totalPoints − сумма points более свежих
+   *             НЕ-физра операций; физра в обход не входит;
+   *   - physEd: physAfter = physEdBonus − сумма points более свежих
+   *             физра-операций.
+   * Самая свежая операция оставляет баланс = текущему значению из
+   * профиля (totalPoints / physEdBonus). */
   const enriched = useMemo(() => {
-    let cumulative = 0;
+    let clubCum = 0;
+    let physCum = 0;
     return items.map((item) => {
-      const balanceAfter = totalPoints - cumulative;
-      cumulative += Number(item.points) || 0;
-      return { ...item, balanceAfter };
+      const points = Number(item.points) || 0;
+      if (isPhysEdEntry(item)) {
+        const physAfter = physEdBonus - physCum;
+        physCum += points;
+        return { ...item, physAfter, balanceAfter: null };
+      }
+      const balanceAfter = totalPoints - clubCum;
+      clubCum += points;
+      return { ...item, balanceAfter, physAfter: null };
     });
-  }, [items, totalPoints]);
+  }, [items, totalPoints, physEdBonus]);
 
   // Применяем фильтр (знак) + месяц (createdAt).
   const visible = useMemo(() => {
@@ -152,7 +182,8 @@ const PointsHistory = ({
     });
   }, [enriched, filter, month]);
 
-  // Группировка по дням.
+  // Группировка по дням. Итог дня разделён: баллы клуба и зачёт физ-ры
+  // считаются отдельно, чтобы заголовок дня не склеивал две валюты.
   const dayGroups = useMemo(() => {
     const groups = new Map();
     visible.forEach((item) => {
@@ -172,22 +203,33 @@ const PointsHistory = ({
             day: "numeric",
             month: "long",
           });
-      const daySum = ops.reduce((s, o) => s + (Number(o.points) || 0), 0);
-      return { key, dateStr, ops, daySum };
+      let daySum = 0;
+      let dayPhysSum = 0;
+      ops.forEach((o) => {
+        const p = Number(o.points) || 0;
+        if (isPhysEdEntry(o)) dayPhysSum += p;
+        else daySum += p;
+      });
+      return { key, dateStr, ops, daySum, dayPhysSum };
     });
   }, [visible]);
 
   // Итог по всем загруженным операциям — для строки в конце фида.
+  // Заработано/потрачено — только баллы клуба; физра — отдельной строкой.
   const totals = useMemo(() => {
-    const earned = items.reduce(
-      (s, i) => s + Math.max(0, Number(i.points) || 0),
-      0,
-    );
-    const spent = items.reduce(
-      (s, i) => s + Math.abs(Math.min(0, Number(i.points) || 0)),
-      0,
-    );
-    return { earned, spent, count: items.length };
+    let earned = 0;
+    let spent = 0;
+    let physEd = 0;
+    items.forEach((i) => {
+      const p = Number(i.points) || 0;
+      if (isPhysEdEntry(i)) {
+        physEd += Math.max(0, p);
+        return;
+      }
+      if (p > 0) earned += p;
+      else spent += Math.abs(p);
+    });
+    return { earned, spent, physEd, count: items.length };
   }, [items]);
 
   const loadMore = () => {
@@ -198,8 +240,20 @@ const PointsHistory = ({
     }
   };
 
+  /* Мультивременное раскрытие: клик по строке toggлит только её. */
   const toggleExpand = (id) => {
-    setExpandedId((prev) => (prev === id ? null : id));
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  /* «Открыть все / Свернуть все»: одна кнопка на всю ленту. */
+  const allOpen = visible.length > 0 && expandedIds.size >= visible.length;
+  const toggleAll = () => {
+    setExpandedIds(allOpen ? new Set() : new Set(visible.map((i) => i.id)));
   };
 
   /* --- состояния --- */
@@ -210,7 +264,6 @@ const PointsHistory = ({
         <ul className={styles.opsList}>
           {[0, 1, 2, 3, 4].map((i) => (
             <li key={i} className={styles.opRow}>
-              <span className={`${styles.skeleton} ${styles.opGlyph}`} />
               <div className={styles.opMeta}>
                 <span
                   className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineMedium}`}
@@ -244,6 +297,7 @@ const PointsHistory = ({
             onClick={() => {
               setInitialLoad(true);
               setPage(1);
+              setExpandedIds(new Set());
               fetchHistory(1);
             }}
             disabled={loading}
@@ -305,7 +359,29 @@ const PointsHistory = ({
   }
 
   return (
-    <div className={styles.historyWrap}>
+    <div className={styles.historyWrap} ref={entranceRef}>
+      {/* Раскрытие всех деталей одной кнопкой (ревью: раньше максимум
+          одна строка была открыта одновременно). */}
+      <div className={styles.expandAllBar}>
+        <span className={styles.expandAllHint}>
+          {expandedIds.size > 0
+            ? `Открыто деталей: ${expandedIds.size} из ${visible.length}`
+            : "Нажмите на строку, чтобы увидеть детали"}
+        </span>
+        <button
+          type="button"
+          className={styles.expandAllBtn}
+          onClick={toggleAll}
+          aria-expanded={allOpen}
+        >
+          <ChevronDown
+            size={13}
+            className={allOpen ? styles.expandAllIconOpen : ""}
+          />
+          {allOpen ? "Свернуть все" : "Открыть все"}
+        </button>
+      </div>
+
       {dayGroups.map((group) => (
         <div key={group.key} className={styles.dayGroup}>
           <div className={styles.dayHeader} role="heading" aria-level={2}>
@@ -319,10 +395,20 @@ const PointsHistory = ({
                     : ""
               }`}
             >
-              {group.daySum > 0 ? "+" : ""}
-              {formatPoints(group.daySum)}{" "}
-              {pluralizePoints(Math.abs(group.daySum))} · {group.ops.length}{" "}
-              {operationsWord(group.ops.length)}
+              {group.daySum !== 0 && (
+                <>
+                  {group.daySum > 0 ? "+" : ""}
+                  {formatPoints(group.daySum)}{" "}
+                  {pluralizePoints(Math.abs(group.daySum))}
+                  {" · "}
+                </>
+              )}
+              {group.dayPhysSum > 0 && (
+                <span className={styles.dayHeaderMetaPhys}>
+                  физ-ра +{formatPoints(group.dayPhysSum)} ·{" "}
+                </span>
+              )}
+              {group.ops.length} {operationsWord(group.ops.length)}
             </span>
           </div>
           <ul className={styles.opsList}>
@@ -330,24 +416,21 @@ const PointsHistory = ({
               const points = Number(item.points) || 0;
               const isPositive = points > 0;
               const isZero = points === 0;
+              const isPhysEd = isPhysEdEntry(item);
               /* Спека «Баллы» §2: «+зелёный / −нейтральный / возврат
                  red-тон» — возврат средств красным, покупки без аларма */
               const isRefund =
                 item.entryType === "refund" ||
                 /^возврат/i.test(item.reason || "");
-              const meta = getTypeMeta(item.reason, points);
+              const meta = getTypeMeta(item.reason, points, item.entryType);
               const date = formatDate(item.createdAt);
-              const Glyph =
-                meta.role === "income"
-                  ? Plus
-                  : meta.role === "expense"
-                    ? Minus
-                    : Info;
-              const isOpen = expandedId === item.id;
+              const isOpen = expandedIds.has(item.id);
               return (
                 <React.Fragment key={item.id}>
                   <li
-                    className={styles.opRow}
+                    className={`${styles.opRow} ${
+                      isPhysEd ? styles.opRowPhys : ""
+                    }`}
                     role="button"
                     tabIndex={0}
                     aria-expanded={isOpen}
@@ -360,33 +443,39 @@ const PointsHistory = ({
                       }
                     }}
                   >
-                    <span
-                      className={`${styles.opGlyph} ${
-                        isRefund
-                          ? styles.opGlyphRefund
-                          : isPositive
-                            ? styles.opGlyphIncome
-                            : isZero
-                              ? ""
-                              : ""
-                      }`}
-                      aria-hidden="true"
-                    >
-                      <Glyph size={14} />
-                    </span>
                     <div className={styles.opMeta}>
-                      <span className={styles.opType}>{meta.label}</span>
+                      <span className={styles.opType}>
+                        {meta.label}
+                        {isPhysEd && (
+                          <span className={styles.opTypeTag}>физ-ра</span>
+                        )}
+                      </span>
                       <span className={styles.opReason}>
                         {item.reason || "Операция"}
                       </span>
                     </div>
+                    {/* Колонка валюты: у физры — свой счётчик, у
+                        остальных — баланс клуба после операции. */}
                     <div className={styles.opBalanceAfter}>
-                      <span className={styles.opBalanceAfterValue}>
-                        {formatPoints(item.balanceAfter)}
-                      </span>
-                      <span className={styles.opBalanceAfterLabel}>
-                        баланс после
-                      </span>
+                      {isPhysEd ? (
+                        <>
+                          <span className={styles.opBalanceAfterValue}>
+                            {formatPoints(item.physAfter)}
+                          </span>
+                          <span className={styles.opBalanceAfterLabel}>
+                            в зачёте физ-ры
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className={styles.opBalanceAfterValue}>
+                            {formatPoints(item.balanceAfter)}
+                          </span>
+                          <span className={styles.opBalanceAfterLabel}>
+                            баланс после
+                          </span>
+                        </>
+                      )}
                     </div>
                     <span
                       className={`${styles.opAmount} ${
@@ -402,55 +491,55 @@ const PointsHistory = ({
                       {isPositive ? "+" : ""}
                       {formatPoints(points)}
                     </span>
-                    <button
-                      type="button"
+                    <span
                       className={`${styles.opExpandBtn} ${
                         isOpen ? styles.opExpandBtnOpen : ""
                       }`}
-                      aria-label={
-                        isOpen ? "Свернуть детали" : "Показать детали"
-                      }
-                      tabIndex={-1}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleExpand(item.id);
-                      }}
+                      aria-hidden="true"
                     >
                       <ChevronDown size={14} />
-                    </button>
+                    </span>
                   </li>
-                  {isOpen && (
-                    <li id={`op-detail-${item.id}`} className={styles.opDetail}>
-                      <div className={styles.opDetailCell}>
-                        <span className={styles.opDetailLabel}>Время</span>
-                        <span className={styles.opDetailValue}>
-                          <Clock size={12} /> {date.day} {date.month},{" "}
-                          {date.time}
-                        </span>
+                  {/* Детали всегда в DOM: раскрытие — grid-template-rows,
+                      доступность — visibility (см. .opDetailClip). */}
+                  <li
+                    id={`op-detail-${item.id}`}
+                    className={styles.opDetail}
+                    data-open={isOpen ? "true" : "false"}
+                  >
+                    <div className={styles.opDetailClip}>
+                      <div className={styles.opDetailInner}>
+                        <div className={styles.opDetailCell}>
+                          <span className={styles.opDetailLabel}>Время</span>
+                          <span className={styles.opDetailValue}>
+                            {date.day} {date.month}, {date.time}
+                          </span>
+                        </div>
+                        <div className={styles.opDetailCell}>
+                          <span className={styles.opDetailLabel}>Тип</span>
+                          <span className={styles.opDetailValue}>
+                            {meta.label}
+                          </span>
+                        </div>
+                        <div className={styles.opDetailCell}>
+                          <span className={styles.opDetailLabel}>
+                            {isPhysEd ? "В зачёте физ-ры" : "Баланс после"}
+                          </span>
+                          <span className={styles.opDetailValue}>
+                            {isPhysEd
+                              ? `${formatPoints(item.physAfter)} ${pluralizePoints(item.physAfter)}`
+                              : `${formatPoints(item.balanceAfter)} ${pluralizePoints(item.balanceAfter)}`}
+                          </span>
+                        </div>
+                        <div className={styles.opDetailCell}>
+                          <span className={styles.opDetailLabel}>Операция</span>
+                          <span className={styles.opDetailValue}>
+                            №{item.id}
+                          </span>
+                        </div>
                       </div>
-                      <div className={styles.opDetailCell}>
-                        <span className={styles.opDetailLabel}>Тип</span>
-                        <span className={styles.opDetailValue}>
-                          {meta.label}
-                        </span>
-                      </div>
-                      <div className={styles.opDetailCell}>
-                        <span className={styles.opDetailLabel}>
-                          Баланс после
-                        </span>
-                        <span className={styles.opDetailValue}>
-                          {formatPoints(item.balanceAfter)}{" "}
-                          {pluralizePoints(item.balanceAfter)}
-                        </span>
-                      </div>
-                      <div className={styles.opDetailCell}>
-                        <span className={styles.opDetailLabel}>Операция</span>
-                        <span className={styles.opDetailValue}>
-                          <Receipt size={12} /> №{item.id}
-                        </span>
-                      </div>
-                    </li>
-                  )}
+                    </div>
+                  </li>
                 </React.Fragment>
               );
             })}
@@ -501,6 +590,13 @@ const PointsHistory = ({
               </span>
             </span>
           </div>
+          {totals.physEd > 0 && (
+            <span className={styles.historyEndPhys}>
+              И ещё {formatPoints(totals.physEd)}{" "}
+              {pluralizePoints(totals.physEd)} начислено в зачёт по физкультуре
+              — они не входят в баланс баллов клуба.
+            </span>
+          )}
         </div>
       )}
     </div>

@@ -1,594 +1,488 @@
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { apiRequest } from "../auth/apiClient";
 import useAuth from "../auth/useAuth";
+import { useSelectedEvent } from "./eventStore";
+import teamsStore, { useTeams, useTeamsLoading } from "./teamsStore";
+import { friendlyError } from "../lib/apiErrors";
+import { CreateTeamModal, ManageTeamModal } from "./TeamModals";
 import styles from "./TeamPanel.module.css";
+import gsap from "gsap";
 
-/* ────────────────────────────────────────────────────────────────────────────
-   TeamPanel — собственный full-width этаж команд (аудит P0/Б).
-   • счётчик «Команды · N из M» + легенда вместимости из вида спорта;
-   • вместимость каждой команды (3/7 + полоска), состояние open/full;
-   • моё состояние заявки: pending / approved / не состою;
-   • D5: одна команда на событие — «Вступить» дизейблится у остальных;
-   • валидация имени с объяснением причины дизейбла кнопки создания;
-   • поиск и фильтры появляются, когда команд больше шести;
-   • мост из карточки записи (bridgeIntent) фокусирует создание или фильтр.
-   ──────────────────────────────────────────────────────────────────────────── */
+/**
+ * TeamPanel — полноширинная секция «Команды и составы» основной колонки,
+ * якорь #teams (§1–2 ТЗ).
+ *
+ * Почему здесь, а не в рельсе: ростер-чипы и действия управления не
+ * помещаются в 360px, это вторичный поток после конверсии; рельса
+ * остаётся единственным местом решения «как я участвую».
+ *
+ * Содержимое:
+ *   • H2 «Команды» + счётчик-бейдж (live polite) + подстрока состава;
+ *   • «Создать команду» (secondary outline navy) в шапке — скрыта, если
+ *     пользователь уже в команде, регистрация закрыта или лимит команд;
+ *   • инфо-панель solo-пула (identity-tint);
+ *   • список карточек команд: статус-чип, капитан, прогресс «5 из 7»
+ *     (tabular-nums) + полоса заполнения, чипы участников (капитан —
+ *     identity-tint), действие «Вступить» / «Ваша команда» / «Покинуть»;
+ *   • пустое состояние «Команд ещё нет»;
+ *   • на <480px список участников сворачивается до «+N ещё».
+ */
 
-const NAME_MIN = 3;
-const NAME_MAX = 60;
-const NAME_ALLOWED = /^[A-Za-zА-Яа-яЁё0-9\s«»"'’.\-№]+$/;
-
-const validateName = (raw) => {
-  const name = raw.trim();
-  if (!name) return { ok: false, reason: "Введите название команды" };
-  if (name.length < NAME_MIN)
-    return { ok: false, reason: `Минимум ${NAME_MIN} символа` };
-  if (name.length > NAME_MAX)
-    return { ok: false, reason: `Максимум ${NAME_MAX} символов` };
-  if (!NAME_ALLOWED.test(name))
-    return { ok: false, reason: "Только буквы, цифры, пробелы и « » - № ." };
-  const letters = name.replace(/[^A-Za-zА-Яа-яЁё]/g, "");
-  if (letters.length < 2)
-    return { ok: false, reason: "В названии должны быть буквы" };
-  if (new Set(letters.toLowerCase()).size < 2)
-    return { ok: false, reason: "Название выглядит как случайный набор" };
-  return { ok: true, reason: null, name };
-};
-
-const pluralize = (n, one, few, many) => {
+const pluralTeams = (n) => {
   const m10 = n % 10;
   const m100 = n % 100;
-  if (m100 >= 11 && m100 <= 14) return many;
-  if (m10 === 1) return one;
-  if (m10 >= 2 && m10 <= 4) return few;
-  return many;
+  if (m100 >= 11 && m100 <= 14) return "команд";
+  if (m10 === 1) return "команда";
+  if (m10 >= 2 && m10 <= 4) return "команды";
+  return "команд";
 };
 
-const TeamPanel = ({ eventId, teamConfig, onTeamsChanged, bridgeIntent }) => {
+const pluralPersons = (n) => {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m100 >= 11 && m100 <= 14) return "человек";
+  if (m10 === 1) return "человек";
+  if (m10 >= 2 && m10 <= 4) return "человека";
+  return "человек";
+};
+
+const pluralRequests = (n) => {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m100 >= 11 && m100 <= 14) return "заявок";
+  if (m10 === 1) return "заявка";
+  if (m10 >= 2 && m10 <= 4) return "заявки";
+  return "заявок";
+};
+
+/** Список длиннее 5–6 строк сворачивается (§6 DESIGN: «Показать все»). */
+const COLLAPSED_COUNT = 5;
+/** <480px: первые 4 ростер-чипа, остальное — «+N ещё» (§2 ТЗ). */
+const MOBILE_CHIPS = 4;
+
+const TeamPanel = ({
+  eventId,
+  teamConfig,
+  registrationClosed,
+  isRegistered,
+  sportName,
+  notify,
+  onTeamsChanged,
+  bridgeIntent,
+  onBridgeHandled,
+}) => {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [teams, setTeams] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
-  const [newName, setNewName] = useState("");
+  const teams = useTeams();
+  const loading = useTeamsLoading();
+  const event = useSelectedEvent();
+
   const [busy, setBusy] = useState(null);
-  const [error, setError] = useState(null);
-  const [notice, setNotice] = useState(null);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all");
-  const [confirmLeave, setConfirmLeave] = useState(null);
-  const inputRef = useRef(null);
-  const panelRef = useRef(null);
+  const [expanded, setExpanded] = useState(false);
+  const [rosterExpanded, setRosterExpanded] = useState({});
+  const [isPhone, setIsPhone] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
+
+  const listRef = useRef(null);
+  const sectionRef = useRef(null);
+  const revealedRef = useRef(false);
 
   const myId = user?.id;
-  const maxSize = teamConfig?.maxSize || null;
-  const minSize = teamConfig?.minSize || null;
-  const maxTeams = teamConfig?.maxTeams || null;
+  const maxSize = teamConfig?.maxSize ?? null;
+  const maxTeams = teamConfig?.maxTeams ?? null;
+  const myTeam = event?.myTeam ?? null;
+  const allowSolo = Boolean(teamConfig?.allowTeams);
 
-  const refresh = useCallback(async () => {
-    try {
-      const data = await apiRequest(`/events/${eventId}/teams`, {
-        method: "GET",
-      });
-      setTeams(Array.isArray(data) ? data : []);
-      setError(null);
-    } catch (e) {
-      setError(e.message || "Не удалось загрузить команды");
-      setTeams([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [eventId]);
-
+  // <480px — сворачивание ростер-чипов.
   useEffect(() => {
-    setLoading(true);
-    refresh();
-  }, [refresh]);
+    const mq = window.matchMedia("(max-width: 479px)");
+    const update = () => setIsPhone(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
-  // Мост из карточки записи: «Создать» фокусирует поле, «Вступить» — фильтр.
+  // Мост из карточки записи: «Создать команду» / «Управлять командой».
   useEffect(() => {
     if (!bridgeIntent) return;
     if (bridgeIntent.type === "create") {
-      setFilter("all");
-      setTimeout(() => inputRef.current?.focus(), 320);
-    } else if (bridgeIntent.type === "join") {
-      setFilter("open");
-      setTimeout(
-        () =>
-          panelRef.current?.scrollIntoView({
-            behavior: "smooth",
-            block: "start",
-          }),
-        60,
-      );
+      setCreateOpen(true);
+    } else if (bridgeIntent.type === "manage" && myTeam) {
+      setManageOpen(true);
     }
-  }, [bridgeIntent]);
+    onBridgeHandled?.();
+  }, [bridgeIntent, myTeam?.id, onBridgeHandled]);
 
-  const flash = (text) => {
-    setNotice(text);
-    setTimeout(() => setNotice(null), 3200);
-  };
+  // GSAP: одна входная последовательность списка (§5: stagger ≤50ms),
+  // только при первой загрузке; reduced-motion выключен.
+  useEffect(() => {
+    if (loading || revealedRef.current || teams.length === 0) return;
+    revealedRef.current = true;
+    const ctx = gsap.context(() => {
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.from(`.${styles.teamCard}`, {
+          autoAlpha: 0,
+          y: 14,
+          duration: 0.4,
+          stagger: 0.05,
+          ease: "power2.out",
+          clearProps: "all",
+        });
+      });
+    }, listRef);
+    return () => ctx.revert();
+  }, [loading, teams.length]);
 
-  const myTeam = useMemo(
-    () =>
-      teams.find(
-        (t) =>
-          t.myMembership &&
-          ["pending", "approved"].includes(t.myMembership.status),
-      ) || null,
-    [teams],
+  const myTeamFull = useMemo(
+    () => teams.find((t) => myTeam && t.id === myTeam.id) ?? null,
+    [teams, myTeam],
   );
 
-  const nameCheck = validateName(newName);
   const teamsLimitReached = maxTeams ? teams.length >= maxTeams : false;
+  // Кнопка «Создать команду» скрыта (§2 ТЗ): уже в команде / регистрация
+  // закрыта / достигнут лимит команд.
+  const createHidden =
+    Boolean(myTeam) || registrationClosed || teamsLimitReached;
 
-  let createBlockedReason = null;
-  if (!myId) createBlockedReason = "Войдите, чтобы создать команду";
-  else if (myTeam)
-    createBlockedReason = "Вы уже состоите в команде этого события";
-  else if (teamsLimitReached)
-    createBlockedReason = `Лимит команд исчерпан (${maxTeams})`;
-  else if (!nameCheck.ok) createBlockedReason = nameCheck.reason;
-
-  const createTeam = async () => {
-    if (createBlockedReason || creating) return;
-    setCreating(true);
-    setError(null);
-    try {
-      await apiRequest(`/events/${eventId}/teams`, {
-        method: "POST",
-        body: JSON.stringify({ name: nameCheck.name }),
-      });
-      setNewName("");
-      await refresh();
-      onTeamsChanged?.();
-      flash("Команда создана — вы капитан и записаны на событие");
-    } catch (e) {
-      setError(e.message || "Не удалось создать команду");
-    } finally {
-      setCreating(false);
+  const rosterNote = useMemo(() => {
+    const { minSize, maxSize: mx } = teamConfig ?? {};
+    if (minSize && mx) {
+      return minSize === mx
+        ? `Ростер ${minSize} ${pluralPersons(minSize)}`
+        : `Ростер ${minSize}–${mx} ${pluralPersons(mx)}`;
     }
-  };
+    if (mx) return `Ростер до ${mx} ${pluralPersons(mx)}`;
+    return null;
+  }, [teamConfig]);
 
-  const joinTeam = async (teamId) => {
-    setBusy(`join:${teamId}`);
-    setError(null);
+  /* ── Действия ──────────────────────────────────────────────────── */
+
+  const joinTeam = async (team) => {
+    if (!myId) {
+      navigate("/dev-login");
+      return;
+    }
+    setBusy(`join:${team.id}`);
     try {
-      await apiRequest(`/teams/${teamId}/join`, { method: "POST" });
-      await refresh();
+      await teamsStore.getState().joinTeam(team.id);
       onTeamsChanged?.();
-      flash("Заявка отправлена капитану");
-    } catch (e) {
-      setError(e.message);
+      notify("Заявка отправлена", `Капитан «${team.name}» рассмотрит её`);
+    } catch (err) {
+      notify("Не удалось вступить", friendlyError(err), { variant: "error" });
     } finally {
       setBusy(null);
     }
   };
 
-  const decide = async (teamId, userId, action) => {
-    setBusy(`${action}:${teamId}:${userId}`);
-    setError(null);
+  const leaveTeam = async (team) => {
+    setBusy(`leave:${team.id}`);
     try {
-      await apiRequest(`/teams/${teamId}/members/${userId}/${action}`, {
-        method: "POST",
-      });
-      await refresh();
+      await teamsStore.getState().leaveTeam(team.id);
       onTeamsChanged?.();
-      flash(
-        action === "approve"
-          ? "Участник одобрен и записан на событие"
-          : "Заявка отклонена",
+      notify(
+        myTeam?.status === "pending"
+          ? "Заявка отозвана"
+          : "Вы покинули команду",
+        myTeam?.status === "pending"
+          ? "Можно выбрать другую команду"
+          : "Состав обновлён",
+        { variant: "info" },
       );
-    } catch (e) {
-      setError(e.message);
+    } catch (err) {
+      notify("Не получилось", friendlyError(err), { variant: "error" });
     } finally {
       setBusy(null);
     }
   };
 
-  const leaveTeam = async (teamId) => {
-    setBusy(`leave:${teamId}`);
-    setError(null);
-    try {
-      await apiRequest(`/teams/${teamId}/leave`, { method: "DELETE" });
-      await refresh();
-      onTeamsChanged?.();
-      setConfirmLeave(null);
-      flash("Вы вышли из команды");
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(null);
-    }
-  };
+  /* ── Список: своя команда первой, открытые следующие, полные в конце ── */
 
   const visibleTeams = useMemo(() => {
-    let list = teams.slice();
-    const q = query.trim().toLowerCase();
-    if (q) {
-      list = list.filter(
-        (t) =>
-          t.name?.toLowerCase().includes(q) ||
-          t.captainName?.toLowerCase().includes(q),
-      );
-    }
-    if (filter === "open") {
-      list = list.filter((t) => {
-        const approved = (t.members || []).filter(
-          (m) => m.status === "approved",
-        ).length;
-        return !maxSize || approved < maxSize;
-      });
-    } else if (filter === "mine") {
-      list = list.filter((t) => t.myMembership);
-    }
-    // Моя команда — первой, затем свободные, затем набранные.
-    return list.sort((a, b) => {
-      const aMine = a.myMembership ? 0 : 1;
-      const bMine = b.myMembership ? 0 : 1;
+    const list = teams.slice().sort((a, b) => {
+      const aMine = a.id === myTeam?.id ? 0 : 1;
+      const bMine = b.id === myTeam?.id ? 0 : 1;
       if (aMine !== bMine) return aMine - bMine;
-      const aFull = maxSize
-        ? (a.members || []).filter((m) => m.status === "approved").length >=
-          maxSize
-        : false;
-      const bFull = maxSize
-        ? (b.members || []).filter((m) => m.status === "approved").length >=
-          maxSize
-        : false;
+      const aFull = maxSize ? (a.approvedCount ?? 0) >= maxSize : false;
+      const bFull = maxSize ? (b.approvedCount ?? 0) >= maxSize : false;
       return Number(aFull) - Number(bFull);
     });
-  }, [teams, query, filter, maxSize]);
+    return expanded || list.length <= COLLAPSED_COUNT + 1
+      ? list
+      : list.slice(0, COLLAPSED_COUNT);
+  }, [teams, myTeam?.id, maxSize, expanded]);
 
-  const showSearch = teams.length > 6;
-  const capacityLegend =
-    minSize && maxSize
-      ? minSize === maxSize
-        ? `${minSize} чел. в команде`
-        : `${minSize}–${maxSize} чел. в команде`
-      : maxSize
-        ? `до ${maxSize} чел. в команде`
-        : "состав уточняется";
+  const hiddenCount = teams.length - visibleTeams.length;
+
+  const counterText = `Команд: ${teams.length}${maxTeams ? ` из ${maxTeams}` : ""}`;
 
   return (
     <section
+      id="teams"
       className={styles.panel}
-      aria-label="Команды мероприятия"
-      ref={panelRef}
+      aria-label="Команды и составы"
+      ref={sectionRef}
     >
       <div className={styles.head}>
         <div className={styles.headMain}>
-          <h3 className={styles.title}>
+          <h2 className={styles.title}>
             Команды
-            <span className={styles.counter}>
-              {teams.length}
-              {maxTeams ? ` из ${maxTeams}` : ""}
-            </span>
-          </h3>
-          <p className={styles.legend}>
-            {capacityLegend}
-            {teamConfig?.overridden
-              ? " · установлено организатором"
-              : " · из вида спорта"}
-            {maxSize ? " · состав считается по одобренным" : ""}
-          </p>
-        </div>
-        <span className={styles.bonusChip}>Капитану +30 баллов</span>
-      </div>
-
-      {error && (
-        <div className={styles.error} role="alert">
-          <span>{error}</span>
-          <button type="button" className={styles.retry} onClick={refresh}>
-            Повторить
-          </button>
-        </div>
-      )}
-      {notice && <div className={styles.notice}>{notice}</div>}
-
-      {myId ? (
-        <div className={styles.createBlock}>
-          <div className={styles.createRow}>
-            <input
-              ref={inputRef}
-              className={styles.input}
-              placeholder="Название команды (например, «Сборная ИШИТР»)"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value.slice(0, NAME_MAX))}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !createBlockedReason && !creating)
-                  createTeam();
-              }}
-              maxLength={NAME_MAX}
-              aria-label="Название новой команды"
-              disabled={Boolean(myTeam) || teamsLimitReached}
-            />
-            <button
-              type="button"
-              className={styles.createBtn}
-              onClick={createTeam}
-              disabled={Boolean(createBlockedReason) || creating}
+            <span
+              className={styles.counter}
+              aria-live="polite"
+              aria-label={counterText}
             >
-              {creating ? "Создаём…" : "Создать команду"}
-            </button>
-          </div>
-          <p className={styles.createHint}>
-            {createBlockedReason
-              ? createBlockedReason
-              : `${newName.trim().length}/${NAME_MAX} · капитан записывается на событие автоматически`}
+              <span className="tnum">{teams.length}</span>
+              {maxTeams ? (
+                <>
+                  {" / "}
+                  <span className="tnum">{maxTeams}</span>
+                </>
+              ) : null}
+            </span>
+          </h2>
+          <p className={styles.legend}>
+            {teamConfig?.minSize && teamConfig?.maxSize
+              ? `состав ${teamConfig.minSize}–${teamConfig.maxSize} ${pluralPersons(teamConfig.maxSize)}`
+              : (rosterNote?.replace("Ростер ", "состав ") ??
+                "состав уточняется")}
+            {sportName ? ` · вид спорта: ${sportName.toLowerCase()}` : ""}
           </p>
         </div>
-      ) : (
-        <div className={styles.loginGate}>
-          <span>Войдите, чтобы создать команду или подать заявку.</span>
+        {!createHidden && (
           <button
             type="button"
-            className={styles.loginBtn}
-            onClick={() => navigate("/dev-login")}
+            className={`${styles.btn} ${styles.btnOutline}`}
+            onClick={() =>
+              myId ? setCreateOpen(true) : navigate("/dev-login")
+            }
           >
-            Войти
+            Создать команду
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
-      {showSearch && (
-        <div className={styles.toolbar}>
-          <input
-            className={styles.search}
-            type="search"
-            placeholder="Поиск по названию или капитану…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Поиск команды"
-          />
-          <div className={styles.filters}>
-            {[
-              ["all", "Все"],
-              ["open", "Свободные"],
-              ["mine", "Моя команда"],
-            ].map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                className={`${styles.filter} ${filter === key ? styles.filterOn : ""}`}
-                onClick={() => setFilter(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+      {/* Solo-пул — виден до входа в рельсу (§2 ТЗ). */}
+      {allowSolo && !myTeam && !registrationClosed && (
+        <p className={styles.soloPanel}>
+          {isRegistered
+            ? "Вы в пуле одиночных игроков: до дедлайна можно вступить в готовую команду — или организатор соберёт сборную."
+            : "Нет команды? Запишитесь индивидуально — организатор соберёт команду из одиночных игроков."}
+        </p>
       )}
 
       {loading ? (
-        <div className={styles.skeletons}>
-          {[0, 1].map((i) => (
+        <div className={styles.skeletons} aria-hidden="true">
+          {[0, 1, 2].map((i) => (
             <div key={i} className={styles.skeleton} />
           ))}
         </div>
       ) : teams.length === 0 ? (
-        <p className={styles.empty}>
-          Команд пока нет. Станьте первым капитаном — создайте команду и
-          получите +30 баллов.
-        </p>
-      ) : visibleTeams.length === 0 ? (
-        <p className={styles.empty}>
-          Ничего не найдено. Измените запрос или фильтр.
-        </p>
+        <div className={styles.empty}>
+          <p className={styles.emptyTitle}>Команд ещё нет</p>
+          <p className={styles.emptyText}>
+            Создайте первую — станьте капитаном и соберите состав до дедлайна.
+          </p>
+          {!createHidden && (
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.btnOutline}`}
+              onClick={() =>
+                myId ? setCreateOpen(true) : navigate("/dev-login")
+              }
+            >
+              Создать команду
+            </button>
+          )}
+        </div>
       ) : (
-        <div className={`${styles.list} ed-scroll`}>
+        <div className={styles.list} ref={listRef} role="list">
           {visibleTeams.map((t) => {
-            const mine = t.myMembership;
-            const captain = t.captainId === myId;
-            const pending = (t.members || []).filter(
-              (m) => m.status === "pending",
-            );
-            const approved = (t.members || []).filter(
-              (m) => m.status === "approved",
-            );
-            const full = maxSize ? approved.length >= maxSize : false;
+            const mine = myTeam && t.id === myTeam.id;
+            const approved = t.approvedCount ?? 0;
+            const pending = t.pendingCount ?? 0;
+            const full = maxSize ? approved >= maxSize : false;
+            const recruitmentClosed = t.isOpen === false;
+            const isCaptain = mine && myTeam?.isCaptain;
             const percent = maxSize
-              ? Math.min(100, Math.round((approved.length / maxSize) * 100))
+              ? Math.min(100, Math.round((approved / maxSize) * 100))
               : 0;
-            const blockedByOtherTeam = Boolean(myTeam) && !mine;
-            const joinDisabled =
-              !myId || blockedByOtherTeam || full || busy !== null;
 
             let joinTitle = "Подать заявку капитану";
             if (!myId) joinTitle = "Войдите, чтобы подать заявку";
-            else if (blockedByOtherTeam)
-              joinTitle = "Вы уже в команде этого события";
-            else if (full) joinTitle = "Состав набран";
+            else if (mine) joinTitle = "";
+            else if (full) joinTitle = "Состав полон";
+            else if (myTeam) joinTitle = "Вы уже в команде этого события";
+            else if (recruitmentClosed) joinTitle = "Набор закрыт капитаном";
+
+            const roster = (t.members ?? []).filter(
+              (m) => m.status === "approved",
+            );
+            const chips =
+              isPhone && !rosterExpanded[t.id]
+                ? roster.slice(0, MOBILE_CHIPS)
+                : roster;
+            const chipsHidden = roster.length - chips.length;
 
             return (
               <article
                 key={t.id}
-                className={`${styles.teamCard} ${mine ? styles.teamMine : ""} ${
-                  full ? styles.teamFull : ""
-                }`}
+                className={`${styles.teamCard} ${mine ? styles.teamMine : ""}`}
+                role="listitem"
               >
                 <div className={styles.teamHead}>
                   <div className={styles.teamInfo}>
                     <div className={styles.teamNameRow}>
-                      <span className={styles.teamName}>{t.name}</span>
-                      {mine?.status === "approved" && (
-                        <span className={`${styles.state} ${styles.stateOk}`}>
-                          Вы в команде
+                      <span className={styles.teamName} title={t.name}>
+                        {t.name}
+                      </span>
+                      {/* Статус-чип: green-tint только «Открыт набор» —
+                          зелёный = статус, не отделка (§1.2 DESIGN v2). */}
+                      {mine && myTeam?.status === "approved" && (
+                        <span className={`${styles.state} ${styles.stateMine}`}>
+                          Ваша команда
                         </span>
                       )}
-                      {mine?.status === "pending" && (
+                      {mine && myTeam?.status === "pending" && (
                         <span className={`${styles.state} ${styles.stateWait}`}>
                           Заявка рассматривается
                         </span>
                       )}
-                      {full && !mine && (
-                        <span className={`${styles.state} ${styles.stateFull}`}>
-                          Состав набран
+                      {!mine && recruitmentClosed && (
+                        <span
+                          className={`${styles.state} ${styles.stateMuted}`}
+                        >
+                          Набор закрыт
                         </span>
                       )}
-                      {!full && !mine && (
+                      {!mine && !recruitmentClosed && full && (
+                        <span
+                          className={`${styles.state} ${styles.stateMuted}`}
+                        >
+                          Состав полон
+                        </span>
+                      )}
+                      {!mine && !recruitmentClosed && !full && (
                         <span className={`${styles.state} ${styles.stateOpen}`}>
                           Открыт набор
                         </span>
                       )}
                     </div>
-                    <div className={styles.teamMeta}>
-                      Капитан: {t.captainName}
-                      {pending.length > 0 && captain
-                        ? ` · ${pending.length} ${pluralize(pending.length, "заявка", "заявки", "заявок")}`
+                    <p className={styles.teamMeta}>
+                      Капитан:{" "}
+                      <span title={t.captainName}>{t.captainName}</span>
+                      {isCaptain && pending > 0
+                        ? ` · ${pending} ${pluralRequests(pending)} — обработайте в управлении`
                         : ""}
-                    </div>
+                    </p>
                     {maxSize && (
                       <div className={styles.capacity}>
                         <span className={styles.capacityText}>
-                          {approved.length}/{maxSize}
+                          <span className="tnum">{approved}</span>
+                          <span className={styles.capacityOf}> из </span>
+                          <span className="tnum">{maxSize}</span>
                         </span>
-                        <span className={styles.capacityBar} aria-hidden="true">
+                        {/* Полоса заполнения — функциональный индикатор:
+                            без анимации, сохраняется при reduced-motion. */}
+                        <span
+                          className={styles.capacityBar}
+                          role="img"
+                          aria-label={`Заполнено ${approved} из ${maxSize} мест`}
+                        >
                           <span
                             className={styles.capacityFill}
                             style={{ width: `${percent}%` }}
                           />
                         </span>
-                        {!full && (
-                          <span className={styles.capacityFree}>
-                            свободно {maxSize - approved.length}
-                          </span>
-                        )}
                       </div>
                     )}
                   </div>
 
                   <div className={styles.teamActions}>
-                    {myId && !mine && (
+                    {mine && myTeam?.status === "approved" && isCaptain && (
                       <button
                         type="button"
-                        className={styles.btnPrimary}
-                        onClick={() => joinTeam(t.id)}
-                        disabled={joinDisabled}
+                        className={`${styles.btn} ${styles.btnSecondary}`}
+                        onClick={() => setManageOpen(true)}
+                      >
+                        Управлять
+                        {pending > 0 && (
+                          <span className={styles.requestBadge}>
+                            <span className="tnum">{pending}</span>
+                          </span>
+                        )}
+                      </button>
+                    )}
+                    {mine && myTeam?.status === "approved" && !isCaptain && (
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnGhost}`}
+                        onClick={() => leaveTeam(t)}
+                        disabled={busy !== null}
+                        title="Место освободится для других игроков"
+                      >
+                        {busy === `leave:${t.id}` ? "Выходим…" : "Покинуть"}
+                      </button>
+                    )}
+                    {mine && myTeam?.status === "pending" && (
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnGhost}`}
+                        onClick={() => leaveTeam(t)}
+                        disabled={busy !== null}
+                      >
+                        Отозвать заявку
+                      </button>
+                    )}
+                    {!mine && !full && !recruitmentClosed && (
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnSecondary}`}
+                        onClick={() => joinTeam(t)}
+                        disabled={!myId || Boolean(myTeam) || busy !== null}
                         title={joinTitle}
                       >
-                        {busy === `join:${t.id}`
-                          ? "…"
-                          : full
-                            ? "Состав набран"
-                            : "Вступить"}
-                      </button>
-                    )}
-                    {mine && mine.status === "pending" && (
-                      <button
-                        type="button"
-                        className={styles.btnGhost}
-                        onClick={() => leaveTeam(t.id)}
-                        disabled={busy !== null}
-                      >
-                        {busy === `leave:${t.id}` ? "…" : "Отозвать заявку"}
-                      </button>
-                    )}
-                    {mine && mine.status === "approved" && !captain && (
-                      <button
-                        type="button"
-                        className={styles.btnGhost}
-                        onClick={() => setConfirmLeave(t.id)}
-                        disabled={busy !== null}
-                      >
-                        Выйти из команды
-                      </button>
-                    )}
-                    {captain && (
-                      <button
-                        type="button"
-                        className={styles.btnDanger}
-                        onClick={() => setConfirmLeave(t.id)}
-                        disabled={busy !== null}
-                      >
-                        Распустить команду
+                        {busy === `join:${t.id}` ? "Отправляем…" : "Вступить"}
                       </button>
                     )}
                   </div>
                 </div>
 
-                {confirmLeave === t.id && (
-                  <div className={styles.confirm}>
-                    <span>
-                      {captain
-                        ? "Распустить команду? Состав и заявки будут удалены."
-                        : mine?.status === "pending"
-                          ? "Отозвать заявку?"
-                          : "Выйти из команды? Место освободится."}
-                    </span>
-                    <div className={styles.confirmBtns}>
-                      <button
-                        type="button"
-                        className={styles.btnDanger}
-                        onClick={() => leaveTeam(t.id)}
-                        disabled={busy !== null}
-                      >
-                        {busy === `leave:${t.id}` ? "…" : "Подтвердить"}
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.btnGhost}
-                        onClick={() => setConfirmLeave(null)}
-                        disabled={busy !== null}
-                      >
-                        Отмена
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {approved.length > 0 && (
+                {/* Ростер-чипы: капитан — identity-tint (не amber: amber в
+                    системе = warning/платёжеспособность). */}
+                {roster.length > 0 && (
                   <div className={styles.roster}>
-                    {approved.map((m) => (
+                    {chips.map((m) => (
                       <span
                         key={m.id}
                         className={`${styles.memberTag} ${m.isCaptain ? styles.memberCaptain : ""}`}
                       >
-                        {m.isCaptain ? "★ " : ""}
-                        {m.userName}
-                        {m.isCaptain ? " · капитан" : ""}
+                        <span
+                          className={styles.memberTagName}
+                          title={m.userName}
+                        >
+                          {m.userName}
+                        </span>
+                        {m.isCaptain && (
+                          <span className={styles.tagRole}>капитан</span>
+                        )}
                       </span>
                     ))}
-                  </div>
-                )}
-
-                {captain && pending.length > 0 && (
-                  <div className={styles.requests}>
-                    <div className={styles.requestsTitle}>
-                      Заявки на вступление
-                    </div>
-                    {pending.map((m) => (
-                      <div key={m.id} className={styles.requestRow}>
-                        <span>{m.userName}</span>
-                        <div className={styles.requestBtns}>
-                          <button
-                            type="button"
-                            className={styles.btnPrimary}
-                            onClick={() => decide(t.id, m.userId, "approve")}
-                            disabled={busy !== null || full}
-                            title={
-                              full
-                                ? "Состав набран"
-                                : "Одобрить и записать на событие"
-                            }
-                          >
-                            {busy === `approve:${t.id}:${m.userId}`
-                              ? "…"
-                              : "Одобрить"}
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.btnGhost}
-                            onClick={() => decide(t.id, m.userId, "reject")}
-                            disabled={busy !== null}
-                          >
-                            {busy === `reject:${t.id}:${m.userId}`
-                              ? "…"
-                              : "Отклонить"}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                    {chipsHidden > 0 && (
+                      <button
+                        type="button"
+                        className={styles.rosterMore}
+                        onClick={() =>
+                          setRosterExpanded((prev) => ({
+                            ...prev,
+                            [t.id]: true,
+                          }))
+                        }
+                      >
+                        +<span className="tnum">{chipsHidden}</span> ещё
+                      </button>
+                    )}
                   </div>
                 )}
               </article>
@@ -596,6 +490,36 @@ const TeamPanel = ({ eventId, teamConfig, onTeamsChanged, bridgeIntent }) => {
           })}
         </div>
       )}
+
+      {/* «Показать все» — под списком, не внутри карточки (§6 DESIGN). */}
+      {hiddenCount > 0 && (
+        <button
+          type="button"
+          className={styles.showAll}
+          onClick={() => setExpanded(true)}
+        >
+          Показать все <span className="tnum">{teams.length}</span>{" "}
+          {pluralTeams(teams.length)}
+        </button>
+      )}
+
+      <CreateTeamModal
+        isOpen={createOpen}
+        onClose={() => setCreateOpen(false)}
+        eventId={eventId}
+        rosterNote={rosterNote}
+        notify={notify}
+        onCreated={onTeamsChanged}
+      />
+      <ManageTeamModal
+        isOpen={manageOpen}
+        onClose={() => setManageOpen(false)}
+        team={myTeamFull}
+        maxSize={maxSize}
+        notify={notify}
+        onChanged={onTeamsChanged}
+        onDisbanded={onTeamsChanged}
+      />
     </section>
   );
 };

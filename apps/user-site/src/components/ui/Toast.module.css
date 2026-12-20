@@ -1,0 +1,300 @@
+/* Глобальные тосты (DESIGN.md §6): один тост, bottom centre, tinted pill.
+   Тон — заливка панели, а не цветная полоса слева; иконка — в своём
+   колодце; прогресс — hairline внизу. Никаких blur и больших теней. */
+
+.viewport {
+  position: fixed;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-toast, 500);
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  pointer-events: none;
+}
+
+.toast {
+  --toast-bg: var(--surface-panel, #fbfcfb);
+  --toast-line: var(--line, #bcc6c2);
+  --toast-icon-bg: var(--ink-3, #ecf0ed);
+  --toast-icon-ink: var(--ink-10, #616c68);
+  --toast-accent: var(--brand-ink, #003466);
+  --toast-progress: var(--brand-fill, #003466);
+
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 14px 12px 15px 16px;
+  pointer-events: auto;
+  background: var(--toast-bg);
+  border: 0.5px solid var(--toast-line);
+  border-radius: var(--radius-sheet, 14px);
+  box-shadow: var(--elevation-menu, 0 4px 8px -4px rgb(27 36 31 / 0.16));
+  overflow: hidden;
+  animation: toastIn var(--dur-toast-in, 240ms) var(--ease-out-quart, ease-out);
+}
+
+.toastPaused {
+  /* Пауза — только прогресс-бар; сам тост остаётся на месте. */
+}
+
+.toastExiting {
+  animation: toastOut var(--dur-toast-out, 180ms) var(--ease-in, ease-in)
+    forwards;
+}
+
+/* ── Тоны ──────────────────────────────────────────────────────────── */
+.toast-success {
+  --toast-bg: var(--success-tint, #d4f2da);
+  --toast-line: color-mix(in oklab, var(--success-fill, #28be46) 38%, transparent);
+  --toast-icon-bg: var(--success-fill, #28be46);
+  --toast-icon-ink: #ffffff;
+  --toast-accent: var(--success-ink, #156525);
+  --toast-progress: var(--success-fill, #28be46);
+}
+
+.toast-info {
+  --toast-bg: var(--info-tint, #e3eefc);
+  --toast-line: color-mix(in oklab, var(--info-fill, #1266b3) 38%, transparent);
+  --toast-icon-bg: var(--info-fill, #1266b3);
+  --toast-icon-ink: #ffffff;
+  --toast-accent: var(--info-ink, #0d4f8b);
+  --toast-progress: var(--info-fill, #1266b3);
+}
+
+.toast-warning {
+  --toast-bg: var(--warning-tint, #fdf6e7);
+  --toast-line: color-mix(in oklab, var(--warning-fill, #b9821f) 40%, transparent);
+  --toast-icon-bg: var(--warning-fill, #b9821f);
+  --toast-icon-ink: #ffffff;
+  --toast-accent: var(--warning-ink, #6b4f0e);
+  --toast-progress: var(--warning-fill, #b9821f);
+}
+
+.toast-error {
+  --toast-bg: var(--danger-tint, #f7dada);
+  --toast-line: color-mix(in oklab, var(--danger-fill, #d64545) 40%, transparent);
+  --toast-icon-bg: var(--danger-fill, #d64545);
+  --toast-icon-ink: #ffffff;
+  --toast-accent: var(--danger-ink, #9b2c2c);
+  --toast-progress: var(--danger-fill, #d64545);
+}
+
+/* ── Анатомия ──────────────────────────────────────────────────────── */
+.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--toast-icon-bg);
+  color: var(--toast-icon-ink);
+}
+
+.icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.body {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-md, 15px);
+  font-weight: 700;
+  line-height: 20px;
+  color: var(--color-text-primary, #003466);
+}
+
+.description {
+  margin: 3px 0 0;
+  font-size: var(--font-size-sm, 13px);
+  line-height: 18px;
+  color: var(--color-text-secondary, #33404d);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 9px;
+}
+
+.action {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--toast-accent);
+  border-radius: var(--radius-pill, 999px);
+  background: transparent;
+  color: var(--toast-accent);
+  font: inherit;
+  font-size: var(--font-size-sm, 13px);
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover, 150ms) ease-out,
+    color var(--dur-hover, 150ms) ease-out;
+}
+
+.action:hover {
+  background: var(--toast-accent);
+  color: var(--surface-raised, #ffffff);
+}
+
+.action:focus-visible,
+.link:focus-visible,
+.close:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring, #616c68);
+  outline-offset: 2px;
+}
+
+.link {
+  font-size: var(--font-size-sm, 13px);
+  font-weight: 700;
+  color: var(--toast-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 0.5px;
+}
+
+.link:hover {
+  text-decoration-thickness: 1.5px;
+}
+
+.close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin: -2px -4px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--toast-accent);
+  cursor: pointer;
+  transition: background-color var(--dur-hover, 150ms) ease-out;
+}
+
+.close:hover {
+  background: color-mix(in oklab, var(--toast-accent) 10%, transparent);
+}
+
+.close svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Прогресс: hairline, линейный, не «спиннер». */
+.progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--toast-progress);
+  transform-origin: left center;
+  animation: toastProgress var(--toast-duration, 4500ms) linear forwards;
+}
+
+.toastPaused .progress {
+  animation-play-state: paused;
+}
+
+.toastExiting .progress {
+  animation-play-state: paused;
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toastOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+}
+
+@keyframes toastProgress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* ── Телефон: почти во всю ширину, над safe-area ───────────────────── */
+@media (max-width: 768px) {
+  .viewport {
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    width: calc(100vw - 24px);
+  }
+
+  .toast {
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 12px 10px 13px 14px;
+  }
+
+  .icon {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+/* ── Доступность ───────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: toastFade var(--dur-toast-in, 240ms) ease-out;
+  }
+  .toastExiting {
+    animation: toastFadeOut var(--dur-toast-out, 180ms) ease-out forwards;
+  }
+  .action,
+  .close,
+  .link {
+    transition: none;
+  }
+}
+
+@keyframes toastFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes toastFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

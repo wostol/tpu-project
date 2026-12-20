@@ -7,16 +7,14 @@ import ProductGlyph from "./ProductGlyph";
 import { apiRequest } from "../auth/apiClient";
 import useAuth from "../auth/useAuth";
 import { useProfile } from "../Profile/useProfile";
-// F-023: общий toast-компонент вместо локальной копии Notification.
-import {
-  ToastContainer,
-  useNotifications,
-} from "../components/ui/Notification";
+// Глобальные тосты (DESIGN.md §6): один провайдер, намерения product/event.
+import { useToast } from "../components/ui/Toast";
 import { error as logError } from "../lib/logger";
 import { formatPoints } from "../lib/plural";
 import { useCartStore, migrateLegacyCart } from "./cartStore";
 import { mediaForColor } from "./productMedia";
 import ProductModal from "./ProductModal";
+import ShopBalance from "./ShopBalance";
 import SizeTableModal from "./SizeTableModal";
 // Единое правило скидки «Платинового льва» (шаг 1): один источник для
 // карточки, модалки и корзины вместо трёх дублирующихся констант.
@@ -379,19 +377,17 @@ const ShopPage = () => {
   const [modalColorId, setModalColorId] = useState(null);
   const [sizeTableOpen, setSizeTableOpen] = useState(false);
   const [sortMode, setSortMode] = useState("default");
-  // F-023: toast из общего хука.
-  const { notifications, addNotification, removeNotification } =
-    useNotifications();
+  const toast = useToast();
 
   // Корзина — единый zustand-стор (localStorage: "sportclub-cart").
   const addToCart = useCartStore((s) => s.add);
   const syncWithCatalog = useCartStore((s) => s.syncWithCatalog);
 
-  // Баланс пользователя — для состояния «не хватает баллов» на карточках.
-  // Платина — для превью скидки на строках цены ФОЦ (шаг 1; сервер решает
-  // на checkout сам — B-021).
+  // Баланс пользователя — для состояния «не хватает баллов» на карточках
+  // и для строки баланса над витриной. Платина — для превью скидки на
+  // строках цены ФОЦ (шаг 1; сервер решает на checkout сам — B-021).
   const { isAuthenticated } = useAuth();
-  const { profile } = useProfile();
+  const { profile, loading: profileLoading } = useProfile();
   const userPoints = isAuthenticated ? (profile?.totalPoints ?? 0) : null;
   const isPlatinum = isPlatinumLevel(profile);
 
@@ -406,16 +402,16 @@ const ShopPage = () => {
       // variantId мапятся на варианты, пропавшие варианты удаляются).
       const changed = syncWithCatalog(list);
       if (changed > 0) {
-        addNotification(
-          "Корзина обновлена",
-          "Часть товаров изменилась — состав корзины актуализирован",
-        );
+        toast.info("Корзина обновлена", {
+          description:
+            "Часть товаров изменилась — состав корзины актуализирован",
+        });
       }
     } catch (error) {
       logError("Ошибка загрузки товаров:", error);
       setStatus("error");
     }
-  }, [syncWithCatalog, addNotification]);
+  }, [syncWithCatalog, toast]);
 
   useEffect(() => {
     migrateLegacyCart();
@@ -493,7 +489,9 @@ const ShopPage = () => {
       размер — первый доступный, меняется чипами в строке корзины). */
   const handleQuickAdd = (product, variant) => {
     if (!variant) {
-      addNotification("Нет в наличии", product.name, { variant: "error" });
+      toast.error("Нет в наличии", {
+        description: `${product.name} — выбранный цвет закончился`,
+      });
       return;
     }
     addToCart(product.id, variant.id, 1);
@@ -503,9 +501,8 @@ const ShopPage = () => {
     ]
       .filter(Boolean)
       .join(" · ");
-    // Аудит: подтверждение — toast «перейти в корзину», а не плашка
-    // под сеткой (вне поля зрения после добавления).
-    addNotification("Добавлено", details, {
+    toast.product("Добавлено в корзину", {
+      description: [product.name, details].filter(Boolean).join(" · "),
       link: { to: "/cart", label: "перейти в корзину" },
     });
   };
@@ -515,10 +512,12 @@ const ShopPage = () => {
     const details = [
       variant.colorName,
       variant.sizeCode !== "none" ? `размер ${variant.sizeName}` : null,
+      quantity > 1 ? `${quantity} шт.` : null,
     ]
       .filter(Boolean)
       .join(" · ");
-    addNotification("Добавлено", details, {
+    toast.product("Добавлено в корзину", {
+      description: [product.name, details].filter(Boolean).join(" · "),
       link: { to: "/cart", label: "перейти в корзину" },
     });
   };
@@ -529,16 +528,10 @@ const ShopPage = () => {
 
   return (
     <div className={styles.shopPage}>
-      <ToastContainer
-        notifications={notifications}
-        onClose={removeNotification}
-      />
-
       {/* Slim head (аудит §1 + шаг 1): магазин — целевая страница, полный
-          hero не нужен. Одна строка: H1 + состав витрины. Чип баланса и
-          «Как копятся баллы» убраны отсюда: пилюля баланса переехала в
-          шапку сайта (персистентно, как валюта), вход в правила — поповер
-          пилюли. Одно правило — один носитель. */}
+          hero не нужен. Одна строка: H1 + состав витрины. Баланс вынесен
+          отдельным элементом над витриной (ShopBalance): пользователь
+          видит свою «валюту» до выбора товара. */}
       <div className={styles.shopHead}>
         <div className={styles.shopHeadMain}>
           <h1 className={styles.shopTitle}>Магазин</h1>
@@ -547,6 +540,13 @@ const ShopPage = () => {
           </p>
         </div>
       </div>
+
+      {/* Баланс — отдельный элемент сверху страницы (ревью магазина). */}
+      <ShopBalance
+        points={userPoints}
+        loading={profileLoading}
+        isAuthenticated={isAuthenticated}
+      />
 
       {/* Условный янтарный баннер из макета 2 (аудит §2). */}
       {lowBalance && (

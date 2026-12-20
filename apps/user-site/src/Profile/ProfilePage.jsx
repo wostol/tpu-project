@@ -17,15 +17,7 @@ import { normalizeLevels } from "../pages/levelsData";
 import { useProfile } from "./useProfile";
 import { ProfileDataProvider } from "./ProfileDataContext";
 import { error as logError } from "../lib/logger";
-import {
-  Users,
-  Medal,
-  Star,
-  Flag,
-  ShoppingBag,
-  Settings as SettingsIcon,
-  Retry,
-} from "./tabs/icons";
+import { Retry } from "./tabs/icons";
 import ProfileHero from "./ProfileHero";
 import styles from "./ProfileShell.module.css";
 
@@ -56,13 +48,16 @@ import styles from "./ProfileShell.module.css";
   Выдуманных данных больше нет — принцип B-006/B-007.
 */
 
+/* Таб-меню — только текст (редизайн): иконка дублировала подпись и
+   съедала ширину полосы. Счётчик достижений убран (ревью табов):
+   число на меню носят только «Заказы» и заявки «Команд». */
 const TABS = [
-  { key: "overview", label: "Обзор", Icon: Users },
-  { key: "points", label: "Баллы", Icon: Star },
-  { key: "achievements", label: "Достижения", Icon: Medal },
-  { key: "teams", label: "Команды", Icon: Flag },
-  { key: "orders", label: "Заказы", Icon: ShoppingBag },
-  { key: "settings", label: "Настройки", Icon: SettingsIcon },
+  { key: "overview", label: "Обзор" },
+  { key: "points", label: "Баллы" },
+  { key: "achievements", label: "Достижения" },
+  { key: "teams", label: "Команды" },
+  { key: "orders", label: "Заказы" },
+  { key: "settings", label: "Настройки" },
 ];
 
 // Маппинг старых значений ?tab= на новые вкладки
@@ -304,27 +299,17 @@ function ProfilePage() {
 
   // Счётчики на табах — из уже загруженных данных, без повторных запросов
   // (спека профиля, правило 9). «Команды» — число заявок, ждущих решения
-  // капитана (pendingCount моих команд, где я капитан).
+  // капитана (pendingCount моих команд, где я капитан). Достижения без
+  // счётчика (решение ревью): список и так открывается одним кликом.
   const counters = useMemo(() => {
-    const list = achievementsData || [];
-    const earned = list.filter(
-      (a) => a.achieved === undefined || a.achieved,
-    ).length;
-    const levelEarned = sortedLevels.filter(
-      (l) => lifetimePoints >= Number(l.minPoints),
-    ).length;
     const teamPending = (teams || [])
       .filter((t) => t?.myMembership?.isCaptain)
       .reduce((sum, t) => sum + (Number(t?.pendingCount) || 0), 0);
     return {
-      achievements: {
-        earned: list.length > 0 ? earned : levelEarned,
-        total: list.length,
-      },
       orders: (orders || []).length,
       teams: teamPending > 0 ? teamPending : null,
     };
-  }, [achievementsData, orders, teams, sortedLevels, lifetimePoints]);
+  }, [orders, teams]);
 
   // Контекст профиля — единый объект для всех вкладок.
   const profileData = useMemo(
@@ -416,13 +401,11 @@ function ProfilePage() {
   const tabsWithCounters = TABS.map((tab) => ({
     ...tab,
     counter:
-      tab.key === "achievements"
-        ? counters.achievements.earned
-        : tab.key === "orders"
-          ? counters.orders
-          : tab.key === "teams"
-            ? counters.teams
-            : null,
+      tab.key === "orders"
+        ? counters.orders
+        : tab.key === "teams"
+          ? counters.teams
+          : null,
   }));
 
   return (

@@ -2,7 +2,8 @@ import React, { useCallback, useState } from "react";
 import styles from "./PointsTab.module.css";
 import PointsHistory from "./PointsHistory";
 import { useProfileData } from "../ProfileDataContext";
-import { pluralizePoints } from "./pointsUtils";
+import { pluralizePoints, formatBonus } from "./pointsUtils";
+import useTabEntrance from "./useTabEntrance";
 
 const FILTERS = [
   { key: "all", label: "Все" },
@@ -24,7 +25,9 @@ const FILTERS = [
  * Поля уровня читаются в camelCase (bonusPercent), как в модели Prisma.
  */
 const PointsTab = () => {
-  const { totalPoints, lifetimePoints, currentLevel, user } = useProfileData();
+  const { totalPoints, lifetimePoints, physEdBonus, currentLevel, user } =
+    useProfileData();
+  const entranceRef = useTabEntrance();
   const [filter, setFilter] = useState("all");
   const [month, setMonth] = useState("all");
   const [stats, setStats] = useState({
@@ -58,8 +61,10 @@ const PointsTab = () => {
   };
 
   return (
-    <div className={styles.pointsTab}>
-      {/* Сводная полоса */}
+    <div className={styles.pointsTab} ref={entranceRef}>
+      {/* Сводная полоса: баланс клуба, накопленный итог, уровень, зачёт
+          физ-ры — отдельной переменной (User.physEdBonus), не частью
+          общего счётчика (фикс ревью истории баллов). */}
       <div className={styles.pointsStatsRow}>
         <span className={styles.pointsStatsItem}>
           <span className={styles.pointsStatsLabel}>Доступно</span>
@@ -97,6 +102,13 @@ const PointsTab = () => {
         <span className={styles.pointsStatsItem}>
           <span className={styles.pointsStatsLabel}>Бонус к физ-ре</span>
           <span className={styles.pointsStatsValue}>+{bonusPercent}%</span>
+        </span>
+        <span className={styles.pointsStatsDivider} aria-hidden="true" />
+        <span className={styles.pointsStatsItem}>
+          <span className={styles.pointsStatsLabel}>В зачёте физ-ры</span>
+          <span className={styles.pointsStatsValue}>
+            {formatBonus(physEdBonus || 0)} {pluralizePoints(physEdBonus || 0)}
+          </span>
         </span>
       </div>
 

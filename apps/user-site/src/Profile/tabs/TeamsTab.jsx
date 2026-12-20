@@ -5,7 +5,10 @@ import { apiRequest } from "../../auth/apiClient";
 import { useProfileData } from "../ProfileDataContext";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import { formatEventDate } from "./pointsUtils";
-import { Flag, Check, X, ArrowRight, Retry, Users, Clock } from "./icons";
+// Иконки — только функциональные (стрелка, Retry): глифы у подписей
+// убраны вместе с SVG-избытком (ревью табов).
+import { ArrowRight, Retry } from "./icons";
+import useTabEntrance from "./useTabEntrance";
 
 /*
  * Вкладка «Команды» — заявка и состав (UI/UX-спека профиля, §5).
@@ -56,6 +59,7 @@ const membersWord = (n) =>
 const requestsWord = (n) => pluralizeRu(n, "заявка", "заявки", "заявок");
 
 const TeamsTab = () => {
+  const entranceRef = useTabEntrance();
   const { teams, teamsError, refreshTeams, user } = useProfileData();
   const [busyMember, setBusyMember] = useState(null); // `${teamId}:${userId}`
   const [leaveTeam, setLeaveTeam] = useState(null); // команда для ConfirmDialog
@@ -195,7 +199,6 @@ const TeamsTab = () => {
         </header>
 
         <p className={styles.teamComposition}>
-          <Users size={14} />
           <span>
             {team.approvedCount} {membersWord(team.approvedCount)} в составе
           </span>
@@ -233,7 +236,6 @@ const TeamsTab = () => {
                         disabled={busy}
                         aria-label={`Одобрить заявку: ${m.userName}, команда ${team.name}`}
                       >
-                        <Check size={13} />
                         Одобрить
                       </button>
                       <button
@@ -243,7 +245,6 @@ const TeamsTab = () => {
                         disabled={busy}
                         aria-label={`Отклонить заявку: ${m.userName}, команда ${team.name}`}
                       >
-                        <X size={13} />
                         Отклонить
                       </button>
                     </span>
@@ -266,8 +267,7 @@ const TeamsTab = () => {
               {decidedAt && (
                 <>
                   {" · "}
-                  <Clock size={12} /> решение принято{" "}
-                  {formatEventDate(decidedAt)}
+                  решение принято {formatEventDate(decidedAt)}
                 </>
               )}
             </p>
@@ -287,7 +287,7 @@ const TeamsTab = () => {
   };
 
   return (
-    <div className={styles.teamsTab}>
+    <div className={styles.teamsTab} ref={entranceRef}>
       {teamsError && (
         <div className={styles.retryBar} role="alert">
           <span className={styles.retryBarIcon}>
@@ -335,7 +335,6 @@ const TeamsTab = () => {
       )}
 
       <p className={styles.createHint}>
-        <Flag size={14} />
         Создать команду можно на странице мероприятия, куда открыта запись.
       </p>
 

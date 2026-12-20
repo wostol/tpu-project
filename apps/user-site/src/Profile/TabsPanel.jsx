@@ -1,38 +1,39 @@
-import React, {
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
+import gsap from "gsap";
 import styles from "./Tabs.module.css";
 
 /*
  * Tab / TabList / TabPanel — таб-бар личного кабинета (PAGE_TYPE = tabs).
  *
- * Компоненты построены строго на токенах DESIGN.md §12 и повторяют паттерн
- * WAI-ARIA APG «Tabs with Automatic Activation»:
+ * Редизайн табов:
+ *   - меню — только текст: SVG-иконки убраны (подпись самодостаточна,
+ *     иконка дублировала слово и съедала ширину полосы);
+ *   - зелёная полоса (ink-bar) продлена на всю ширину активного таба и
+ *     лежит прямо на нижней hairline меню;
+ *   - переключение анимируется GSAP: полоса скользит к новому табу
+ *     (power3.out, 0.45 с), контент вкладки появляется каскадом
+ *     (useTabEntrance в каждой вкладке).
+ *
+ * ARIA-паттерн WAI-APG «Tabs with Automatic Activation» сохранён:
  *   - role="tablist" → role="tab" (roving tabindex, aria-selected,
  *     aria-controls) → role="tabpanel" (aria-labelledby);
- *   - клавиатура: ←/→ (с циклическим переходом), Home/End; фокус и
- *     активация переключаются вместе;
- *   - активный таб сохраняется в URL (?tab=) — глубинные ссылки работают,
- *     состояние восстанавливается (спека профиля, правило 8).
+ *   - клавиатура: ←/→ (цикл), Home/End;
+ *   - активный таб в URL (?tab=) — глубинные ссылки работают.
  *
- * Ink-bar — скользящий индикатор под активным табом: позиция считается из
- * DOM (offsetLeft/offsetWidth активной кнопки) и анимируется ТОЛЬКО
- * transform (анти-паттерн А9: width/top не анимируем — ширина обновляется
- * мгновенно, слайд — за счёт translateX). prefers-reduced-motion гасит
- * переход глобальным сниппетом .profilePage.
- *
- * Это кандидаты в общую библиотеку src/components/ui — пока живут в папке
- * страницы, чтобы не трогать чужие модули (вынесено в «Общие изменения»
- * отчёта по конвейеру).
+ * prefers-reduced-motion: GSAP-твин полосы длится 0 мс (мгновенный
+ * переезд), плюс глобальный сниппет .profilePage гасит CSS-переходы.
  */
+
+const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia(REDUCED_QUERY).matches;
 
 const Tab = ({
   tabKey,
   label,
-  Icon,
   counter,
   active,
   controlsId,
@@ -51,9 +52,6 @@ const Tab = ({
     className={`${styles.tab} ${active ? styles.tabActive : ""}`}
     onClick={() => onSelect(tabKey)}
   >
-    <span className={styles.tabIcon} aria-hidden="true">
-      <Icon size={16} />
-    </span>
     <span className={styles.tabLabel}>{label}</span>
     {counter !== null && counter !== undefined && (
       <span
@@ -68,10 +66,19 @@ const Tab = ({
   </button>
 );
 
-export const TabList = ({ tabs, activeKey, onChange, ariaLabel, controlsId }) => {
+export const TabList = ({
+  tabs,
+  activeKey,
+  onChange,
+  ariaLabel,
+  controlsId,
+}) => {
   const listRef = useRef(null);
+  const inkRef = useRef(null);
   const buttonRefs = useRef(new Map());
-  const [ink, setInk] = useState({ left: 0, width: 0, ready: false });
+  // Позиция полосы в ref, а не в state: GSAP сам доводит элемент до
+  // цели, ререндер для анимации не нужен.
+  const inkState = useRef({ left: 0, width: 0, ready: false });
   // Подсказка прокрутки таб-бара: затухания по краям, когда есть скрытые
   // вкладки (мобильный паттерн «полоса с фейдом», не голый обрез)
   const [scrollHints, setScrollHints] = useState({ left: false, right: false });
@@ -81,25 +88,30 @@ export const TabList = ({ tabs, activeKey, onChange, ariaLabel, controlsId }) =>
     tabs.findIndex((t) => t.key === activeKey),
   );
 
-  /* Позиция ink-bar: считаем из DOM активной кнопки. Пересчёт — при смене
-     таба, при ресайзе контейнера и при ресайзе самих кнопок (шрифт
-     догрузился, счётчик пришёл из данных). */
+  /* Позиция ink-bar: из DOM активной кнопки (offsetLeft/offsetWidth —
+     полоса на всю ширину таба). Первый замер — мгновенный gsap.set,
+     дальнейшие — скольжение gsap.to. Пересчёт — при смене таба, ресайзе
+     контейнера и самих кнопок (шрифт догрузился, счётчик пришёл). */
   const measureInk = useCallback(() => {
     const el = buttonRefs.current.get(activeKey);
-    const list = listRef.current;
-    if (!el || !list) return;
+    if (!el || !inkRef.current) return;
     const left = el.offsetLeft;
-    // Ширина индикатора — по текстовой части без счётчика (оптика):
-    // подложка таба шире индикатора, линия подчёркивает слово.
-    const label = el.querySelector(`.${styles.tabLabel}`);
-    const width = label
-      ? Math.min(label.offsetWidth + 4, el.offsetWidth - 8)
-      : el.offsetWidth;
-    setInk((prev) =>
-      prev.left === left && prev.width === width && prev.ready
-        ? prev
-        : { left, width, ready: true },
-    );
+    const width = el.offsetWidth;
+    const prev = inkState.current;
+    if (prev.ready && prev.left === left && prev.width === width) return;
+    const firstMeasure = !prev.ready;
+    inkState.current = { left, width, ready: true };
+    if (firstMeasure || prefersReducedMotion()) {
+      gsap.set(inkRef.current, { x: left, width });
+    } else {
+      gsap.to(inkRef.current, {
+        x: left,
+        width,
+        duration: 0.45,
+        ease: "power3.out",
+        overwrite: "auto",
+      });
+    }
   }, [activeKey]);
 
   useLayoutEffect(() => {
@@ -108,7 +120,7 @@ export const TabList = ({ tabs, activeKey, onChange, ariaLabel, controlsId }) =>
 
   useLayoutEffect(() => {
     const list = listRef.current;
-    if (!list || typeof ResizeObserver === "undefined") return;
+    if (!list || typeof ResizeObserver === "undefined") return undefined;
     const ro = new ResizeObserver(measureInk);
     ro.observe(list);
     buttonRefs.current.forEach((el) => ro.observe(el));
@@ -132,7 +144,7 @@ export const TabList = ({ tabs, activeKey, onChange, ariaLabel, controlsId }) =>
 
   useLayoutEffect(() => {
     const list = listRef.current;
-    if (!list || typeof ResizeObserver === "undefined") return;
+    if (!list || typeof ResizeObserver === "undefined") return undefined;
     const ro = new ResizeObserver(updateScrollHints);
     ro.observe(list);
     return () => ro.disconnect();
@@ -180,7 +192,6 @@ export const TabList = ({ tabs, activeKey, onChange, ariaLabel, controlsId }) =>
           key={tab.key}
           tabKey={tab.key}
           label={tab.label}
-          Icon={tab.Icon}
           counter={tab.counter}
           active={tab.key === activeKey}
           controlsId={controlsId}
@@ -191,14 +202,7 @@ export const TabList = ({ tabs, activeKey, onChange, ariaLabel, controlsId }) =>
           }}
         />
       ))}
-      <span
-        className={styles.inkBar}
-        style={{
-          transform: `translateX(${ink.left}px)`,
-          width: ink.ready ? `${ink.width}px` : 0,
-        }}
-        aria-hidden="true"
-      />
+      <span ref={inkRef} className={styles.inkBar} aria-hidden="true" />
     </div>
   );
 };
