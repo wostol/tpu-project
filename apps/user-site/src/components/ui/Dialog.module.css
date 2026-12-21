@@ -1,0 +1,263 @@
+/* Dialog.module.css — базовый модальный диалог (DESIGN.md v2/v3 §6).
+   620 default / 460 confirm; phone (<768) — bottom sheet с grab handle
+   (up 320 / down 200). Все величины — семантические токены tokens.css
+   v3.1.1; сырые hex вне tokens.css запрещены (§11.5). Единственное
+   исключение — scrim: rgba-чёрный, легальная роль чёрного (§2.5
+   «Drop и scrim»), не инвертируется темой. */
+
+/* Кеглевые пары страницы (§3): 13/20 · 14/21 · 16/24 · 20/28 · 24/32.
+   Через локальные переменные поддерживается ось data-font="large". */
+.dialog {
+  --d-fs-xs: 13px;
+  --d-lh-xs: 20px;
+  --d-fs-sm: 14px;
+  --d-lh-sm: 21px;
+  --d-fs-md: 16px;
+  --d-lh-md: 24px;
+  --d-fs-lg: 20px;
+  --d-lh-lg: 28px;
+}
+
+[data-font="large"] .dialog {
+  --d-fs-xs: 15px;
+  --d-lh-xs: 22px;
+  --d-fs-sm: 16px;
+  --d-lh-sm: 24px;
+  --d-fs-md: 18px;
+  --d-lh-md: 26px;
+  --d-fs-lg: 22px;
+  --d-lh-lg: 30px;
+}
+
+/* Хост — просто «пункт назначения» в body: сам ничего не рисует,
+   но участвует в inert-менеджменте (data-overlay-root). */
+.host {
+  display: contents;
+}
+
+/* ── Подложка (scrim §2.5) ─────────────────────────────────────────── */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 400);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-md, 16px);
+  background: rgba(0, 16, 34, 0.55); /* scrim — легальная роль чёрного */
+  animation: dFadeIn var(--dur-menu-in, 150ms) var(--ease-out-quart) both;
+}
+
+.backdropClosing {
+  animation: dFadeOut var(--dur-modal-out, 200ms) var(--ease-out-quart)
+    both;
+}
+
+/* ── Коробка диалога ───────────────────────────────────────────────── */
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(620px, 100%);
+  max-height: min(82dvh, 720px);
+  background: var(--surface-panel);
+  border: var(--rule-hair, 0.5px) solid var(--line);
+  border-radius: var(--radius-card, 12px);
+  box-shadow: var(--elevation-modal);
+  font-family: var(--font-body);
+  color: var(--ink-12);
+  animation: dPopIn var(--dur-modal-in, 240ms) var(--ease-out-quart) both;
+}
+
+.dialogConfirm {
+  width: min(460px, 100%);
+}
+
+.dialogClosing {
+  animation: dPopOut var(--dur-modal-out, 200ms) var(--ease-out-quart)
+    both;
+}
+
+.grab {
+  display: none;
+}
+
+/* ── Шапка: заголовок + закрытие ───────────────────────────────────── */
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm, 12px);
+  padding: var(--space-lg, 24px) var(--space-lg, 24px) var(--space-xs, 8px);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--d-fs-lg);
+  line-height: var(--d-lh-lg);
+  font-weight: var(--weight-bold, 700);
+  color: var(--ink-12);
+  overflow-wrap: break-word;
+}
+
+.close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px; /* §6: compact 32 */
+  margin: -4px -8px 0 0;
+  border: none;
+  border-radius: var(--radius-control, 6px);
+  background: transparent;
+  color: var(--ink-10);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover, 150ms) var(--ease-out-quart),
+    color var(--dur-hover, 150ms) var(--ease-out-quart),
+    transform var(--dur-press, 150ms) var(--ease-out-quart);
+}
+
+.close:active {
+  transform: scale(0.97); /* §5: press */
+}
+
+.close:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
+/* ── Тело ──────────────────────────────────────────────────────────── */
+
+.body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.bodyPadded {
+  padding: var(--space-sm, 12px) var(--space-lg, 24px) var(--space-lg, 24px);
+}
+
+/* ── Телефон: sheet вместо dialog (§8) ─────────────────────────────── */
+
+@media (max-width: 767px) {
+  .backdrop,
+  .backdropClosing {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .dialog,
+  .dialogConfirm {
+    width: 100%;
+    max-width: 100%;
+    max-height: 90dvh;
+    border-radius: var(--radius-sheet, 14px) var(--radius-sheet, 14px) 0 0;
+    border-bottom: none;
+    animation: dSheetUp 320ms var(--ease-out-quart) both;
+  }
+
+  .dialogClosing {
+    animation: dSheetDown var(--dur-modal-out, 200ms) var(--ease-out-quart)
+      both;
+  }
+
+  .grab {
+    display: block;
+    flex: none;
+    width: 44px;
+    height: 4px;
+    margin: var(--space-xs, 8px) auto var(--space-2xs, 4px);
+    border-radius: var(--radius-pill, 999px);
+    background: var(--line-soft);
+  }
+
+  .head {
+    padding-top: var(--space-sm, 12px);
+  }
+
+  .bodyPadded {
+    padding-bottom: calc(var(--space-lg, 24px) + env(safe-area-inset-bottom));
+  }
+}
+
+/* ── Моушн (§5): только transform/opacity; RM — crossfade ──────────── */
+
+@keyframes dFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes dPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dPopOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@keyframes dSheetUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes dSheetDown {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .backdropClosing {
+    animation: dFadeIn 150ms var(--ease-out-quart) both;
+  }
+
+  .dialog,
+  .dialogConfirm {
+    animation: dFadeIn 200ms var(--ease-out-quart) both; /* без slide §5 */
+  }
+
+  .dialogClosing {
+    animation: dFadeOut 150ms var(--ease-out-quart) both;
+  }
+}

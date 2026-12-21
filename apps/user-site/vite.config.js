@@ -133,6 +133,54 @@ function mockApiPlugin() {
                 (t) => t.id === parseInt(id, 10),
               );
             }
+          } else if (resource === "profile") {
+            // Личный кабинет (аудит вкладки «Баллы»): /me, /points
+            // (с пагинацией, как NestJS-контроллер), /orders, /orders/:id.
+            if (segments[1] === "me") {
+              data = readFile("profile-me.json");
+            } else if (segments[1] === "points") {
+              const page = Math.max(
+                1,
+                parseInt(url.searchParams.get("page") || "1", 10),
+              );
+              const limit = Math.min(
+                50,
+                Math.max(
+                  1,
+                  parseInt(url.searchParams.get("limit") || "10", 10),
+                ),
+              );
+              const all = readFile("points.json");
+              const start = (page - 1) * limit;
+              data = {
+                items: all.slice(start, start + limit),
+                total: all.length,
+                page,
+                limit,
+                totalPages: Math.ceil(all.length / limit),
+              };
+            } else if (segments[1] === "orders" && segments[2]) {
+              // /profile/orders/:id — числовой id лежит в segments[2]
+              const found = readFile("orders.json").find(
+                (o) => Number(o.id) === parseInt(segments[2], 10),
+              );
+              if (!found) {
+                status = 404;
+                data = { message: "Заказ не найден" };
+              } else {
+                const { detail, ...summary } = found;
+                data = { ...summary, ...detail };
+              }
+            } else if (segments[1] === "orders") {
+              data = readFile("orders.json").map(
+                ({ detail, ...summary }) => summary,
+              );
+            } else {
+              status = 404;
+              data = { error: "Mock not found", path: pathname };
+            }
+          } else if (resource === "levels") {
+            data = readFile("levels.json");
           } else if (resource === "user" && segments[1] === "me") {
             data = readFile("user.json");
           } else if (resource === "auth") {

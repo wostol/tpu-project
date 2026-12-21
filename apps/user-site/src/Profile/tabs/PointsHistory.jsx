@@ -1,49 +1,94 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import styles from "./PointsHistory.module.css";
 import { apiRequest } from "../../auth/apiClient";
 import { useProfileData } from "../ProfileDataContext";
 import {
-  getTypeMeta,
-  formatDate,
-  pluralizePoints,
-  isPhysEdEntry,
+  classifyEntry,
+  formatDayLabel,
+  formatDelta,
+  formatPoints,
+  makeOrderResolver,
+  matchEntry,
+  monthKey,
+  monthKeyToLabel,
+  relativeDayLabel,
+  withRunningBalances,
 } from "./pointsUtils";
-import { Retry, ChevronDown } from "./icons";
-import useTabEntrance from "./useTabEntrance";
+import {
+  Activity,
+  ArrowRight,
+  ArrowUpRight,
+  Cart,
+  Cap,
+  ChevronDown,
+  Clock,
+  Medal,
+  Receipt,
+  Retry,
+  Star,
+  Trophy,
+  Undo,
+  Whistle,
+} from "./icons";
 
 /*
- * История операций — лента по дням с бегущим балансом.
+ * История операций — финансовый журнал по аудиту вкладки «Баллы» (§4).
  *
- * Архитектура:
- *   - страницы грузятся через /profile/points?page=N&limit=K (как раньше);
- *   - БЕГУЩИЙ БАЛАНС СЧИТАЕТСЯ В ДВУХ ВАЛЮТАХ (фикс ревью):
- *     записи entryType='phys_ed_bonus' идут в зачёт по физкультуре
- *     (User.physEdBonus) и НЕ меняют баланс баллов клуба (totalPoints) —
- *     раньше они попадали в общий счётчик и история врала. Теперь у
- *     обычной операции колонка «баланс после» (реверс-обход от
- *     totalPoints), у бонуса физ-ры — «в зачёте физ-ры» (реверс-обход от
- *     physEdBonus);
- *   - РАСКРЫТИЕ ДЕТАЛЕЙ — МУЛЬТИВРЕМЕННОЕ (фикс ревью): открыто может
- *     быть сколько угодно строк сразу (expandedIds — Set), плюс кнопки
- *     «Открыть все» / «Свернуть все» над лентой. Раньше активной могла
- *     быть только одна строка;
- *   - детальная строка всегда в DOM и раскрывается анимацией
- *     grid-template-rows 0fr→1fr (§5 DESIGN.md), visibility управляет
- *     доступностью для скринридеров;
- *   - глифы-кружки с Plus/Minus у строк убраны (переизбыток SVG):
- *     знак несёт само число, тип — подпись;
- *   - группировка по дням с липкими заголовками; в итоге дня сумма
- *     разделена на «баллы клуба» и «физ-ру»;
- *   - конец фида: «заработано / потрачено» — только баллы клуба,
- *     зачёт физкультуры — отдельной строкой;
- *   - скелетоны на первой загрузке, retry на ошибку сети;
- *   - onStats отдаёт наверх счётчики и список месяцев для тулбара;
- *   - появление ленты — GSAP-каскад (useTabEntrance).
+ * Уровень 2 — ленджер, группированный по дням:
+ *   - три тона поверхности: полоса дня (ground) / строка (panel) /
+ *     вложение раскрытия (well) — §3.1;
+ *   - фиксированные правые колонки (баланс 120px / дельта 96px / хвост
+ *     24px) + tabular-nums — числа стоят по колонкам;
+ *   - дата группы с годом + относительный чип («сегодня», «вчера») —
+ *     §3.2; разделитель месяцев при смене месяца;
+ *   - дельта строки: green-11/red-11, знак всегда явный, минус U+2212 —
+ *     §3.3/P0; глиф типа нейтральный (ink-10) — оттенок несёт только
+ *     направление потока;
+ *   - титул = ОБЪЕКТ («Футболка „Сибирские львы“»), контекст — в
+ *     подзаголовке; тавтологии «Покупка: Покупка…» больше нет.
+ *
+ * Уровень 3 — раскрытие (§5, матрица типов):
+ *   - правило-предохранитель: шеврон рисуем только когда раскрытие
+ *     даёт ≥2 новых фактов (заказ/событие/breakdown); иначе — прямая
+ *     ссылка вместо шеврона, либо статичная строка;
+ *   - состав: время · тип и № · кошелёк · источник → причина →
+ *     breakdown + баланс «до → после» + ссылки-чипы; у покупок —
+ *     состав заказа (ленивый GET /profile/orders/:id); у физ-ры —
+ *     коэффициент, база и родительская операция.
+ *
+ * Прочее:
+ *   - бегущий баланс по ДВУМ кошелькам (withRunningBalances) — записи
+ *     физ-ры больше не сдвигают клубный баланс;
+ *   - многострочное раскрытие + «Открыто деталей: N из M» / «Открыть
+ *     все» (live-регион), раскрытия анимируются grid-rows;
+ *   - список открытых строк приходит из URL (?open=) и переживает
+ *     reload/«назад»/шаринг — состоянием владеет PointsTab;
+ *   - итоги диапазона считаются по ТЕКУЩЕМУ ФИЛЬТРУ (§4 Уровень 4);
+ *   - pager «Показать ещё N» + skeleton-строки при подгрузке;
+ *   - пустые состояния: нет истории / пусто по фильтру / ошибка сети.
  */
 
-const formatPoints = (n) => Number(n).toLocaleString("ru-RU");
+const GLYPHS = {
+  cart: Cart,
+  undo: Undo,
+  trophy: Trophy,
+  medal: Medal,
+  whistle: Whistle,
+  cap: Cap,
+  activity: Activity,
+  star: Star,
+  receipt: Receipt,
+};
 
-/* Русское склонение по числу для слов, отличных от «балл». */
+const TYPE_LABELS = {
+  purchase: "Покупка",
+  refund: "Возврат",
+  physed: "Бонус физ-ры",
+  event: "Мероприятие",
+  generic: "Операция",
+};
+
 const pluralizeRu = (n, one, few, many) => {
   const m10 = n % 10;
   const m100 = n % 100;
@@ -56,25 +101,258 @@ const pluralizeRu = (n, one, few, many) => {
 const operationsWord = (n) =>
   pluralizeRu(n, "операция", "операции", "операций");
 
-/* Человекочитаемый label для значения месяца YYYY-MM — нужен только для
-   пустого состояния фильтра. */
-const monthValueToLabel = (value) => {
-  if (!value || value === "all") return "";
-  const [y, m] = value.split("-");
-  const d = new Date(Number(y), Number(m) - 1, 1);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString("ru-RU", { month: "long", year: "numeric" });
+/* Правило-предохранитель (§3.4): считаем «богатые» факты раскрытия —
+ * заказ найден (статус + состав), breakdown события, разбор физ-ры.
+ * Базовые мета-поля (время, №, баланс до) новыми фактами не считаем. */
+const rowMode = (item) => {
+  const c = item.cls;
+  if (c.order || c.kind === "physed" || (c.kind === "event" && c.breakdown)) {
+    return "expand";
+  }
+  if (c.orderLink || c.eventId) return "link";
+  return "static";
+};
+
+const DetailCell = ({ label, children }) => (
+  <div className={styles.opDetailCell}>
+    <span className={styles.opDetailLabel}>{label}</span>
+    <span className={styles.opDetailValue}>{children}</span>
+  </div>
+);
+
+const OperationRow = ({ item, mode, isOpen, onToggle, orderDetail }) => {
+  const points = Number(item.points) || 0;
+  const c = item.cls;
+  const Glyph = GLYPHS[c.icon] || Star;
+  const d = new Date(item.createdAt);
+  const time = Number.isNaN(d.getTime())
+    ? "—"
+    : d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const balanceBefore = item.balanceAfter - points;
+  const signClass =
+    points > 0
+      ? styles.opAmountPositive
+      : points < 0
+        ? styles.opAmountNegative
+        : styles.opAmountZero;
+  const expandable = mode === "expand";
+  const linkTo = c.orderLink
+    ? `/profile/orders/${c.orderLink}`
+    : c.eventId
+      ? `/event/${c.eventId}`
+      : null;
+  const linkLabel = c.orderLink ? "Открыть заказ" : "Открыть событие";
+
+  const items =
+    orderDetail?.status === "ready" ? orderDetail.data?.items : null;
+  const physCoef =
+    c.kind === "physed" && c.physBase > 0 && c.physBonus != null
+      ? Math.round((c.physBonus / c.physBase) * 100)
+      : null;
+
+  return (
+    <li className={styles.opItem}>
+      <div
+        className={[
+          styles.opRow,
+          expandable ? styles.opRowClickable : "",
+          isOpen ? styles.opRowOpen : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        role={expandable ? "button" : undefined}
+        tabIndex={expandable ? 0 : -1}
+        aria-expanded={expandable ? isOpen : undefined}
+        aria-controls={expandable ? `op-detail-${item.id}` : undefined}
+        onClick={expandable ? () => onToggle(item.id) : undefined}
+        onKeyDown={
+          expandable
+            ? (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onToggle(item.id);
+                }
+              }
+            : undefined
+        }
+      >
+        <span className={styles.opGlyph} aria-hidden="true">
+          <Glyph size={18} />
+        </span>
+        <div className={styles.opMain}>
+          <span className={styles.opTitle}>{c.title}</span>
+          <span className={styles.opSubtitle}>{c.subtitle}</span>
+          {c.chips.length > 0 && (
+            <span className={styles.opChips}>
+              {c.chips.map((chip) => (
+                <span
+                  key={chip.label}
+                  className={
+                    chip.tone === "identity"
+                      ? styles.chipIdentity
+                      : chip.tone === "muted"
+                        ? styles.chipMuted
+                        : styles.chipWell
+                  }
+                >
+                  {chip.label}
+                </span>
+              ))}
+            </span>
+          )}
+        </div>
+        <div className={styles.opBalance}>
+          <span className={styles.opBalanceValue}>
+            {formatPoints(item.balanceAfter)}
+          </span>
+          <span className={styles.opBalanceLabel}>
+            {c.wallet === "physed" ? "в зачёте после" : "баланс после"}
+          </span>
+        </div>
+        <span className={styles.opAmountCol}>
+          <span className={`${styles.opAmount} ${signClass}`}>
+            {formatDelta(points)}
+          </span>
+          <span className={styles.opBalanceMobile} aria-hidden="true">
+            → {formatPoints(item.balanceAfter)}
+          </span>
+        </span>
+        <span className={styles.opTail} aria-hidden={!expandable}>
+          {expandable ? (
+            <ChevronDown
+              size={16}
+              className={isOpen ? styles.opChevronOpen : styles.opChevron}
+            />
+          ) : mode === "link" ? (
+            <Link
+              to={linkTo}
+              className={styles.opDirectLink}
+              aria-label={linkLabel}
+              tabIndex={0}
+            >
+              <ArrowUpRight size={16} />
+            </Link>
+          ) : null}
+        </span>
+      </div>
+
+      {expandable && (
+        <div
+          id={`op-detail-${item.id}`}
+          className={`${styles.opDetailWrap} ${
+            isOpen ? styles.opDetailWrapOpen : ""
+          }`}
+          aria-hidden={!isOpen}
+        >
+          <div className={styles.opDetailInner}>
+            <div className={styles.opDetail}>
+              <div className={styles.opDetailGrid}>
+                <DetailCell label="Время">
+                  <Clock size={12} /> {time}
+                </DetailCell>
+                <DetailCell label="Тип и №">
+                  {TYPE_LABELS[c.kind]} · № {item.id}
+                </DetailCell>
+                <DetailCell label="Кошелёк">
+                  {c.wallet === "physed" ? "Физ-ра" : "Клуб"}
+                </DetailCell>
+                <DetailCell label="Источник">{c.source}</DetailCell>
+              </div>
+
+              <div className={styles.opDetailRow}>
+                <span className={styles.opDetailLabel}>Причина</span>
+                <span className={styles.opDetailReason}>
+                  {item.reason || "—"}
+                </span>
+              </div>
+
+              {items && items.length > 0 && (
+                <div className={styles.opDetailRow}>
+                  <span className={styles.opDetailLabel}>Состав заказа</span>
+                  <ul className={styles.orderItems}>
+                    {items.map((oi) => (
+                      <li key={oi.id} className={styles.orderItem}>
+                        <span className={styles.orderItemName}>
+                          {oi.name}
+                          {oi.sizeLabel ? `, размер ${oi.sizeLabel}` : ""}
+                        </span>
+                        <span className={styles.orderItemSum}>
+                          {oi.quantity} × {formatPoints(oi.points)} ={" "}
+                          {formatPoints(oi.linePoints)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {c.kind === "physed" && (
+                <div className={styles.opDetailRow}>
+                  <span className={styles.opDetailLabel}>Расчёт</span>
+                  <span className={styles.opDetailText}>
+                    {c.physBase != null && physCoef != null
+                      ? `база ${formatPoints(c.physBase)} × ≈${physCoef}% → +${formatPoints(c.physBonus)} в зачёт физ-ры`
+                      : `+${formatPoints(c.physBonus ?? points)} в зачёт физ-ры`}
+                  </span>
+                </div>
+              )}
+
+              <div className={styles.opDetailBottom}>
+                {c.breakdown && (
+                  <span className={styles.breakdown}>
+                    {c.breakdown
+                      .map((b) => `${b.label} ${formatDelta(b.points)}`)
+                      .join(" · ")}
+                  </span>
+                )}
+                <span className={styles.balancePair}>
+                  {formatPoints(balanceBefore)}
+                  <ArrowRight size={12} />
+                  {formatPoints(item.balanceAfter)}
+                </span>
+                {(c.orderLink || c.eventId) && (
+                  <span className={styles.detailLinks}>
+                    {c.orderLink && (
+                      <Link
+                        to={`/profile/orders/${c.orderLink}`}
+                        className={styles.detailLink}
+                        tabIndex={isOpen ? 0 : -1}
+                      >
+                        Открыть заказ <ArrowUpRight size={12} />
+                      </Link>
+                    )}
+                    {c.eventId && (
+                      <Link
+                        to={`/event/${c.eventId}`}
+                        className={styles.detailLink}
+                        tabIndex={isOpen ? 0 : -1}
+                      >
+                        Открыть событие <ArrowUpRight size={12} />
+                      </Link>
+                    )}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </li>
+  );
 };
 
 const PointsHistory = ({
   pageSize = 10,
   filter = "all",
   month = "all",
-  onStats,
+  wallet = "all",
+  query = "",
+  expandedIds,
+  onSetExpandedIds,
   onResetFilters,
+  onStats,
 }) => {
-  const { totalPoints, physEdBonus } = useProfileData();
-  const entranceRef = useTabEntrance();
+  const { totalPoints, physEdBonus, orders } = useProfileData();
 
   const [items, setItems] = useState([]);
   const [page, setPage] = useState(1);
@@ -82,8 +360,15 @@ const PointsHistory = ({
   const [initialLoad, setInitialLoad] = useState(true);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState(null);
-  // Мультивременное раскрытие: Set открытых id (раньше — один id).
-  const [expandedIds, setExpandedIds] = useState(() => new Set());
+  const [orderDetails, setOrderDetails] = useState({}); // orderId → {status, data}
+
+  const expandedSet = useMemo(
+    () =>
+      expandedIds instanceof Set
+        ? expandedIds
+        : new Set(Array.isArray(expandedIds) ? expandedIds : []),
+    [expandedIds],
+  );
 
   const fetchHistory = useCallback(
     async (currentPage) => {
@@ -95,7 +380,7 @@ const PointsHistory = ({
         );
         const newItems = Array.isArray(data)
           ? data
-          : (data?.data ?? data?.items ?? []);
+          : (data?.items ?? data?.data ?? []);
         const total = Array.isArray(data) ? null : (data?.total ?? null);
         setItems(
           currentPage === 1 ? newItems : (prev) => [...prev, ...newItems],
@@ -119,118 +404,138 @@ const PointsHistory = ({
     fetchHistory(1);
   }, [fetchHistory]);
 
-  // Статистика по загруженным операциям — наверх для тулбара.
+  /* Бегущий баланс по двум кошелькам + классификация строк. */
+  const resolveOrder = useMemo(() => makeOrderResolver(orders), [orders]);
+  const classified = useMemo(
+    () =>
+      withRunningBalances(items, totalPoints, physEdBonus).map((item) => ({
+        ...item,
+        cls: classifyEntry(item, resolveOrder),
+      })),
+    [items, totalPoints, physEdBonus, resolveOrder],
+  );
+
+  const visible = useMemo(
+    () =>
+      classified.filter((item) =>
+        matchEntry(item, { filter, month, wallet, query }),
+      ),
+    [classified, filter, month, wallet, query],
+  );
+
+  /* Статистика наверх (тулбар PointsTab): счётчики по зоне
+   * месяц+кошелёк+поиск (без типа), месяцы для селекта (из всех
+   * загруженных), видимая строка live-региона. */
   useEffect(() => {
-    const all = items.length;
-    const income = items.filter((i) => Number(i.points) > 0).length;
-    const expense = items.filter((i) => Number(i.points) < 0).length;
+    const scoped = classified.filter((item) =>
+      matchEntry(item, { filter: "all", month, wallet, query }),
+    );
+    const income = scoped.filter((i) => Number(i.points) > 0).length;
+    const expense = scoped.filter((i) => Number(i.points) < 0).length;
     const monthMap = new Map();
     items.forEach((i) => {
       const d = new Date(i.createdAt);
       if (Number.isNaN(d.getTime())) return;
-      const v = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const v = monthKey(d);
       if (!monthMap.has(v)) {
-        const label = d.toLocaleString("ru-RU", {
-          month: "long",
-          year: "numeric",
-        });
-        monthMap.set(v, { value: v, label });
+        monthMap.set(v, { value: v, label: monthKeyToLabel(v) });
       }
     });
     const months = [...monthMap.values()].sort((a, b) =>
       b.value.localeCompare(a.value),
     );
-    onStats?.({ all, income, expense, months });
-  }, [items, onStats]);
-
-  /* Бегущий баланс в двух валютах (реверс-обход от свежих к старым):
-   *   - club:   balanceAfter = totalPoints − сумма points более свежих
-   *             НЕ-физра операций; физра в обход не входит;
-   *   - physEd: physAfter = physEdBonus − сумма points более свежих
-   *             физра-операций.
-   * Самая свежая операция оставляет баланс = текущему значению из
-   * профиля (totalPoints / physEdBonus). */
-  const enriched = useMemo(() => {
-    let clubCum = 0;
-    let physCum = 0;
-    return items.map((item) => {
-      const points = Number(item.points) || 0;
-      if (isPhysEdEntry(item)) {
-        const physAfter = physEdBonus - physCum;
-        physCum += points;
-        return { ...item, physAfter, balanceAfter: null };
-      }
-      const balanceAfter = totalPoints - clubCum;
-      clubCum += points;
-      return { ...item, balanceAfter, physAfter: null };
+    onStats?.({
+      all: scoped.length,
+      income,
+      expense,
+      months,
+      visibleCount: visible.length,
     });
-  }, [items, totalPoints, physEdBonus]);
+  }, [classified, items, filter, month, wallet, query, onStats, visible]);
 
-  // Применяем фильтр (знак) + месяц (createdAt).
-  const visible = useMemo(() => {
-    return enriched.filter((item) => {
-      const p = Number(item.points) || 0;
-      if (filter === "income" && !(p > 0)) return false;
-      if (filter === "expense" && !(p < 0)) return false;
-      if (month !== "all") {
-        const d = new Date(item.createdAt);
-        if (Number.isNaN(d.getTime())) return false;
-        const v = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-        if (v !== month) return false;
-      }
-      return true;
-    });
-  }, [enriched, filter, month]);
-
-  // Группировка по дням. Итог дня разделён: баллы клуба и зачёт физ-ры
-  // считаются отдельно, чтобы заголовок дня не склеивал две валюты.
+  /* Группировка по дням (новые сверху, как отдаёт API). */
   const dayGroups = useMemo(() => {
-    const groups = new Map();
+    const groups = [];
+    let current = null;
     visible.forEach((item) => {
       const d = new Date(item.createdAt);
       const key = Number.isNaN(d.getTime())
         ? `unknown-${item.id}`
         : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(item);
+      if (!current || current.key !== key) {
+        current = { key, date: Number.isNaN(d.getTime()) ? null : d, ops: [] };
+        groups.push(current);
+      }
+      current.ops.push(item);
     });
-    return [...groups.entries()].map(([key, ops]) => {
-      const d = new Date(key);
-      const dateStr = Number.isNaN(d.getTime())
-        ? "Без даты"
-        : d.toLocaleString("ru-RU", {
-            weekday: "long",
-            day: "numeric",
-            month: "long",
-          });
-      let daySum = 0;
-      let dayPhysSum = 0;
-      ops.forEach((o) => {
-        const p = Number(o.points) || 0;
-        if (isPhysEdEntry(o)) dayPhysSum += p;
-        else daySum += p;
-      });
-      return { key, dateStr, ops, daySum, dayPhysSum };
-    });
+    return groups.map((g) => ({
+      ...g,
+      daySum: g.ops.reduce((s, o) => s + (Number(o.points) || 0), 0),
+    }));
   }, [visible]);
 
-  // Итог по всем загруженным операциям — для строки в конце фида.
-  // Заработано/потрачено — только баллы клуба; физра — отдельной строкой.
-  const totals = useMemo(() => {
-    let earned = 0;
-    let spent = 0;
-    let physEd = 0;
-    items.forEach((i) => {
-      const p = Number(i.points) || 0;
-      if (isPhysEdEntry(i)) {
-        physEd += Math.max(0, p);
-        return;
+  /* Итоги диапазона — по текущему фильтру, не «за всё время» (§4). */
+  const rangeTotals = useMemo(() => {
+    const earned = visible.reduce(
+      (s, i) => s + Math.max(0, Number(i.points) || 0),
+      0,
+    );
+    const spent = visible.reduce(
+      (s, i) => s + Math.abs(Math.min(0, Number(i.points) || 0)),
+      0,
+    );
+    return { earned, spent, count: visible.length };
+  }, [visible]);
+
+  /* Ленивая догрузка состава заказа для раскрытых покупок. */
+  const expandedKey = useMemo(
+    () => [...expandedSet].sort((a, b) => a - b).join(","),
+    [expandedSet],
+  );
+  useEffect(() => {
+    if (!expandedKey) return;
+    const need = visible.filter(
+      (it) =>
+        expandedSet.has(it.id) &&
+        (it.cls.kind === "purchase" || it.cls.kind === "refund") &&
+        it.cls.order &&
+        !orderDetails[it.cls.order.id],
+    );
+    need.forEach(async (it) => {
+      const id = it.cls.order.id;
+      setOrderDetails((prev) =>
+        prev[id] ? prev : { ...prev, [id]: { status: "loading" } },
+      );
+      try {
+        const data = await apiRequest(`/profile/orders/${id}`);
+        setOrderDetails((prev) => ({
+          ...prev,
+          [id]: { status: "ready", data },
+        }));
+      } catch {
+        setOrderDetails((prev) => ({ ...prev, [id]: { status: "error" } }));
       }
-      if (p > 0) earned += p;
-      else spent += Math.abs(p);
     });
-    return { earned, spent, physEd, count: items.length };
-  }, [items]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandedKey, visible, orderDetails]);
+
+  const expandableIds = useMemo(
+    () => visible.filter((it) => rowMode(it) === "expand").map((it) => it.id),
+    [visible],
+  );
+  const openCount = useMemo(
+    () => expandableIds.filter((id) => expandedSet.has(id)).length,
+    [expandableIds, expandedSet],
+  );
+  const allOpen =
+    expandableIds.length > 0 && openCount === expandableIds.length;
+
+  const toggleExpand = (id) => {
+    const next = new Set(expandedSet);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    onSetExpandedIds?.(next);
+  };
 
   const loadMore = () => {
     if (!loading && hasMore) {
@@ -240,42 +545,31 @@ const PointsHistory = ({
     }
   };
 
-  /* Мультивременное раскрытие: клик по строке toggлит только её. */
-  const toggleExpand = (id) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  /* «Открыть все / Свернуть все»: одна кнопка на всю ленту. */
-  const allOpen = visible.length > 0 && expandedIds.size >= visible.length;
-  const toggleAll = () => {
-    setExpandedIds(allOpen ? new Set() : new Set(visible.map((i) => i.id)));
-  };
-
   /* --- состояния --- */
 
   if (initialLoad && loading) {
     return (
-      <div className={styles.historyWrap} aria-busy="true" aria-live="polite">
+      <div className={styles.historyWrap} aria-busy="true">
         <ul className={styles.opsList}>
           {[0, 1, 2, 3, 4].map((i) => (
-            <li key={i} className={styles.opRow}>
-              <div className={styles.opMeta}>
+            <li key={i} className={styles.opItem}>
+              <div className={styles.opRow}>
+                <span className={`${styles.skeleton} ${styles.opGlyph}`} />
+                <div className={styles.opMain}>
+                  <span
+                    className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineMedium}`}
+                  />
+                  <span
+                    className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineThin} ${styles.skeletonLineShort}`}
+                  />
+                </div>
                 <span
-                  className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineMedium}`}
+                  className={`${styles.skeleton} ${styles.skeletonBalance}`}
                 />
                 <span
-                  className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineShort} ${styles.skeletonLineThin}`}
+                  className={`${styles.skeleton} ${styles.skeletonAmount}`}
                 />
               </div>
-              <span
-                className={`${styles.skeleton} ${styles.skeletonBalance}`}
-              />
-              <span className={`${styles.skeleton} ${styles.skeletonAmount}`} />
             </li>
           ))}
         </ul>
@@ -286,18 +580,17 @@ const PointsHistory = ({
   if (error) {
     return (
       <div className={styles.historyWrap}>
-        <div className={styles.retryBar}>
-          <span className={styles.retryBarIcon}>
-            <Retry size={16} />
+        <div className={styles.errorPanel} role="alert">
+          <span className={styles.errorPanelTitle}>
+            Не удалось загрузить историю операций
           </span>
-          <span>Не удалось загрузить историю операций: {error}</span>
+          <span className={styles.errorPanelText}>{error}</span>
           <button
             type="button"
-            className={styles.retryBtn}
+            className={styles.panelBtnPrimary}
             onClick={() => {
               setInitialLoad(true);
               setPage(1);
-              setExpandedIds(new Set());
               fetchHistory(1);
             }}
             disabled={loading}
@@ -313,13 +606,16 @@ const PointsHistory = ({
   // Операций нет вообще (не путать с пустым фильтром)
   if (items.length === 0) {
     return (
-      <div className={styles.emptyFilter}>
-        <h3 className={styles.emptyFilterTitle}>История пуста</h3>
-        <p className={styles.emptyFilterText}>
-          Здесь появятся ваши начисления за мероприятия, победы в турнирах и
-          покупки в магазине за баллы. Запишитесь на первое событие, чтобы
-          открыть баланс.
+      <div className={styles.emptyPanel}>
+        <h3 className={styles.emptyPanelTitle}>История пуста</h3>
+        <p className={styles.emptyPanelText}>
+          Здесь появятся начисления за мероприятия, победы в турнирах и покупки
+          в магазине за баллы. Запишитесь на первое событие, чтобы открыть
+          баланс.
         </p>
+        <Link to="/events" className={styles.panelBtnSecondary}>
+          Заработать баллы
+        </Link>
       </div>
     );
   }
@@ -332,14 +628,19 @@ const PointsHistory = ({
         : filter === "expense"
           ? "списаний"
           : "операций";
-    const monthLabel = month !== "all" ? ` в ${monthValueToLabel(month)}` : "";
+    const monthLabel =
+      month !== "all"
+        ? month === "semester"
+          ? " в этом семестре"
+          : ` в ${monthKeyToLabel(month)}`
+        : "";
     return (
-      <div className={styles.emptyFilter}>
-        <h3 className={styles.emptyFilterTitle}>
+      <div className={styles.emptyPanel}>
+        <h3 className={styles.emptyPanelTitle}>
           Нет {filterLabel}
           {monthLabel}
         </h3>
-        <p className={styles.emptyFilterText}>
+        <p className={styles.emptyPanelText}>
           {filter === "expense"
             ? "Списаний за этот период не было — вы ещё не обменивали баллы в магазине."
             : filter === "income"
@@ -348,206 +649,120 @@ const PointsHistory = ({
         </p>
         <button
           type="button"
-          className={styles.emptyFilterReset}
+          className={styles.panelBtnPrimary}
           onClick={onResetFilters}
         >
           <Retry size={13} />
-          Сбросить фильтр
+          Сбросить фильтры
         </button>
       </div>
     );
   }
 
   return (
-    <div className={styles.historyWrap} ref={entranceRef}>
-      {/* Раскрытие всех деталей одной кнопкой (ревью: раньше максимум
-          одна строка была открыта одновременно). */}
-      <div className={styles.expandAllBar}>
-        <span className={styles.expandAllHint}>
-          {expandedIds.size > 0
-            ? `Открыто деталей: ${expandedIds.size} из ${visible.length}`
-            : "Нажмите на строку, чтобы увидеть детали"}
-        </span>
-        <button
-          type="button"
-          className={styles.expandAllBtn}
-          onClick={toggleAll}
-          aria-expanded={allOpen}
-        >
-          <ChevronDown
-            size={13}
-            className={allOpen ? styles.expandAllIconOpen : ""}
-          />
-          {allOpen ? "Свернуть все" : "Открыть все"}
-        </button>
-      </div>
-
-      {dayGroups.map((group) => (
-        <div key={group.key} className={styles.dayGroup}>
-          <div className={styles.dayHeader} role="heading" aria-level={2}>
-            <span className={styles.dayHeaderDate}>{group.dateStr}</span>
-            <span
-              className={`${styles.dayHeaderMeta} ${
-                group.daySum > 0
-                  ? styles.dayHeaderMetaPositive
-                  : group.daySum < 0
-                    ? styles.dayHeaderMetaNegative
-                    : ""
-              }`}
-            >
-              {group.daySum !== 0 && (
-                <>
-                  {group.daySum > 0 ? "+" : ""}
-                  {formatPoints(group.daySum)}{" "}
-                  {pluralizePoints(Math.abs(group.daySum))}
-                  {" · "}
-                </>
-              )}
-              {group.dayPhysSum > 0 && (
-                <span className={styles.dayHeaderMetaPhys}>
-                  физ-ра +{formatPoints(group.dayPhysSum)} ·{" "}
-                </span>
-              )}
-              {group.ops.length} {operationsWord(group.ops.length)}
-            </span>
-          </div>
-          <ul className={styles.opsList}>
-            {group.ops.map((item) => {
-              const points = Number(item.points) || 0;
-              const isPositive = points > 0;
-              const isZero = points === 0;
-              const isPhysEd = isPhysEdEntry(item);
-              /* Спека «Баллы» §2: «+зелёный / −нейтральный / возврат
-                 red-тон» — возврат средств красным, покупки без аларма */
-              const isRefund =
-                item.entryType === "refund" ||
-                /^возврат/i.test(item.reason || "");
-              const meta = getTypeMeta(item.reason, points, item.entryType);
-              const date = formatDate(item.createdAt);
-              const isOpen = expandedIds.has(item.id);
-              return (
-                <React.Fragment key={item.id}>
-                  <li
-                    className={`${styles.opRow} ${
-                      isPhysEd ? styles.opRowPhys : ""
-                    }`}
-                    role="button"
-                    tabIndex={0}
-                    aria-expanded={isOpen}
-                    aria-controls={`op-detail-${item.id}`}
-                    onClick={() => toggleExpand(item.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        toggleExpand(item.id);
-                      }
-                    }}
-                  >
-                    <div className={styles.opMeta}>
-                      <span className={styles.opType}>
-                        {meta.label}
-                        {isPhysEd && (
-                          <span className={styles.opTypeTag}>физ-ра</span>
-                        )}
-                      </span>
-                      <span className={styles.opReason}>
-                        {item.reason || "Операция"}
-                      </span>
-                    </div>
-                    {/* Колонка валюты: у физры — свой счётчик, у
-                        остальных — баланс клуба после операции. */}
-                    <div className={styles.opBalanceAfter}>
-                      {isPhysEd ? (
-                        <>
-                          <span className={styles.opBalanceAfterValue}>
-                            {formatPoints(item.physAfter)}
-                          </span>
-                          <span className={styles.opBalanceAfterLabel}>
-                            в зачёте физ-ры
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <span className={styles.opBalanceAfterValue}>
-                            {formatPoints(item.balanceAfter)}
-                          </span>
-                          <span className={styles.opBalanceAfterLabel}>
-                            баланс после
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    <span
-                      className={`${styles.opAmount} ${
-                        isRefund
-                          ? styles.opAmountRefund
-                          : isPositive
-                            ? styles.opAmountPositive
-                            : isZero
-                              ? styles.opAmountZero
-                              : styles.opAmountNegative
-                      }`}
-                    >
-                      {isPositive ? "+" : ""}
-                      {formatPoints(points)}
-                    </span>
-                    <span
-                      className={`${styles.opExpandBtn} ${
-                        isOpen ? styles.opExpandBtnOpen : ""
-                      }`}
-                      aria-hidden="true"
-                    >
-                      <ChevronDown size={14} />
-                    </span>
-                  </li>
-                  {/* Детали всегда в DOM: раскрытие — grid-template-rows,
-                      доступность — visibility (см. .opDetailClip). */}
-                  <li
-                    id={`op-detail-${item.id}`}
-                    className={styles.opDetail}
-                    data-open={isOpen ? "true" : "false"}
-                  >
-                    <div className={styles.opDetailClip}>
-                      <div className={styles.opDetailInner}>
-                        <div className={styles.opDetailCell}>
-                          <span className={styles.opDetailLabel}>Время</span>
-                          <span className={styles.opDetailValue}>
-                            {date.day} {date.month}, {date.time}
-                          </span>
-                        </div>
-                        <div className={styles.opDetailCell}>
-                          <span className={styles.opDetailLabel}>Тип</span>
-                          <span className={styles.opDetailValue}>
-                            {meta.label}
-                          </span>
-                        </div>
-                        <div className={styles.opDetailCell}>
-                          <span className={styles.opDetailLabel}>
-                            {isPhysEd ? "В зачёте физ-ры" : "Баланс после"}
-                          </span>
-                          <span className={styles.opDetailValue}>
-                            {isPhysEd
-                              ? `${formatPoints(item.physAfter)} ${pluralizePoints(item.physAfter)}`
-                              : `${formatPoints(item.balanceAfter)} ${pluralizePoints(item.balanceAfter)}`}
-                          </span>
-                        </div>
-                        <div className={styles.opDetailCell}>
-                          <span className={styles.opDetailLabel}>Операция</span>
-                          <span className={styles.opDetailValue}>
-                            №{item.id}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </li>
-                </React.Fragment>
-              );
-            })}
-          </ul>
+    <div className={styles.historyWrap}>
+      {/* Мини-тулбар раскрытия: живой счётчик + «Открыть все» (§6) */}
+      {expandableIds.length > 0 && (
+        <div className={styles.detailsBar}>
+          <span className={styles.detailsCounter} aria-live="polite">
+            Открыто деталей: {openCount} из {expandableIds.length}
+          </span>
+          <button
+            type="button"
+            className={styles.detailsBtn}
+            onClick={() =>
+              onSetExpandedIds?.(allOpen ? new Set() : new Set(expandableIds))
+            }
+          >
+            {allOpen ? "Свернуть все" : "Открыть все"}
+          </button>
         </div>
-      ))}
+      )}
 
-      {/* Кнопка «Загрузить ещё» — пагинация сохранена */}
+      {dayGroups.map((group, gi) => {
+        const groupMonth = group.key.slice(0, 7);
+        const prevMonth = gi > 0 ? dayGroups[gi - 1].key.slice(0, 7) : null;
+        const showMonthDivider = prevMonth !== groupMonth;
+        const rel = group.date ? relativeDayLabel(group.date) : null;
+        return (
+          <React.Fragment key={group.key}>
+            {showMonthDivider && (
+              <div className={styles.monthDivider} aria-hidden="true">
+                <span className={styles.monthDividerLabel}>
+                  {monthKeyToLabel(groupMonth)}
+                </span>
+              </div>
+            )}
+            <div className={styles.dayGroup}>
+              <div className={styles.dayHeader} role="heading" aria-level={3}>
+                <span className={styles.dayHeaderLeft}>
+                  <span className={styles.dayHeaderDate}>
+                    {group.date ? formatDayLabel(group.date) : "Без даты"}
+                  </span>
+                  {rel && <span className={styles.dayChip}>{rel}</span>}
+                </span>
+                <span className={styles.dayHeaderMeta}>
+                  <span
+                    className={`${styles.dayNet} ${
+                      group.daySum > 0
+                        ? styles.dayNetPositive
+                        : group.daySum < 0
+                          ? styles.dayNetNegative
+                          : ""
+                    }`}
+                  >
+                    {formatDelta(group.daySum)}
+                  </span>
+                  <span className={styles.dayHeaderCount}>
+                    · {group.ops.length} {operationsWord(group.ops.length)}
+                  </span>
+                </span>
+              </div>
+              <ul className={styles.opsList}>
+                {group.ops.map((item) => (
+                  <OperationRow
+                    key={item.id}
+                    item={item}
+                    mode={rowMode(item)}
+                    isOpen={expandedSet.has(item.id)}
+                    onToggle={toggleExpand}
+                    orderDetail={
+                      item.cls.order ? orderDetails[item.cls.order.id] : null
+                    }
+                  />
+                ))}
+              </ul>
+            </div>
+          </React.Fragment>
+        );
+      })}
+
+      {/* Pager + skeleton-строки при подгрузке (§6) */}
+      {loading && !initialLoad && (
+        <ul className={styles.opsList} aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <li key={`sk-${i}`} className={styles.opItem}>
+              <div className={styles.opRow}>
+                <span className={`${styles.skeleton} ${styles.opGlyph}`} />
+                <div className={styles.opMain}>
+                  <span
+                    className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineMedium}`}
+                  />
+                  <span
+                    className={`${styles.skeleton} ${styles.skeletonLine} ${styles.skeletonLineThin} ${styles.skeletonLineShort}`}
+                  />
+                </div>
+                <span
+                  className={`${styles.skeleton} ${styles.skeletonBalance}`}
+                />
+                <span
+                  className={`${styles.skeleton} ${styles.skeletonAmount}`}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
       {hasMore && (
         <button
           type="button"
@@ -561,42 +776,29 @@ const PointsHistory = ({
               Загрузка…
             </>
           ) : (
-            <>Загрузить ещё</>
+            <>Показать ещё {pageSize}</>
           )}
         </button>
       )}
 
-      {/* Конец фида — только когда загрузили всё */}
+      {/* Уровень 4: итоги диапазона — по текущему фильтру (§4) */}
       {!hasMore && visible.length > 0 && (
-        <div className={styles.historyEnd}>
-          <span className={styles.historyEndTitle}>История за всё время</span>
-          <div className={styles.historyEndStats}>
-            <span>
-              <span className={styles.historyEndStatsStrong}>
-                {totals.count.toLocaleString("ru-RU")}
-              </span>{" "}
-              {operationsWord(totals.count)}
+        <div className={styles.rangeTotals}>
+          <span className={styles.rangeTotalsLine}>
+            {rangeTotals.count.toLocaleString("ru-RU")}{" "}
+            {operationsWord(rangeTotals.count)} · заработано{" "}
+            <span className={styles.totalsPos}>
+              {formatDelta(rangeTotals.earned)}
+            </span>{" "}
+            · потрачено{" "}
+            <span className={styles.totalsNeg}>
+              {formatDelta(-rangeTotals.spent)}
             </span>
-            <span>
-              заработано{" "}
-              <span className={styles.historyEndStatsPositive}>
-                +{formatPoints(totals.earned)}
-              </span>
-            </span>
-            <span>
-              потрачено{" "}
-              <span className={styles.historyEndStatsNegative}>
-                −{formatPoints(totals.spent)}
-              </span>
-            </span>
-          </div>
-          {totals.physEd > 0 && (
-            <span className={styles.historyEndPhys}>
-              И ещё {formatPoints(totals.physEd)}{" "}
-              {pluralizePoints(totals.physEd)} начислено в зачёт по физкультуре
-              — они не входят в баланс баллов клуба.
-            </span>
-          )}
+          </span>
+          <span className={styles.rangeFootnote}>
+            Баллы клуба тратятся в магазине; бонус зачёта физ-ры идёт отдельным
+            кошельком на кафедру ФФК и не тратится.
+          </span>
         </div>
       )}
     </div>

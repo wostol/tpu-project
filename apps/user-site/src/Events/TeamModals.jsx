@@ -45,7 +45,8 @@ export const validateTeamName = (raw) => {
   return { ok: true, reason: null, name };
 };
 
-const isNotImplemented = (err) => /HTTP 40[45]/i.test(String(err?.message ?? ""));
+const isNotImplemented = (err) =>
+  /HTTP 40[45]/i.test(String(err?.message ?? ""));
 
 const NOT_IMPLEMENTED_TEXT =
   "Управление командой появится после обновления сервера.";
@@ -61,8 +62,20 @@ export const BtnSpinner = () => (
     fill="none"
     aria-hidden="true"
   >
-    <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" opacity="0.25" />
-    <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    <circle
+      cx="12"
+      cy="12"
+      r="9"
+      stroke="currentColor"
+      strokeWidth="3"
+      opacity="0.25"
+    />
+    <path
+      d="M21 12a9 9 0 0 0-9-9"
+      stroke="currentColor"
+      strokeWidth="3"
+      strokeLinecap="round"
+    />
   </svg>
 );
 
@@ -80,7 +93,9 @@ export const CreateTeamModal = ({
   const [error, setError] = useState(null);
   const [creating, setCreating] = useState(false);
 
-  // §6 DESIGN v2: validate on blur — ошибка под полем, живёт до исправления.
+  const check = validateTeamName(name);
+
+  // §6 DESIGN v3: validate on blur — ошибка под полем, живёт до исправления.
   const handleBlur = () => {
     if (name.trim() && !check.ok) setError(check.reason);
   };
@@ -92,8 +107,6 @@ export const CreateTeamModal = ({
       setCreating(false);
     }
   }, [isOpen]);
-
-  const check = validateTeamName(name);
   const errorId = "create-team-error";
   const hintId = "create-team-hint";
 
@@ -117,7 +130,11 @@ export const CreateTeamModal = ({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={creating ? () => {} : onClose} title="Создать команду">
+    <Modal
+      isOpen={isOpen}
+      onClose={creating ? () => {} : onClose}
+      title="Создать команду"
+    >
       <form
         className={styles.form}
         onSubmit={(e) => {
@@ -232,7 +249,9 @@ export const ManageTeamModal = ({
     } catch (err) {
       notify(
         "Не получилось",
-        isNotImplemented(err) ? NOT_IMPLEMENTED_TEXT : friendlyError(err, failText),
+        isNotImplemented(err)
+          ? NOT_IMPLEMENTED_TEXT
+          : friendlyError(err, failText),
         { variant: "error" },
       );
     } finally {
@@ -242,43 +261,63 @@ export const ManageTeamModal = ({
 
   const saveName = () => {
     if (!nameCheck.ok) return;
-    return runUpdate({ name: nameCheck.name }, {
-      setFlag: setSavingName,
-      failText: "Не удалось переименовать команду.",
-      onOk: () => notify("Название обновлено", `Теперь команда называется «${nameCheck.name}»`),
-    });
+    return runUpdate(
+      { name: nameCheck.name },
+      {
+        setFlag: setSavingName,
+        failText: "Не удалось переименовать команду.",
+        onOk: () =>
+          notify(
+            "Название обновлено",
+            `Теперь команда называется «${nameCheck.name}»`,
+          ),
+      },
+    );
   };
 
   const toggleRecruitment = () =>
-    runUpdate({ isOpen: !recruitmentOpen }, {
-      setFlag: setSavingOpen,
-      failText: "Не удалось изменить набор.",
-      onOk: () =>
-        notify(
-          recruitmentOpen ? "Набор закрыт" : "Набор открыт",
-          recruitmentOpen
-            ? "Новые заявки не принимаются"
-            : "Команда снова видна для записи",
-          { variant: "info" },
-        ),
-    });
+    runUpdate(
+      { isOpen: !recruitmentOpen },
+      {
+        setFlag: setSavingOpen,
+        failText: "Не удалось изменить набор.",
+        onOk: () =>
+          notify(
+            recruitmentOpen ? "Набор закрыт" : "Набор открыт",
+            recruitmentOpen
+              ? "Новые заявки не принимаются"
+              : "Команда снова видна для записи",
+            { variant: "info" },
+          ),
+      },
+    );
 
   const transferCaptaincy = () => {
     if (!transferId) return;
-    const target = approved.find((m) => String(m.userId) === String(transferId));
-    return runUpdate({ captainId: transferId }, {
-      setFlag: setSavingTransfer,
-      failText: "Не удалось передать капитанство.",
-      onOk: () => {
-        notify("Капитанство передано", `${target?.userName ?? "Участник"} теперь капитан`);
-        onClose?.();
+    const target = approved.find(
+      (m) => String(m.userId) === String(transferId),
+    );
+    return runUpdate(
+      { captainId: transferId },
+      {
+        setFlag: setSavingTransfer,
+        failText: "Не удалось передать капитанство.",
+        onOk: () => {
+          notify(
+            "Капитанство передано",
+            `${target?.userName ?? "Участник"} теперь капитан`,
+          );
+          onClose?.();
+        },
       },
-    });
+    );
   };
 
   const removeMember = async (member) => {
     try {
-      await teamsStore.getState().decideMember(team.id, member.userId, "reject");
+      await teamsStore
+        .getState()
+        .decideMember(team.id, member.userId, "reject");
       onChanged?.();
       notify("Участник удалён", member.userName, {
         variant: "info",
@@ -293,7 +332,9 @@ export const ManageTeamModal = ({
               onChanged?.();
               notify("Участник возвращён", member.userName);
             } catch (err) {
-              notify("Не удалось вернуть", friendlyError(err), { variant: "error" });
+              notify("Не удалось вернуть", friendlyError(err), {
+                variant: "error",
+              });
             }
           },
         },
@@ -307,14 +348,18 @@ export const ManageTeamModal = ({
     setDisbanding(true);
     try {
       await teamsStore.getState().leaveTeam(team.id); // капитан = роспуск
-      notify("Команда расформирована", disbandReason.trim() || "Состав и заявки удалены", {
-        variant: "info",
-        duration: 7000,
-      });
+      notify(
+        "Команда расформирована",
+        disbandReason.trim() ||
+          "Состав распущен, записи участников на мероприятие отменены",
+        { variant: "info", duration: 7000 },
+      );
       onDisbanded?.();
       onClose?.();
     } catch (err) {
-      notify("Не удалось расформировать", friendlyError(err), { variant: "error" });
+      notify("Не удалось расформировать", friendlyError(err), {
+        variant: "error",
+      });
     } finally {
       setDisbanding(false);
     }
@@ -391,15 +436,24 @@ export const ManageTeamModal = ({
             Состав
             <span className={styles.manageCount}>
               <span className="tnum">{approved.length}</span>
-              {maxSize ? <> из <span className="tnum">{maxSize}</span></> : null}
+              {maxSize ? (
+                <>
+                  {" "}
+                  из <span className="tnum">{maxSize}</span>
+                </>
+              ) : null}
             </span>
           </h3>
           <ul className={styles.memberList} role="list">
             {approved.map((m) => (
               <li key={m.id} className={styles.memberRow}>
-                <span className={`${styles.memberName} ${m.isCaptain ? styles.memberCaptain : ""}`}>
+                <span
+                  className={`${styles.memberName} ${m.isCaptain ? styles.memberCaptain : ""}`}
+                >
                   {m.userName}
-                  {m.isCaptain && <span className={styles.captainTag}>капитан</span>}
+                  {m.isCaptain && (
+                    <span className={styles.captainTag}>капитан</span>
+                  )}
                 </span>
                 {!m.isCaptain && (
                   <button
@@ -439,9 +493,14 @@ export const ManageTeamModal = ({
                             .getState()
                             .decideMember(team.id, m.userId, "approve");
                           onChanged?.();
-                          notify("Участник одобрен", `${m.userName} записан на мероприятие`);
+                          notify(
+                            "Участник одобрен",
+                            `${m.userName} записан на мероприятие`,
+                          );
                         } catch (err) {
-                          notify("Не удалось одобрить", friendlyError(err), { variant: "error" });
+                          notify("Не удалось одобрить", friendlyError(err), {
+                            variant: "error",
+                          });
                         }
                       }}
                     >
@@ -496,7 +555,9 @@ export const ManageTeamModal = ({
         )}
 
         {/* Расформировать — destructive confirm с причиной (§4 ТЗ) */}
-        <section className={`${styles.manageBlock} ${styles.manageBlockDanger}`}>
+        <section
+          className={`${styles.manageBlock} ${styles.manageBlockDanger}`}
+        >
           {!confirmDisband ? (
             <button
               type="button"
@@ -507,10 +568,14 @@ export const ManageTeamModal = ({
               Расформировать команду
             </button>
           ) : (
-            <div className={styles.disbandConfirm} role="group" aria-label="Подтверждение роспуска">
+            <div
+              className={styles.disbandConfirm}
+              role="group"
+              aria-label="Подтверждение роспуска"
+            >
               <p className={styles.disbandText}>
-                Команда будет удалена, регистрации участников — отменены.
-                Действие необратимо.
+                Команда будет удалена, записи всех участников на мероприятие —
+                отменены (включая вашу, капитан). Действие необратимо.
               </p>
               <label className={styles.fieldLabel} htmlFor="disband-reason">
                 Причина (для участников)

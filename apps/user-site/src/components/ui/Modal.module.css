@@ -11,7 +11,7 @@
   justify-content: center;
   padding: var(--space-md, 16px);
   background: rgba(0, 0, 0, 0.5); /* §2.5: scrim — легальная роль чёрного */
-  animation: fade-in 150ms var(--motion-curve, ease-out) both;
+  animation: fade-in 150ms var(--ease-out-quart) both;
 }
 
 .dialog {
@@ -19,11 +19,11 @@
   flex-direction: column;
   width: min(620px, 100%);
   max-height: min(82dvh, 720px);
-  background: var(--ink-1, #fbfcfb);
-  border: var(--rule-hair, 0.5px) solid var(--ink-7, #bcc6c2);
-  border-radius: var(--r-card, 12px);
-  box-shadow: var(--elev-modal, 0 6px 8px -4px rgba(27, 36, 31, 0.2));
-  animation: pop-in 240ms var(--motion-curve, ease-out) both;
+  background: var(--surface-panel);
+  border: var(--rule-hair) solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--elevation-modal);
+  animation: pop-in 240ms var(--ease-out-quart) both;
 }
 
 .dialogConfirm {
@@ -48,7 +48,7 @@
   font-size: 24px;
   line-height: 32px; /* §3: пара 24/32 */
   font-weight: var(--weight-bold, 700);
-  color: var(--ink-12, #1b241f);
+  color: var(--ink-12);
   overflow-wrap: break-word;
 }
 
@@ -61,21 +61,22 @@
   height: 32px; /* §6: compact 32 */
   margin: -4px -8px 0 0;
   border: none;
-  border-radius: var(--r-control, 8px);
+  border-radius: var(--radius-control);
   background: transparent;
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
   cursor: pointer;
-  transition: background 150ms var(--motion-curve, ease-out),
-    color 150ms var(--motion-curve, ease-out);
+  transition:
+    background 150ms var(--ease-out-quart),
+    color 150ms var(--ease-out-quart);
 }
 
 .close:hover {
-  background: var(--ink-3, #ecf0ed);
-  color: var(--ink-12, #1b241f);
+  background: var(--surface-well);
+  color: var(--ink-12);
 }
 
 .close:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -102,9 +103,9 @@
     width: 100%;
     max-width: 100%;
     max-height: 90dvh;
-    border-radius: var(--r-sheet, 14px) var(--r-sheet, 14px) 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     border-bottom: none;
-    animation: sheet-up 320ms var(--motion-curve, ease-out) both;
+    animation: sheet-up 320ms var(--ease-out-quart) both;
   }
 
   .grab {
@@ -113,8 +114,8 @@
     width: 44px;
     height: 4px;
     margin: var(--space-xs, 8px) auto var(--space-2xs, 4px);
-    border-radius: var(--radius-pill, 999px);
-    background: var(--ink-6, #c9d3cf);
+    border-radius: var(--radius-pill);
+    background: var(--line-soft);
   }
 
   .head {

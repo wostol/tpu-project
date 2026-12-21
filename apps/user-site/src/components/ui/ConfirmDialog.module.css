@@ -1,117 +1,150 @@
-.overlay {
-  position: fixed;
-  inset: 0;
-  background-color: rgba(0, 16, 34, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 16px;
-}
+/* ConfirmDialog.module.css — confirm 460px на примитиве Dialog.
+   Заголовок/лид/толщину несёт Dialog; здесь — сообщение 16/24 ink-11,
+   кнопки (secondary «Отмена» + solid confirm) и состояния §6.
+   Токены tokens.css v3.1.1; кегли наследуются через переменные
+   --d-fs-… и --d-lh-… (объявлены в Dialog.module.css на .dialog
+   и каскадом доходят сюда). */
 
-.noScroll {
-  overflow: hidden !important;
-  height: 100%;
-  width: 100%;
-}
-
-.dialog {
-  background: #ffffff;
-  border-radius: 12px;
-  padding: 24px;
-  max-width: 420px;
-  width: 100%;
-  box-shadow: 0 18px 48px rgba(0, 16, 34, 0.28);
-  font-family:
-    "Kontora",
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
-}
-
-.dialog:focus-visible {
-  outline: 2px solid #28be46;
-  outline-offset: 2px;
-}
-
-.title {
-  margin: 0 0 12px;
-  font-size: 19px;
-  font-weight: 700;
-  color: #001d3a;
-}
-
-/* F43: pre-line — переносы строк в сообщении сохраняются
-   (диалог оплаты: состав заказа построчно). */
 .message {
-  margin: 0 0 24px;
-  font-size: 15px;
-  color: rgba(0, 29, 58, 0.86);
-  line-height: 1.5;
-  white-space: pre-line;
+  margin: 0 0 var(--space-lg, 24px);
+  font-family: var(--font-body);
+  font-size: var(--d-fs-md, 16px);
+  line-height: var(--d-lh-md, 24px);
+  color: var(--ink-11);
+  white-space: pre-line; /* F43: переносы «\n» в сообщении */
+  overflow-wrap: break-word;
 }
 
 .actions {
   display: flex;
-  gap: 12px;
+  gap: var(--space-xs, 8px);
   justify-content: flex-end;
 }
 
+/* ── Кнопки ────────────────────────────────────────────────────────── */
+
 .btn {
-  padding: 11px 20px;
-  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2xs, 4px);
+  min-height: 40px;
+  padding: 8px 16px;
   border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
+  border-radius: var(--radius-control, 6px);
+  font-family: var(--font-body);
+  font-size: var(--d-fs-sm, 14px);
+  line-height: 20px;
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: -0.01em; /* §3: button labels */
   cursor: pointer;
   transition:
-    background-color 0.2s ease,
-    color 0.2s ease;
+    background-color var(--dur-hover, 150ms) var(--ease-out-quart),
+    color var(--dur-hover, 150ms) var(--ease-out-quart),
+    transform var(--dur-press, 150ms) var(--ease-out-quart);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97); /* §5: press */
 }
 
 .btn:focus-visible {
-  outline: 2px solid #28be46;
-  outline-offset: 2px;
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
 }
 
-.btnCancel {
-  background: rgba(11, 31, 51, 0.06);
-  color: #001d3a;
-}
-
-.btnCancel:hover {
-  background: rgba(11, 31, 51, 0.12);
-}
-
-/* destructive=true — необратимое действие (отмена заказа, выход);
- * обычное подтверждение — фирменный navy. */
-.btnConfirm {
-  background: #003465;
-  color: #ffffff;
-}
-
-.btnConfirm:hover {
-  background: #002a52;
-}
-
-.dialogDestructive .btnConfirm {
-  background: #d64545;
-  color: #ffffff;
-}
-
-.dialogDestructive .btnConfirm:hover {
-  background: #b93838;
-}
-
+/* Disabled без opacity (§6): well-заливка + ink-10 + not-allowed. */
 .btn:disabled {
-  opacity: 0.6;
+  background: var(--surface-well);
+  color: var(--ink-10);
   cursor: not-allowed;
 }
 
-@media (prefers-reduced-motion: reduce) {
+/* Отмена — secondary: нейтральная well-заливка, не спорит с confirm. */
+.cancel {
+  background: var(--surface-well);
+  color: var(--ink-12);
+}
+
+.cancel:disabled {
+  background: var(--surface-well);
+  color: var(--ink-10);
+}
+
+/* Подтверждение — navy (вариант A §2.5): primary вне destructive. */
+.confirmBrand {
+  background: var(--brand-fill);
+  color: var(--color-on-brand);
+}
+
+.confirmBrand:disabled {
+  background: var(--surface-well);
+  color: var(--ink-10);
+}
+
+/* D3 (§2.7): единственная красная solid-кнопка интерфейса — только
+   внутри confirm-диалога. --danger-fill-strong держит белый текст
+   ≥4.5 в обеих темах (light 5.48 / dark 4.57). */
+.confirmDanger {
+  background: var(--danger-fill-strong);
+  color: var(--color-on-brand);
+}
+
+.confirmDanger:disabled {
+  background: var(--surface-well);
+  color: var(--ink-10);
+}
+
+/* ── Спиннер в кнопке (loading = spinner в той же кнопке, §6) ──────── */
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: var(--radius-pill, 999px);
+  animation: cdSpin 0.8s linear infinite; /* linear разрешён спиннеру §5 */
+}
+
+@keyframes cdSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── Hover: только цветом и только на точных указателях (§5) ───────── */
+
+@media (hover: hover) {
+  .cancel:hover:not(:disabled) {
+    background: var(--surface-well-focus);
+  }
+
+  .confirmBrand:hover:not(:disabled) {
+    background: var(--brand-fill-hover);
+  }
+
+  .confirmDanger:hover:not(:disabled) {
+    background: var(--danger-fill-strong-hover);
+  }
+}
+
+/* ── Телефон (§8): кнопки в столбик, цели 44pt ─────────────────────── */
+
+@media (max-width: 767px) {
+  .actions {
+    flex-direction: column-reverse; /* confirm сверху, отмена ниже */
+  }
+
   .btn {
-    transition: none;
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .btn:active:not(:disabled) {
+    transition-duration: 0.01ms;
   }
 }

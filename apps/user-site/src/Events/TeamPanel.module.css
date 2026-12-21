@@ -30,7 +30,8 @@
   font-size: 24px;
   line-height: 32px;
   font-weight: var(--weight-bold, 700);
-  color: var(--ink-12, #1b241f);
+  /* H2 ≥20px — ink-13 (DESIGN v3 §2.5: чёрный — опора иерархии). */
+  color: var(--ink-13);
 }
 
 /* Счётчик-бейдж: live polite, tabular-nums. */
@@ -38,10 +39,10 @@
   display: inline-flex;
   align-items: center;
   padding: 2px 10px;
-  border: var(--rule-hair, 0.5px) solid var(--identity-line, #94aabe);
-  border-radius: var(--radius-pill, 999px);
-  background: var(--identity-tint, #ccd6e0);
-  color: var(--identity-text, #003466);
+  border: var(--rule-hair, 0.5px) solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--brand-tint);
+  color: var(--brand-ink);
   font-size: 13px;
   line-height: 20px;
   font-weight: var(--weight-bold, 700);
@@ -52,7 +53,7 @@
   margin: 0;
   font-size: 13px;
   line-height: 20px;
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
 }
 
 /* ─── Инфо-панель solo-пула (identity-tint) ────────────────────────── */
@@ -60,12 +61,12 @@
 .soloPanel {
   margin: 0 0 var(--space-sm, 12px);
   padding: 10px 14px;
-  border: var(--rule-hair, 0.5px) solid var(--identity-line, #94aabe);
-  border-radius: var(--r-surface, 8px);
-  background: var(--identity-tint, #ccd6e0);
+  border: var(--rule-hair, 0.5px) solid var(--line-strong);
+  border-radius: var(--radius-surface);
+  background: var(--brand-tint);
   font-size: 14px;
   line-height: 21px;
-  color: var(--ink-12, #1b241f);
+  color: var(--ink-12);
 }
 
 /* ─── Кнопки (общие) ───────────────────────────────────────────────── */
@@ -77,7 +78,7 @@
   gap: 6px;
   min-height: 40px;
   padding: 8px 14px;
-  border-radius: var(--r-control, 6px);
+  border-radius: var(--radius-control);
   font-family: var(--font-body, "Kontora", sans-serif);
   font-size: 14px;
   line-height: 20px;
@@ -86,10 +87,10 @@
   cursor: pointer;
   white-space: nowrap;
   transition:
-    background 150ms var(--motion-curve, ease-out),
-    color 150ms var(--motion-curve, ease-out),
-    border-color 150ms var(--motion-curve, ease-out),
-    transform 150ms var(--motion-curve, ease-out);
+    background 150ms var(--ease-out-quart),
+    color 150ms var(--ease-out-quart),
+    border-color 150ms var(--ease-out-quart),
+    transform 150ms var(--ease-out-quart);
 }
 
 .btn:active:not(:disabled) {
@@ -97,72 +98,74 @@
 }
 
 .btn:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 .btn:disabled {
-  background: var(--ink-3, #ecf0ed);
-  border-color: var(--ink-3, #ecf0ed);
-  color: var(--ink-10, #616c68);
+  background: var(--surface-well);
+  border-color: var(--surface-well);
+  color: var(--ink-10);
   cursor: not-allowed;
 }
 
 /* Secondary outline navy — «Создать команду», «Вступить», «Управлять». */
 .btnOutline,
 .btnSecondary {
-  border: var(--rule-hair, 0.5px) solid var(--identity-solid, #003466);
+  border: var(--rule-hair, 0.5px) solid var(--brand-fill);
   background: transparent;
-  color: var(--identity-text, #003466);
+  color: var(--brand-ink);
 }
 
 .btnOutline:hover:not(:disabled),
 .btnSecondary:hover:not(:disabled) {
-  background: var(--identity-tint, #ccd6e0);
+  background: var(--brand-tint);
 }
 
 /* Primary — только внутри модалки (на странице залитая CTA живёт в рельсе). */
 .btnPrimary {
   border: none;
-  background: var(--identity-solid, #003466);
-  color: var(--color-on-brand, #ffffff);
-  box-shadow: var(--elev-button, 0 1px 2px rgba(27, 36, 31, 0.12));
+  background: var(--brand-fill);
+  color: var(--color-on-brand);
+  box-shadow: var(--elevation-button);
 }
 
 .btnPrimary:hover:not(:disabled) {
-  background: var(--color-brand-hover, #00244a);
+  background: var(--brand-fill-hover);
 }
 
 .btnGhost {
   border: none;
   background: transparent;
-  color: var(--ink-11, #4a5551);
+  color: var(--ink-11);
 }
 
 .btnGhost:hover:not(:disabled) {
-  background: var(--ink-3, #ecf0ed);
-  color: var(--ink-12, #1b241f);
+  background: var(--surface-well);
+  color: var(--ink-12);
 }
 
 /* Destructive: ghost с красным текстом; solid red — только в confirm. */
 .btnDangerGhost {
   border: none;
   background: transparent;
-  color: var(--danger-text, #9b2c2c);
+  color: var(--danger-ink);
 }
 
 .btnDangerGhost:hover:not(:disabled) {
-  background: var(--danger-tint, #f7dada);
+  background: var(--danger-tint);
 }
 
+/* D3 (§2.7): единственная красная solid-кнопка — confirm роспуска.
+   --danger-fill-strong держит белый текст ≥4.5 в обеих темах. */
 .btnDanger {
   border: none;
-  background: var(--danger-solid, #d64545);
-  color: #ffffff;
+  background: var(--danger-fill-strong);
+  color: var(--color-on-brand);
 }
 
 .btnDanger:hover:not(:disabled) {
-  background: var(--danger-text, #9b2c2c);
+  background: var(--danger-fill-strong-hover);
 }
 
 .btnSpinner {
@@ -182,17 +185,18 @@
   gap: var(--space-sm, 12px);
 }
 
+/* Скелетон — токены §6.9: авто-флип в тёмной теме, шиммер 1.4s. */
 .skeleton {
   height: 96px;
-  border-radius: var(--r-card, 12px);
+  border-radius: var(--radius-card);
   background: linear-gradient(
     90deg,
-    var(--ink-3, #ecf0ed) 25%,
-    var(--ink-5, #dbe3df) 50%,
-    var(--ink-3, #ecf0ed) 75%
+    var(--skeleton-from) 25%,
+    var(--skeleton-to) 50%,
+    var(--skeleton-from) 75%
   );
   background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
+  animation: shimmer var(--skeleton-duration, 1.4s) ease-in-out infinite;
 }
 
 @keyframes shimmer {
@@ -206,8 +210,8 @@
   justify-items: start;
   gap: 6px;
   padding: var(--space-lg, 24px);
-  border: var(--rule-hair, 0.5px) dashed var(--ink-7, #bcc6c2);
-  border-radius: var(--r-card, 12px);
+  border: var(--rule-hair, 0.5px) dashed var(--line);
+  border-radius: var(--radius-card);
 }
 
 .emptyTitle {
@@ -215,14 +219,14 @@
   font-size: 16px;
   line-height: 24px;
   font-weight: var(--weight-bold, 700);
-  color: var(--ink-12, #1b241f);
+  color: var(--ink-12);
 }
 
 .emptyText {
   margin: 0 0 10px;
   font-size: 14px;
   line-height: 21px;
-  color: var(--ink-11, #4a5551);
+  color: var(--ink-11);
   max-width: 48ch;
 }
 
@@ -234,15 +238,15 @@
 }
 
 .teamCard {
-  background: var(--ink-1, #fbfcfb);
-  border: var(--rule-hair, 0.5px) solid var(--ink-7, #bcc6c2);
-  border-radius: var(--r-card, 12px);
+  background: var(--surface-panel);
+  border: var(--rule-hair, 0.5px) solid var(--line);
+  border-radius: var(--radius-card);
   padding: 16px;
 }
 
 .teamMine {
-  border-color: var(--identity-line, #94aabe);
-  box-shadow: 0 0 0 1px var(--identity-tint, #ccd6e0);
+  border-color: var(--line-strong);
+  box-shadow: 0 0 0 1px var(--brand-tint);
 }
 
 .teamHead {
@@ -269,7 +273,7 @@
   font-size: 16px;
   line-height: 24px;
   font-weight: var(--weight-bold, 700);
-  color: var(--ink-12, #1b241f);
+  color: var(--ink-12);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -282,37 +286,37 @@
   display: inline-flex;
   align-items: center;
   padding: 2px 10px;
-  border-radius: var(--radius-pill, 999px);
+  border-radius: var(--radius-pill);
   font-size: 13px;
   line-height: 20px;
   font-weight: var(--weight-bold, 700);
 }
 
 .stateOpen {
-  background: var(--success-tint, #d4f2da);
-  color: var(--success-text, #156525);
+  background: var(--success-tint);
+  color: var(--success-ink);
 }
 
 .stateMine {
-  background: var(--identity-tint, #ccd6e0);
-  color: var(--identity-text, #003466);
+  background: var(--brand-tint);
+  color: var(--brand-ink);
 }
 
 .stateWait {
-  background: var(--warning-tint, #fdf6e7);
-  color: var(--warning-text, #6b4f0e);
+  background: var(--warning-tint);
+  color: var(--warning-ink);
 }
 
 .stateMuted {
-  background: var(--ink-3, #ecf0ed);
-  color: var(--ink-10, #616c68);
+  background: var(--surface-well);
+  color: var(--ink-10);
 }
 
 .teamMeta {
   margin: 0 0 8px;
   font-size: 13px;
   line-height: 20px;
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
 }
 
 .teamMeta span {
@@ -335,27 +339,27 @@
   font-size: 13px;
   line-height: 20px;
   font-weight: var(--weight-bold, 700);
-  color: var(--ink-12, #1b241f);
+  color: var(--ink-12);
   font-variant-numeric: tabular-nums;
 }
 
 .capacityOf {
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
 }
 
 .capacityBar {
   flex: 1;
   height: 6px;
-  border-radius: var(--radius-pill, 999px);
-  background: var(--ink-3, #ecf0ed);
+  border-radius: var(--radius-pill);
+  background: var(--surface-well);
   overflow: hidden;
 }
 
 .capacityFill {
   display: block;
   height: 100%;
-  border-radius: var(--radius-pill, 999px);
-  background: var(--identity-solid, #003466);
+  border-radius: var(--radius-pill);
+  background: var(--brand-fill);
 }
 
 .teamActions {
@@ -365,7 +369,8 @@
   gap: var(--space-xs, 8px);
 }
 
-/* Бейдж заявок на кнопке «Управлять». */
+/* Бейдж заявок на кнопке «Управлять» — счётчик к действию (§6.7):
+   brand-fill + on-brand + tabular-nums. */
 .requestBadge {
   display: inline-flex;
   align-items: center;
@@ -373,9 +378,9 @@
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
-  border-radius: var(--radius-pill, 999px);
-  background: var(--success-tint, #d4f2da);
-  color: var(--success-text, #156525);
+  border-radius: var(--radius-pill);
+  background: var(--brand-fill);
+  color: var(--color-on-brand);
   font-size: 13px;
   line-height: 20px;
   font-weight: var(--weight-bold, 700);
@@ -389,7 +394,7 @@
   gap: 6px;
   margin-top: var(--space-sm, 12px);
   padding-top: var(--space-sm, 12px);
-  border-top: var(--rule-hair, 0.5px) solid var(--ink-6, #c9d3cf);
+  border-top: var(--rule-hair, 0.5px) solid var(--line-soft);
 }
 
 .memberTag {
@@ -398,9 +403,9 @@
   gap: 6px;
   max-width: 220px;
   padding: 3px 10px;
-  border-radius: var(--radius-pill, 999px);
-  background: var(--ink-3, #ecf0ed);
-  color: var(--ink-12, #1b241f);
+  border-radius: var(--radius-pill);
+  background: var(--surface-well);
+  color: var(--ink-12);
   font-size: 13px;
   line-height: 20px;
   font-weight: var(--weight-bold, 700);
@@ -414,15 +419,15 @@
 }
 
 .memberCaptain {
-  background: var(--identity-tint, #ccd6e0);
-  color: var(--identity-text, #003466);
+  background: var(--brand-tint);
+  color: var(--brand-ink);
 }
 
 .tagRole {
   flex: none;
   font-size: 13px;
   line-height: 20px;
-  color: var(--identity-text, #003466);
+  color: var(--brand-ink);
 }
 
 .rosterMore {
@@ -433,14 +438,14 @@
   font-size: 13px;
   line-height: 20px;
   font-weight: var(--weight-bold, 700);
-  color: var(--identity-text, #003466);
+  color: var(--brand-ink);
   text-decoration: underline;
   text-underline-offset: 0.16em;
   cursor: pointer;
 }
 
 .rosterMore:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -449,25 +454,25 @@
   margin-top: var(--space-sm, 12px);
   width: 100%;
   min-height: 40px;
-  border: var(--rule-hair, 0.5px) solid var(--ink-7, #bcc6c2);
-  border-radius: var(--r-control, 6px);
-  background: var(--ink-1, #fbfcfb);
+  border: var(--rule-hair, 0.5px) solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-panel);
   font-family: var(--font-body, "Kontora", sans-serif);
   font-size: 14px;
   line-height: 20px;
   font-weight: var(--weight-bold, 700);
-  color: var(--ink-11, #4a5551);
+  color: var(--ink-11);
   cursor: pointer;
   font-variant-numeric: tabular-nums;
-  transition: background 150ms var(--motion-curve, ease-out);
+  transition: background 150ms var(--ease-out-quart);
 }
 
 .showAll:hover {
-  background: var(--ink-3, #ecf0ed);
+  background: var(--surface-well);
 }
 
 .showAll:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -482,7 +487,7 @@
   font-size: 13px;
   line-height: 20px;
   font-weight: var(--weight-bold, 700);
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
 }
 
 .wellInput,
@@ -490,25 +495,25 @@
 .wellTextarea {
   width: 100%;
   border: none;
-  border-radius: var(--r-control, 6px);
-  background: var(--ink-3, #ecf0ed);
+  border-radius: var(--radius-control);
+  background: var(--surface-well);
   padding: 10px 12px;
   font-family: var(--font-body, "Kontora", sans-serif);
   font-size: 14px;
   line-height: 21px;
-  color: var(--ink-12, #1b241f);
+  color: var(--ink-12);
 }
 
 .wellInput:focus-visible,
 .wellSelect:focus-visible,
 .wellTextarea:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  background: var(--ink-4, #e4eae6);
+  background: var(--surface-well-focus);
 }
 
 .wellInputError {
-  box-shadow: 0 0 0 1px var(--danger-text, #9b2c2c);
+  box-shadow: 0 0 0 1px var(--danger-ink);
 }
 
 .wellTextarea {
@@ -529,14 +534,14 @@
   margin: 0;
   font-size: 13px;
   line-height: 20px;
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
 }
 
 .fieldError {
   margin: 0;
   font-size: 13px;
   line-height: 20px;
-  color: var(--danger-text, #9b2c2c);
+  color: var(--danger-ink);
 }
 
 .formFooter {
@@ -566,14 +571,14 @@
   font-size: 16px;
   line-height: 24px;
   font-weight: var(--weight-bold, 700);
-  color: var(--ink-12, #1b241f);
+  color: var(--ink-12);
 }
 
 .manageCount {
   padding: 1px 8px;
-  border-radius: var(--radius-pill, 999px);
-  background: var(--ink-3, #ecf0ed);
-  color: var(--ink-10, #616c68);
+  border-radius: var(--radius-pill);
+  background: var(--surface-well);
+  color: var(--ink-10);
   font-size: 13px;
   line-height: 20px;
   font-weight: var(--weight-bold, 700);
@@ -591,8 +596,8 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  border: var(--rule-hair, 0.5px) solid var(--ink-6, #c9d3cf);
-  border-radius: var(--r-surface, 8px);
+  border: var(--rule-hair, 0.5px) solid var(--line-soft);
+  border-radius: var(--radius-surface);
   overflow: hidden;
 }
 
@@ -602,8 +607,8 @@
   justify-content: space-between;
   gap: var(--space-sm, 12px);
   padding: 8px 12px;
-  background: var(--ink-1, #fbfcfb);
-  border-bottom: var(--rule-hair, 0.5px) solid var(--ink-6, #c9d3cf);
+  background: var(--surface-panel);
+  border-bottom: var(--rule-hair, 0.5px) solid var(--line-soft);
 }
 
 .memberRow:last-child {
@@ -618,7 +623,7 @@
   font-size: 14px;
   line-height: 21px;
   font-weight: var(--weight-bold, 700);
-  color: var(--ink-12, #1b241f);
+  color: var(--ink-12);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -627,9 +632,9 @@
 .captainTag {
   flex: none;
   padding: 1px 8px;
-  border-radius: var(--radius-pill, 999px);
-  background: var(--identity-tint, #ccd6e0);
-  color: var(--identity-text, #003466);
+  border-radius: var(--radius-pill);
+  background: var(--brand-tint);
+  color: var(--brand-ink);
   font-size: 13px;
   line-height: 20px;
 }
@@ -643,18 +648,18 @@
   font-size: 13px;
   line-height: 20px;
   font-weight: var(--weight-bold, 700);
-  color: var(--danger-text, #9b2c2c);
+  color: var(--danger-ink);
   cursor: pointer;
-  border-radius: var(--r-control, 6px);
-  transition: background 150ms var(--motion-curve, ease-out);
+  border-radius: var(--radius-control);
+  transition: background 150ms var(--ease-out-quart);
 }
 
 .memberRemove:hover {
-  background: var(--danger-tint, #f7dada);
+  background: var(--danger-tint);
 }
 
 .memberRemove:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -691,9 +696,9 @@
   position: relative;
   width: 44px;
   height: 24px;
-  border-radius: var(--radius-pill, 999px);
-  background: var(--ink-5, #dbe3df);
-  transition: background 150ms var(--motion-curve, ease-out);
+  border-radius: var(--radius-pill);
+  background: var(--ink-5);
+  transition: background 150ms var(--ease-out-quart);
 }
 
 .switchThumb {
@@ -703,13 +708,13 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: var(--ink-1, #fbfcfb);
-  box-shadow: var(--elev-button, 0 1px 2px rgba(27, 36, 31, 0.12));
-  transition: transform 150ms var(--motion-curve, ease-out);
+  background: var(--surface-panel);
+  box-shadow: var(--elevation-button);
+  transition: transform 150ms var(--ease-out-quart);
 }
 
 .switchInput:checked + .switchTrack {
-  background: var(--identity-solid, #003466);
+  background: var(--brand-fill);
 }
 
 .switchInput:checked + .switchTrack .switchThumb {
@@ -717,24 +722,24 @@
 }
 
 .switchInput:focus-visible + .switchTrack {
-  outline: 2px solid var(--focus-ring, #616c68);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 .switchInput:disabled + .switchTrack {
-  background: var(--ink-3, #ecf0ed);
+  background: var(--surface-well);
   cursor: not-allowed;
 }
 
 .switchText {
   font-size: 14px;
   line-height: 21px;
-  color: var(--ink-11, #4a5551);
+  color: var(--ink-11);
 }
 
 /* Расформирование — destructive confirm с причиной. */
 .manageBlockDanger {
-  border-top: var(--rule-hair, 0.5px) solid var(--ink-6, #c9d3cf);
+  border-top: var(--rule-hair, 0.5px) solid var(--line-soft);
   padding-top: var(--space-lg, 24px);
 }
 
@@ -747,7 +752,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 21px;
-  color: var(--danger-text, #9b2c2c);
+  color: var(--danger-ink);
 }
 
 /* ─── Адаптив ──────────────────────────────────────────────────────── */

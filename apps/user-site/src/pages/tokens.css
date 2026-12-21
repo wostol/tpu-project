@@ -1,3 +1,25 @@
+/* Hallmark · tokens: the brand block.
+   Every colour and font the landing uses is declared here and nowhere else.
+   Brand values are read from the project's own files (index.css, fonts.css,
+   the previous HomePage.module.css): navy #003466, green #28be46, Kontora.
+
+   tokens v3.1.1 (DESIGN.md v3.0, 21.12.2026):
+   • единая статус-система: токены --color-danger, --color-success,
+     --color-warning, --color-info — теперь алиасы канонических
+     --danger-…, --success-…, --warning-…, --info-… (раньше было два
+     параллельных набора с разными значениями);
+     [v3.1.1: HOTFIX — в этой же строке раньше стояли glob-шаблоны с
+     звёздочкой и слэшем подряд; такая последовательность ПРЕЖДЕВРЕМЕННО
+     ЗАКРЫВАЛА комментарий, CSS-парсер выбрасывал весь блок :root {}
+     и светлые токены не применялись вовсе]
+   • solid-пары --danger-fill-strong / --success-fill-strong (белый текст ≥4.5)
+     для confirm-кнопок и бейджей — в light и dark;
+   • --skeleton-from/to/duration (§6.9) — шиммер авто-флипается с темой;
+   • короткие алиасы --surface/--ink/--hairline/--muted стали глобальными
+     (раньше — только в скоупе ProfileShell) и флипаются в dark;
+   • --header-bg/--header-bg-scrolled переехали сюда из Header.css (обе темы);
+   • --rule-hair 1px → 0.5px (канон DESIGN v2 §4, шаг миграции «сразу»);
+   • --color-error — алиас danger-ink (Bootstrap-наследие #721c24 убрано). */
 :root {
   --space-3xs: 2px;
   --space-2xs: 4px;

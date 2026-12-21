@@ -5,6 +5,7 @@ import { useSelectedEvent } from "./eventStore";
 import teamsStore, { useTeams, useTeamsLoading } from "./teamsStore";
 import { friendlyError } from "../lib/apiErrors";
 import { CreateTeamModal, ManageTeamModal } from "./TeamModals";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
 import styles from "./TeamPanel.module.css";
 import gsap from "gsap";
 
@@ -83,6 +84,9 @@ const TeamPanel = ({
   const [isPhone, setIsPhone] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
+  // Confirm «Покинуть команду»: выход отменяет запись на мероприятие
+  // (тот же процесс, что и «Отменить запись» в рельсе — REGISTRATION-LOGIC §4).
+  const [leaveConfirm, setLeaveConfirm] = useState(false);
 
   const listRef = useRef(null);
   const sectionRef = useRef(null);
@@ -181,14 +185,15 @@ const TeamPanel = ({
     try {
       await teamsStore.getState().leaveTeam(team.id);
       onTeamsChanged?.();
+      setLeaveConfirm(false);
       notify(
         myTeam?.status === "pending"
           ? "Заявка отозвана"
           : "Вы покинули команду",
         myTeam?.status === "pending"
-          ? "Можно выбрать другую команду"
-          : "Состав обновлён",
-        { variant: "info" },
+          ? "Можно выбрать другую команду или записаться индивидуально"
+          : "Запись на мероприятие отменена — место освободилось для других игроков",
+        { variant: "info", duration: 6000 },
       );
     } catch (err) {
       notify("Не получилось", friendlyError(err), { variant: "error" });
@@ -263,12 +268,13 @@ const TeamPanel = ({
         )}
       </div>
 
-      {/* Solo-пул — виден до входа в рельсу (§2 ТЗ). */}
+      {/* Solo-пул — виден до входа в команду (§2 ТЗ); соло-запись
+          живёт в карточке регистрации рельсы — здесь только пояснение. */}
       {allowSolo && !myTeam && !registrationClosed && (
         <p className={styles.soloPanel}>
           {isRegistered
             ? "Вы в пуле одиночных игроков: до дедлайна можно вступить в готовую команду — или организатор соберёт сборную."
-            : "Нет команды? Запишитесь индивидуально — организатор соберёт команду из одиночных игроков."}
+            : "Нет команды? Запишитесь индивидуально в карточке регистрации — организатор соберёт команду из одиночных игроков."}
         </p>
       )}
 
@@ -418,11 +424,13 @@ const TeamPanel = ({
                       <button
                         type="button"
                         className={`${styles.btn} ${styles.btnGhost}`}
-                        onClick={() => leaveTeam(t)}
+                        onClick={() => setLeaveConfirm(true)}
                         disabled={busy !== null}
-                        title="Место освободится для других игроков"
+                        title="Вы выйдете из команды, запись на мероприятие отменится"
                       >
-                        {busy === `leave:${t.id}` ? "Выходим…" : "Покинуть"}
+                        {busy === `leave:${t.id}`
+                          ? "Выходим…"
+                          : "Покинуть команду"}
                       </button>
                     )}
                     {mine && myTeam?.status === "pending" && (
@@ -435,6 +443,8 @@ const TeamPanel = ({
                         Отозвать заявку
                       </button>
                     )}
+                    {/* Единственная точка вступления (REGISTRATION-LOGIC
+                        §3): селект в рельсе убран — только отсюда. */}
                     {!mine && !full && !recruitmentClosed && (
                       <button
                         type="button"
@@ -520,6 +530,21 @@ const TeamPanel = ({
         onChanged={onTeamsChanged}
         onDisbanded={onTeamsChanged}
       />
+      {/* Тот же confirm, что и в рельсе (REGISTRATION-LOGIC §4.3): выход
+          из команды = отмена записи — подтверждаем и называем потерю. */}
+      {leaveConfirm && (
+        <ConfirmDialog
+          isOpen
+          destructive
+          title="Отменить запись и выйти из команды?"
+          message={`Вы выйдете из команды «${myTeam?.name ?? ""}». Ваша запись на мероприятие отменится, место в команде освободится для других игроков.`}
+          confirmText="Выйти и отменить запись"
+          cancelText="Остаться"
+          isLoading={busy !== null}
+          onConfirm={() => myTeam && leaveTeam(myTeam)}
+          onCancel={() => setLeaveConfirm(false)}
+        />
+      )}
     </section>
   );
 };

@@ -1,28 +1,32 @@
-/* EventDetail.css — детальная страница v3 (миграция Events, DESIGN v2).
-   Каркас §1 ТЗ: hero → грид «основная колонка + sticky-рельса 372px»;
-   порядок телефона: hero → карточка регистрации → факты → …(§6 ТЗ).
-   Все цвета/радиусы/тени — роли из tokens.css; raw hex вне токенов
-   запрещён (§9). Hairline 0.5px; одна залитая кнопка на поверхность
-   (CTA navy); disabled — ink-3 fill + ink-10 text, не opacity. */
+/* EventDetail.css — детальная страница v4 (миграция на DESIGN v3.0).
+   Каркас: hero → грид «основная колонка + sticky-рельса 372px»;
+   порядок телефона: hero → карточка регистрации → факты → …(§9).
+   Все цвета — канонические токены tokens.css v3.1 (без raw-hex фолбэков:
+   тёмная тема переключается сама, §2.8). Hairline 0.5px; одна залитая
+   navy-кнопка на поверхность; disabled — well fill + ink-10, не opacity.
+   Машина состояний регистрации — REGISTRATION-LOGIC.md. */
 
 .event-detail {
   max-width: 80rem;
   margin: 0 auto;
-  padding: 0 var(--space-md, 16px) var(--space-2xl, 64px);
-  font-family: var(--font-body, "Kontora", sans-serif);
+  padding: 0 var(--space-md) var(--space-2xl);
+  font-family: var(--font-body);
 }
 
-/* ─── Hero: обложка / единый navy-плакат + scrim (без изменений) ────── */
+/* ─── Hero: обложка / единый navy-плакат + scrim ─────────────────────
+   Эмблема-лев удалена (ревью 21.12): герб вида спорта — по центру
+   правой половины, целиком, без обрезки; заголовок получил всю
+   левую часть и усиленный scrim. */
 
 .detail-hero {
   position: relative;
-  height: 340px;
+  height: 360px;
   overflow: hidden;
   display: flex;
   align-items: flex-end;
-  background: var(--color-navy-2, #001d3a);
-  border-radius: var(--r-card, 12px);
-  margin-top: var(--space-xs, 8px);
+  background: var(--color-navy-2);
+  border-radius: var(--radius-card);
+  margin-top: var(--space-xs);
 }
 
 .detail-hero__img,
@@ -48,29 +52,35 @@
     ),
     linear-gradient(
       135deg,
-      var(--color-brand-2, #08477f) 0%,
-      var(--color-brand, #003466) 50%,
-      var(--color-brand-deep, #00284f) 100%
+      var(--color-brand-2) 0%,
+      var(--color-brand) 50%,
+      var(--color-brand-deep) 100%
     );
 }
 
+/* Герб вида спорта: вертикальный центр правой половины, целиком.
+   Было right:-3% / top:-18% (обрезка в углу) — стало свободной
+   фигурой плаката, «читаемой», а не зажатой в угол. */
 .detail-hero__glyph {
   position: absolute;
-  right: -3%;
-  top: -18%;
-  width: 34%;
-  opacity: 0.94;
-  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.35));
+  right: 6%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: clamp(180px, 30%, 320px);
+  opacity: 0.96;
+  filter: drop-shadow(0 14px 28px rgba(0, 16, 34, 0.35));
 }
 
+/* Scrim усилен (0.86→0.92 у основания): заголовок на фото-обложке
+   читается без «прожектора» text-shadow. */
 .detail-hero__scrim {
   position: absolute;
   inset: 0;
   background: linear-gradient(
     to top,
-    rgba(0, 22, 46, 0.86) 0%,
-    rgba(0, 22, 46, 0.42) 50%,
-    rgba(0, 22, 46, 0.06) 100%
+    rgba(0, 16, 34, 0.92) 0%,
+    rgba(0, 16, 34, 0.55) 45%,
+    rgba(0, 16, 34, 0.16) 100%
   );
   pointer-events: none;
 }
@@ -84,19 +94,19 @@
   align-items: center;
   gap: 8px;
   padding: 8px 16px 8px 12px;
-  border: var(--rule-hair, 0.5px) solid rgba(255, 255, 255, 0.35);
+  border: var(--rule-hair) solid rgba(255, 255, 255, 0.35);
   background: rgba(0, 22, 46, 0.45);
-  color: var(--color-on-brand, #ffffff);
-  font-family: var(--font-body, "Kontora", sans-serif);
+  color: var(--color-on-brand);
+  font-family: var(--font-body);
   font-size: 14px;
   line-height: 21px;
-  font-weight: var(--weight-bold, 700);
+  font-weight: var(--weight-bold);
   letter-spacing: -0.01em;
-  border-radius: var(--radius-pill, 999px);
+  border-radius: var(--radius-pill);
   cursor: pointer;
   transition:
-    background 150ms var(--motion-curve, ease-out),
-    border-color 150ms var(--motion-curve, ease-out);
+    background 150ms var(--ease-out-quart),
+    border-color 150ms var(--ease-out-quart);
 }
 
 .detail-hero__back:hover {
@@ -105,6 +115,8 @@
 }
 
 .detail-hero__back:focus-visible {
+  /* Фокус на navy-поверхности — белый (белила §2.4); --focus-ring
+     здесь был бы невидим в тёмной теме. */
   outline: 2px solid #ffffff;
   outline-offset: 2px;
 }
@@ -113,46 +125,37 @@
   transform: scale(0.97);
 }
 
-.detail-hero__emblem {
-  position: absolute;
-  right: 26px;
-  bottom: 20px;
-  width: 68px;
-  height: 68px;
-  opacity: 0.92;
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.4));
-}
-
 .detail-hero__content {
   position: relative;
   z-index: 1;
   padding: 0 40px 24px;
   max-width: 100%;
-  color: var(--color-on-brand, #ffffff);
+  color: var(--color-on-brand);
 }
 
 .detail-hero__sport {
   display: inline-block;
   font-size: 13px;
   line-height: 20px;
-  font-weight: var(--weight-bold, 700);
+  font-weight: var(--weight-bold);
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--color-on-brand, #ffffff);
+  color: var(--color-on-brand);
   background: rgba(0, 30, 60, 0.55);
-  border: var(--rule-hair, 0.5px) solid rgba(255, 255, 255, 0.28);
-  border-radius: var(--radius-pill, 999px);
+  border: var(--rule-hair) solid rgba(255, 255, 255, 0.28);
+  border-radius: var(--radius-pill);
   padding: 4px 12px;
   margin-bottom: 12px;
 }
 
+/* Левая половина — под заголовок (правую держит герб). */
 .detail-hero__title {
-  font-family: var(--font-display, "Kontora", serif);
+  font-family: var(--font-display);
   margin: 0 0 10px;
   font-size: clamp(26px, 3.6vw, 42px);
-  font-weight: var(--weight-bold, 700);
+  font-weight: var(--weight-bold);
   line-height: 1.12;
-  max-width: 78%;
+  max-width: 60%;
   text-wrap: balance;
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
 }
@@ -161,15 +164,15 @@
   margin: 0;
   font-size: 15px;
   line-height: 21px;
-  font-weight: var(--weight-bold, 700);
-  color: var(--on-navy-dim, rgba(255, 255, 255, 0.74));
-  max-width: 78%;
+  font-weight: var(--weight-bold);
+  color: var(--on-navy-dim);
+  max-width: 60%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* ─── Грид: основная колонка + sticky-рельса 372px (§1 ТЗ) ───────────
+/* ─── Грид: основная колонка + sticky-рельса 372px ───────────────────
    Рельса идёт в DOM первой — на телефоне карточка регистрации встаёт
    сразу после hero; на десктопе грид уводит её во вторую колонку. */
 
@@ -191,14 +194,14 @@
   grid-column: 2;
   grid-row: 1;
   position: sticky;
-  top: calc(var(--header-h, 80px) + 16px);
+  top: calc(var(--header-h) + 16px);
   min-width: 0;
 }
 
-/* Якоря не прячутся под sticky-шапкой (§7 WCAG 2.2). */
+/* Якоря не прячутся под sticky-шапкой (§7.1 WCAG 2.2). */
 .detail-rail,
 #teams {
-  scroll-margin-top: calc(var(--header-h, 80px) + 16px);
+  scroll-margin-top: calc(var(--header-h) + 16px);
 }
 
 /* ─── Фактовая панель 3×2: hairline-сетка, без пустых ячеек ────────── */
@@ -206,16 +209,16 @@
 .facts {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: var(--rule-hair, 0.5px);
-  background: var(--ink-6, #c9d3cf);
-  border: var(--rule-hair, 0.5px) solid var(--ink-6, #c9d3cf);
-  border-radius: var(--r-card, 12px);
+  gap: var(--rule-hair);
+  background: var(--ink-6);
+  border: var(--rule-hair) solid var(--ink-6);
+  border-radius: var(--radius-card);
   overflow: hidden;
-  margin-bottom: var(--space-xl, 40px);
+  margin-bottom: var(--space-xl);
 }
 
 .fact {
-  background: var(--ink-1, #fbfcfb);
+  background: var(--surface-panel);
   padding: 14px 16px 12px;
   min-width: 0;
 }
@@ -223,10 +226,10 @@
 .fact__label {
   font-size: 13px;
   line-height: 20px;
-  font-weight: var(--weight-bold, 700);
+  font-weight: var(--weight-bold);
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
   margin: 0 0 4px;
 }
 
@@ -234,8 +237,8 @@
   margin: 0;
   font-size: 14px;
   line-height: 21px;
-  font-weight: var(--weight-bold, 700);
-  color: var(--ink-12, #1b241f);
+  font-weight: var(--weight-bold);
+  color: var(--ink-12);
   overflow-wrap: break-word;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -247,8 +250,8 @@
   display: block;
   font-size: 13px;
   line-height: 20px;
-  font-weight: var(--weight-bold, 700);
-  color: var(--ink-10, #616c68);
+  font-weight: var(--weight-bold);
+  color: var(--ink-10);
 }
 
 .fact__value--num,
@@ -259,25 +262,26 @@
 /* ─── Секции основной колонки ──────────────────────────────────────── */
 
 .detail-section {
-  margin-bottom: var(--space-xl, 40px);
+  margin-bottom: var(--space-xl);
 }
 
+/* H2 секции ≥20px — ink-13 (DESIGN v3 §2.5: чёрный — опора иерархии). */
 .detail-section__title {
   margin: 0 0 14px;
   font-size: 24px;
   line-height: 32px;
-  font-weight: var(--weight-bold, 700);
-  color: var(--ink-12, #1b241f);
+  font-weight: var(--weight-bold);
+  color: var(--ink-13);
 }
 
-/* «О мероприятии»: лид ≤52ch + абзацы ≤65ch (§3 DESIGN v2). */
+/* «О мероприятии»: лид ≤52ch + абзацы ≤65ch (§3). */
 .about__lead {
   margin: 0 0 12px;
   max-width: 52ch;
   font-size: 20px;
   line-height: 28px;
-  font-weight: var(--weight-regular, 400);
-  color: var(--ink-12, #1b241f);
+  font-weight: var(--weight-regular);
+  color: var(--ink-12);
 }
 
 .about__text {
@@ -285,8 +289,8 @@
   max-width: 65ch;
   font-size: 16px;
   line-height: 24px;
-  font-weight: var(--weight-regular, 400);
-  color: var(--ink-11, #4a5551);
+  font-weight: var(--weight-regular);
+  color: var(--ink-11);
 }
 
 .about__text:last-child {
@@ -296,8 +300,8 @@
 /* Детали — dl-справочник: 0.5px hairline между строками. */
 .spec {
   margin: 0;
-  border: var(--rule-hair, 0.5px) solid var(--ink-6, #c9d3cf);
-  border-radius: var(--r-surface, 8px);
+  border: var(--rule-hair) solid var(--ink-6);
+  border-radius: var(--radius-surface);
   overflow: hidden;
 }
 
@@ -306,8 +310,8 @@
   grid-template-columns: 180px minmax(0, 1fr);
   gap: 16px;
   padding: 12px 16px;
-  background: var(--ink-1, #fbfcfb);
-  border-bottom: var(--rule-hair, 0.5px) solid var(--ink-6, #c9d3cf);
+  background: var(--surface-panel);
+  border-bottom: var(--rule-hair) solid var(--ink-6);
 }
 
 .spec__row:last-child {
@@ -317,8 +321,8 @@
 .spec__row dt {
   font-size: 13px;
   line-height: 20px;
-  font-weight: var(--weight-bold, 700);
-  color: var(--ink-10, #616c68);
+  font-weight: var(--weight-bold);
+  color: var(--ink-10);
   padding-top: 1px;
 }
 
@@ -326,7 +330,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 21px;
-  color: var(--ink-12, #1b241f);
+  color: var(--ink-12);
   overflow-wrap: break-word;
 }
 
@@ -334,7 +338,7 @@
 .contacts {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-xs, 8px);
+  gap: var(--space-xs);
 }
 
 .contact-link {
@@ -342,40 +346,41 @@
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  border: var(--rule-hair, 0.5px) solid var(--ink-7, #bcc6c2);
-  border-radius: var(--radius-pill, 999px);
-  background: var(--ink-1, #fbfcfb);
-  color: var(--ink-12, #1b241f);
+  border: var(--rule-hair) solid var(--ink-7);
+  border-radius: var(--radius-pill);
+  background: var(--surface-panel);
+  color: var(--ink-12);
   font-size: 14px;
   line-height: 21px;
-  font-weight: var(--weight-bold, 700);
+  font-weight: var(--weight-bold);
   text-decoration: none;
   transition:
-    background 150ms var(--motion-curve, ease-out),
-    border-color 150ms var(--motion-curve, ease-out);
+    background 150ms var(--ease-out-quart),
+    border-color 150ms var(--ease-out-quart);
 }
 
+/* Hover-пара из одного тем-слоя (§6.1): tint-brand + brand-ink. */
 .contact-link:hover {
-  background: var(--identity-tint, #ccd6e0);
-  border-color: var(--identity-line, #94aabe);
+  background: var(--brand-tint);
+  border-color: var(--ink-8);
 }
 
 .contact-link:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 .contact-link svg {
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
 }
 
-/* ─── Карточка «Регистрация» (рельса, §1/§5 ТЗ) ────────────────────── */
+/* ─── Карточка «Регистрация» (рельса) ──────────────────────────────── */
 
 .reg-card {
-  background: var(--ink-1, #fbfcfb);
-  border: var(--rule-hair, 0.5px) solid var(--ink-7, #bcc6c2);
-  border-radius: var(--r-card, 12px);
-  box-shadow: var(--elev-card, 0 3px 4px -2px rgba(27, 36, 31, 0.16));
+  background: var(--surface-panel);
+  border: var(--rule-hair) solid var(--ink-7);
+  border-radius: var(--radius-card);
+  box-shadow: var(--elevation-card);
   padding: 20px;
 }
 
@@ -383,15 +388,15 @@
   margin: 0 0 16px;
   font-size: 20px;
   line-height: 28px;
-  font-weight: var(--weight-bold, 700);
-  color: var(--ink-12, #1b241f);
+  font-weight: var(--weight-bold);
+  color: var(--ink-13);
 }
 
 .reg-team-size {
   margin: -6px 0 12px;
   font-size: 13px;
   line-height: 20px;
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
 }
 
 /* Сегмент «Участник / Болельщик» — well-контейнер, активная кнопка
@@ -400,244 +405,70 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 3px;
-  background: var(--ink-3, #ecf0ed);
-  border-radius: var(--r-control, 6px);
+  background: var(--surface-well);
+  border-radius: var(--radius-control);
   padding: 3px;
   margin-bottom: 14px;
 }
 
 .role-seg button {
   border: none;
-  border-radius: 4px;
+  border-radius: var(--r-tight, 4px);
   background: transparent;
   padding: 8px 10px;
-  font-family: var(--font-body, "Kontora", sans-serif);
+  font-family: var(--font-body);
   font-size: 14px;
   line-height: 20px;
-  font-weight: var(--weight-bold, 700);
+  font-weight: var(--weight-bold);
   letter-spacing: -0.01em;
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
   cursor: pointer;
   transition:
-    background 150ms var(--motion-curve, ease-out),
-    color 150ms var(--motion-curve, ease-out);
+    background 150ms var(--ease-out-quart),
+    color 150ms var(--ease-out-quart);
 }
 
 .role-seg button small {
   display: block;
   font-size: 13px;
   line-height: 20px;
-  font-weight: var(--weight-bold, 700);
+  font-weight: var(--weight-bold);
 }
 
 .role-seg button:hover:not(:disabled):not([aria-pressed="true"]) {
-  color: var(--ink-12, #1b241f);
+  color: var(--ink-12);
 }
 
 .role-seg button[aria-pressed="true"] {
-  background: var(--ink-1, #fbfcfb);
-  color: var(--ink-12, #1b241f);
-  box-shadow: var(--elev-button, 0 1px 2px rgba(27, 36, 31, 0.12));
+  background: var(--surface-panel);
+  color: var(--ink-12);
+  box-shadow: var(--elevation-button);
 }
 
 .role-seg button:disabled {
-  background: var(--ink-3, #ecf0ed);
-  color: var(--ink-10, #616c68);
+  background: var(--surface-well);
+  color: var(--ink-10);
   cursor: not-allowed;
 }
 
 .role-seg button:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
-/* Радио-карточки формата участия: native input спрятан, карточка = label. */
-.fmt {
-  border: none;
-  padding: 0;
-  margin: 0 0 14px;
-}
-
-.fmt__legend {
-  padding: 0;
-  margin-bottom: 8px;
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: var(--weight-bold, 700);
-  color: var(--ink-10, #616c68);
-}
-
-.fmt__cards {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.fmt-card {
-  position: relative;
-  display: flex;
-  gap: 10px;
-  padding: 10px 12px;
-  border: var(--rule-hair, 0.5px) solid var(--ink-7, #bcc6c2);
-  border-radius: var(--r-control, 6px);
-  background: var(--ink-1, #fbfcfb);
-  cursor: pointer;
-  transition:
-    border-color 150ms var(--motion-curve, ease-out),
-    background 150ms var(--motion-curve, ease-out);
-}
-
-.fmt-card:hover {
-  border-color: var(--ink-9, #6f7a76);
-}
-
-.fmt-card--on {
-  border-color: var(--identity-solid, #003466);
-  background: var(--identity-tint, #ccd6e0);
-}
-
-.fmt-card input {
-  position: absolute;
-  opacity: 0;
-  width: 1px;
-  height: 1px;
-}
-
-.fmt-card__mark {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  border: var(--rule-hair, 0.5px) solid var(--ink-7, #bcc6c2);
-  border-radius: 50%;
-  background: var(--ink-1, #fbfcfb);
-  position: relative;
-  transition: border-color 150ms var(--motion-curve, ease-out);
-}
-
-.fmt-card--on .fmt-card__mark {
-  border-color: var(--identity-solid, #003466);
-}
-
-.fmt-card--on .fmt-card__mark::after {
-  content: "";
-  position: absolute;
-  inset: 3px;
-  border-radius: 50%;
-  background: var(--identity-solid, #003466);
-}
-
-.fmt-card__body {
-  min-width: 0;
-}
-
-.fmt-card__title {
-  display: block;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: var(--weight-bold, 700);
-  color: var(--ink-12, #1b241f);
-}
-
-.fmt-card__hint {
-  display: block;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--ink-10, #616c68);
-}
-
-.fmt-card input:focus-visible ~ .fmt-card__mark {
-  outline: 2px solid var(--focus-ring, #616c68);
-  outline-offset: 2px;
-}
-
-/* «С командой»: select + «Все команды» + «Создать команду». */
-.fmt-team {
-  margin-top: 10px;
-}
-
-.fmt-team__label {
-  display: block;
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: var(--weight-bold, 700);
-  color: var(--ink-10, #616c68);
-  margin-bottom: 6px;
-}
-
-.fmt-team__select {
-  width: 100%;
-  padding: 10px 12px;
-  border: none;
-  border-radius: var(--r-control, 6px);
-  background: var(--ink-3, #ecf0ed);
-  font-family: var(--font-body, "Kontora", sans-serif);
-  font-size: 14px;
-  line-height: 21px;
-  color: var(--ink-12, #1b241f);
-  cursor: pointer;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23616c68' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
-  padding-right: 34px;
-}
-
-.fmt-team__select:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
-  outline-offset: 2px;
-  background-color: var(--ink-4, #e4eae6);
-}
-
-.fmt-team__links {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: 13px;
-  line-height: 20px;
-}
-
-.link-btn {
-  border: none;
-  background: none;
-  padding: 2px 0;
-  font-family: var(--font-body, "Kontora", sans-serif);
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: var(--weight-bold, 700);
-  color: var(--identity-text, #003466);
-  text-decoration: underline;
-  text-underline-offset: 0.16em;
-  cursor: pointer;
-}
-
-.link-btn:hover {
-  color: var(--color-brand-2, #08477f);
-}
-
-.link-btn:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
-  outline-offset: 2px;
-}
-
-.fmt-team__dot {
-  color: var(--ink-9, #6f7a76);
-}
-
-/* Пилюля баллов — green-tint как СТАТУС начисления (§2.5 вариант A). */
+/* Пилюля баллов — «живой» акцент успеха (§2.6): tint + ink, tabular. */
 .points-pill {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   margin: 0 0 14px;
   padding: 6px 12px;
-  border-radius: var(--radius-pill, 999px);
-  background: var(--success-tint, #d4f2da);
-  color: var(--success-text, #156525);
+  border-radius: var(--radius-pill);
+  background: var(--success-tint);
+  color: var(--success-ink);
   font-size: 14px;
   line-height: 21px;
-  font-weight: var(--weight-bold, 700);
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -648,7 +479,7 @@
 .points-pill__who {
   font-size: 13px;
   line-height: 20px;
-  color: var(--success-text, #156525);
+  color: var(--success-ink);
 }
 
 .points-pill--flat {
@@ -667,7 +498,7 @@
   padding-left: 16px;
   font-size: 14px;
   line-height: 21px;
-  color: var(--ink-11, #4a5551);
+  color: var(--ink-11);
 }
 
 .perks li + li {
@@ -682,52 +513,52 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--ink-8, #a9b4b0);
+  background: var(--ink-8);
 }
 
-/* Строка дедлайна — well-tint + иконка календаря. */
+/* Строка дедлайна — well + иконка календаря. */
 .deadline-row {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0 0 14px;
   padding: 8px 12px;
-  border-radius: var(--r-control, 6px);
-  background: var(--ink-3, #ecf0ed);
+  border-radius: var(--radius-control);
+  background: var(--surface-well);
   font-size: 13px;
   line-height: 20px;
-  font-weight: var(--weight-bold, 700);
-  color: var(--ink-11, #4a5551);
+  font-weight: var(--weight-bold);
+  color: var(--ink-11);
 }
 
 .deadline-row svg {
   flex: none;
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
 }
 
-/* Единственная залитая кнопка поверхности: navy. */
+/* Единственная залитая кнопка поверхности: navy (§6.3). */
 .reg-cta {
   width: 100%;
   min-height: 44px;
   padding: 10px 14px;
   border: none;
-  border-radius: var(--r-control, 6px);
-  background: var(--identity-solid, #003466);
-  color: var(--color-on-brand, #ffffff);
-  font-family: var(--font-body, "Kontora", sans-serif);
+  border-radius: var(--radius-control);
+  background: var(--brand-fill);
+  color: var(--color-on-brand);
+  font-family: var(--font-body);
   font-size: 15px;
   line-height: 20px;
-  font-weight: var(--weight-bold, 700);
+  font-weight: var(--weight-bold);
   letter-spacing: -0.01em;
   cursor: pointer;
-  box-shadow: var(--elev-button, 0 1px 2px rgba(27, 36, 31, 0.12));
+  box-shadow: var(--elevation-button);
   transition:
-    background 150ms var(--motion-curve, ease-out),
-    transform 150ms var(--motion-curve, ease-out);
+    background 150ms var(--ease-out-quart),
+    transform 150ms var(--ease-out-quart);
 }
 
 .reg-cta:hover:not(:disabled) {
-  background: var(--color-brand-hover, #00244a);
+  background: var(--brand-fill-hover);
 }
 
 .reg-cta:active:not(:disabled) {
@@ -735,51 +566,74 @@
 }
 
 .reg-cta:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
-/* Disabled: ink-3 fill + ink-10 text — никогда opacity (§6). */
+/* Disabled: well fill + ink-10 — никогда opacity (§6.2). */
 .reg-cta:disabled {
-  background: var(--ink-3, #ecf0ed);
-  color: var(--ink-10, #616c68);
+  background: var(--surface-well);
+  color: var(--ink-10);
   cursor: not-allowed;
   box-shadow: none;
+}
+
+/* Альтернатива командного события: соло-запись (выбор команды живёт
+   в #teams — без селекта-дубля, REGISTRATION-LOGIC.md §3). */
+.reg-alt {
+  margin-top: 8px;
+}
+
+.reg-alt .act--secondary {
+  width: 100%;
+}
+
+.reg-alt__hint {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-10);
+}
+
+.reg-alt__link {
+  display: block;
+  margin: 8px auto 0;
 }
 
 .reg-hint {
   margin: 8px 0 0;
   font-size: 13px;
   line-height: 20px;
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
 }
 
 .reg-note {
   margin: 10px 0 0;
   font-size: 13px;
   line-height: 20px;
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
 }
 
 .reg-message {
   margin: 12px 0 0;
   padding: 10px 12px;
-  border-radius: var(--r-control, 6px);
+  border-radius: var(--radius-control);
   font-size: 13px;
   line-height: 20px;
 }
 
 .reg-message--ok {
-  background: var(--success-tint, #d4f2da);
-  color: var(--success-text, #156525);
+  background: var(--success-tint);
+  color: var(--success-ink);
 }
 
+/* Ошибка — danger-пара (§2.7): tint + ink из одного статуса. */
 .reg-message--err {
-  background: var(--danger-tint, #f7dada);
-  color: var(--danger-text, #9b2c2c);
+  background: var(--danger-tint);
+  color: var(--danger-ink);
 }
 
-/* ─── Статус-панель записанного (пункты 3–8 → панель, §1 ТЗ) ───────── */
+/* ─── Статус-панель записанного ────────────────────────────────────── */
 
 .reg-state {
   text-align: left;
@@ -796,26 +650,27 @@
 }
 
 .reg-state__icon--ok {
-  background: var(--success-tint, #d4f2da);
-  color: var(--success-text, #156525);
+  background: var(--success-tint);
+  color: var(--success-ink);
 }
 
 .reg-state__icon--wait {
-  background: var(--warning-tint, #fdf6e7);
-  color: var(--warning-text, #6b4f0e);
+  background: var(--warning-tint);
+  color: var(--warning-ink);
 }
 
 .reg-state__icon--muted {
-  background: var(--ink-3, #ecf0ed);
-  color: var(--ink-10, #616c68);
+  background: var(--surface-well);
+  color: var(--ink-10);
 }
 
+/* Заголовок статуса ≥20px — ink-13 (§2.5). */
 .reg-state h3 {
   margin: 0 0 6px;
   font-size: 20px;
   line-height: 28px;
-  font-weight: var(--weight-bold, 700);
-  color: var(--ink-12, #1b241f);
+  font-weight: var(--weight-bold);
+  color: var(--ink-13);
   overflow-wrap: break-word;
 }
 
@@ -823,7 +678,7 @@
   margin: 0 0 10px;
   font-size: 13px;
   line-height: 20px;
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
   font-variant-numeric: tabular-nums;
 }
 
@@ -831,7 +686,7 @@
   margin: 0 0 12px;
   font-size: 14px;
   line-height: 21px;
-  color: var(--ink-11, #4a5551);
+  color: var(--ink-11);
 }
 
 .reg-attended {
@@ -840,12 +695,12 @@
   gap: 8px;
   margin: 0 0 12px;
   padding: 8px 12px;
-  border-radius: var(--r-control, 6px);
-  background: var(--success-tint, #d4f2da);
-  color: var(--success-text, #156525);
+  border-radius: var(--radius-control);
+  background: var(--success-tint);
+  color: var(--success-ink);
   font-size: 13px;
   line-height: 20px;
-  font-weight: var(--weight-bold, 700);
+  font-weight: var(--weight-bold);
 }
 
 .reg-attended svg {
@@ -855,11 +710,11 @@
 .reg-results {
   margin-top: 14px;
   padding: 12px;
-  border-radius: var(--r-surface, 8px);
-  background: var(--ink-3, #ecf0ed);
+  border-radius: var(--radius-surface);
+  background: var(--surface-well);
   font-size: 13px;
   line-height: 20px;
-  color: var(--ink-10, #616c68);
+  color: var(--ink-10);
 }
 
 .reg-actions {
@@ -873,22 +728,22 @@
   border: none;
   background: none;
   padding: 2px 0;
-  font-family: var(--font-body, "Kontora", sans-serif);
+  font-family: var(--font-body);
   font-size: 13px;
   line-height: 20px;
-  font-weight: var(--weight-bold, 700);
-  color: var(--identity-text, #003466);
+  font-weight: var(--weight-bold);
+  color: var(--brand-ink);
   text-decoration: underline;
   text-underline-offset: 0.16em;
   cursor: pointer;
 }
 
 .reg-state__anchor:hover {
-  color: var(--color-brand-2, #08477f);
+  color: var(--brand-ink-hover);
 }
 
 .reg-state__anchor:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -900,18 +755,18 @@
   gap: 8px;
   min-height: 40px;
   padding: 8px 14px;
-  border-radius: var(--r-control, 6px);
-  font-family: var(--font-body, "Kontora", sans-serif);
+  border-radius: var(--radius-control);
+  font-family: var(--font-body);
   font-size: 14px;
   line-height: 20px;
-  font-weight: var(--weight-bold, 700);
+  font-weight: var(--weight-bold);
   letter-spacing: -0.01em;
   cursor: pointer;
   transition:
-    background 150ms var(--motion-curve, ease-out),
-    color 150ms var(--motion-curve, ease-out),
-    border-color 150ms var(--motion-curve, ease-out),
-    transform 150ms var(--motion-curve, ease-out);
+    background 150ms var(--ease-out-quart),
+    color 150ms var(--ease-out-quart),
+    border-color 150ms var(--ease-out-quart),
+    transform 150ms var(--ease-out-quart);
 }
 
 .act:active:not(:disabled) {
@@ -919,64 +774,89 @@
 }
 
 .act:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 .act:disabled {
-  background: var(--ink-3, #ecf0ed);
-  color: var(--ink-10, #616c68);
+  background: var(--surface-well);
+  color: var(--ink-10);
   cursor: not-allowed;
 }
 
 .act--secondary {
-  border: var(--rule-hair, 0.5px) solid var(--identity-solid, #003466);
+  border: var(--rule-hair) solid var(--brand-fill);
   background: transparent;
-  color: var(--identity-text, #003466);
+  color: var(--brand-ink);
 }
 
 .act--secondary:hover:not(:disabled) {
-  background: var(--identity-tint, #ccd6e0);
+  background: var(--brand-tint);
 }
 
 .act--ghost {
   border: none;
   background: transparent;
-  color: var(--ink-11, #4a5551);
+  color: var(--ink-11);
 }
 
 .act--ghost:hover:not(:disabled) {
-  background: var(--ink-3, #ecf0ed);
-  color: var(--ink-12, #1b241f);
+  background: var(--surface-well);
+  color: var(--ink-12);
 }
 
-/* Destructive — никогда primary (§6): ghost с красным текстом. */
+/* Destructive D1 (§2.7): ghost с danger-ink; solid D3 — только в
+   confirm-диалоге (ConfirmDialog destructive). */
 .act--danger-ghost {
   border: none;
   background: transparent;
-  color: var(--danger-text, #9b2c2c);
+  color: var(--danger-ink);
 }
 
 .act--danger-ghost:hover:not(:disabled) {
-  background: var(--danger-tint, #f7dada);
+  background: var(--danger-tint);
 }
 
-/* ─── Sticky-CTA телефона (<768, §6 ТЗ) ────────────────────────────── */
+/* Текстовая ссылка-действие. */
+.link-btn {
+  border: none;
+  background: none;
+  padding: 2px 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: var(--weight-bold);
+  color: var(--brand-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  color: var(--brand-ink-hover);
+}
+
+.link-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* ─── Sticky-CTA телефона (<768, §9) ───────────────────────────────── */
 
 .mobile-cta {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: var(--z-sticky, 200);
+  z-index: var(--z-sticky);
   display: none;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 10px 20px calc(10px + env(safe-area-inset-bottom, 0px));
-  background: var(--ink-1, #fbfcfb);
-  border-top: var(--rule-hair, 0.5px) solid var(--ink-7, #bcc6c2);
-  box-shadow: var(--elev-menu, 0 4px 8px -4px rgba(27, 36, 31, 0.18));
+  background: var(--surface-panel);
+  border-top: var(--rule-hair) solid var(--ink-7);
+  box-shadow: var(--elevation-menu);
 }
 
 .mobile-cta__points {
@@ -984,12 +864,12 @@
   align-items: center;
   gap: 6px;
   padding: 5px 12px;
-  border-radius: var(--radius-pill, 999px);
-  background: var(--success-tint, #d4f2da);
-  color: var(--success-text, #156525);
+  border-radius: var(--radius-pill);
+  background: var(--success-tint);
+  color: var(--success-ink);
   font-size: 15px;
   line-height: 20px;
-  font-weight: var(--weight-bold, 700);
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -997,16 +877,16 @@
   min-height: 44px;
   padding: 10px 22px;
   border: none;
-  border-radius: var(--r-control, 6px);
-  background: var(--identity-solid, #003466);
-  color: var(--color-on-brand, #ffffff);
-  font-family: var(--font-body, "Kontora", sans-serif);
+  border-radius: var(--radius-control);
+  background: var(--brand-fill);
+  color: var(--color-on-brand);
+  font-family: var(--font-body);
   font-size: 15px;
   line-height: 20px;
-  font-weight: var(--weight-bold, 700);
+  font-weight: var(--weight-bold);
   letter-spacing: -0.01em;
   cursor: pointer;
-  transition: background 150ms var(--motion-curve, ease-out);
+  transition: background 150ms var(--ease-out-quart);
 }
 
 .mobile-cta__btn:active {
@@ -1014,7 +894,7 @@
 }
 
 .mobile-cta__btn:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -1023,52 +903,52 @@
 .state-msg {
   max-width: 460px;
   margin: 80px auto;
-  padding: var(--space-lg, 24px);
+  padding: var(--space-lg);
   text-align: center;
-  background: var(--ink-1, #fbfcfb);
-  border: var(--rule-hair, 0.5px) solid var(--ink-7, #bcc6c2);
-  border-radius: var(--r-card, 12px);
+  background: var(--surface-panel);
+  border: var(--rule-hair) solid var(--ink-7);
+  border-radius: var(--radius-card);
 }
 
 .state-msg h3 {
   margin: 12px 0 8px;
   font-size: 24px;
   line-height: 32px;
-  font-weight: var(--weight-bold, 700);
-  color: var(--ink-12, #1b241f);
+  font-weight: var(--weight-bold);
+  color: var(--ink-13);
 }
 
 .state-msg p {
   margin: 0 0 16px;
   font-size: 14px;
   line-height: 21px;
-  color: var(--ink-11, #4a5551);
+  color: var(--ink-11);
 }
 
 .state-btn {
   min-height: 40px;
   padding: 8px 18px;
   border: none;
-  border-radius: var(--r-control, 6px);
-  font-family: var(--font-body, "Kontora", sans-serif);
+  border-radius: var(--radius-control);
+  font-family: var(--font-body);
   font-size: 14px;
   line-height: 20px;
-  font-weight: var(--weight-bold, 700);
+  font-weight: var(--weight-bold);
   cursor: pointer;
-  transition: background 150ms var(--motion-curve, ease-out);
+  transition: background 150ms var(--ease-out-quart);
 }
 
 .state-btn--navy {
-  background: var(--identity-solid, #003466);
-  color: var(--color-on-brand, #ffffff);
+  background: var(--brand-fill);
+  color: var(--color-on-brand);
 }
 
 .state-btn--navy:hover {
-  background: var(--color-brand-hover, #00244a);
+  background: var(--brand-fill-hover);
 }
 
 .state-btn:focus-visible {
-  outline: 2px solid var(--focus-ring, #616c68);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -1092,7 +972,7 @@
   }
 }
 
-/* Телефон (§8 DESIGN v2): 20px gutters, 44pt цели, sheet-порядок. */
+/* Телефон (§9): 20px gutters, 44pt цели, sheet-порядок. */
 @media (max-width: 767px) {
   .event-detail {
     padding-left: 20px;
@@ -1102,24 +982,26 @@
   }
 
   .detail-hero {
-    height: 300px;
-    border-radius: var(--r-sheet, 14px);
+    height: 320px;
+    border-radius: var(--radius-sheet);
   }
 
   .detail-hero__content {
     padding: 0 20px 20px;
   }
 
+  /* Герб — фоновая ватермарка: не спорит с заголовком на узком
+     экране, композицию держит scrim. */
+  .detail-hero__glyph {
+    right: -12%;
+    top: 42%;
+    width: 72%;
+    opacity: 0.38;
+  }
+
   .detail-hero__title,
   .detail-hero__meta {
     max-width: 100%;
-  }
-
-  .detail-hero__emblem {
-    width: 56px;
-    height: 56px;
-    right: 18px;
-    bottom: 16px;
   }
 
   .detail-hero__back {
@@ -1129,11 +1011,11 @@
 
   .facts {
     grid-template-columns: repeat(2, 1fr);
-    margin-bottom: var(--space-lg, 24px);
+    margin-bottom: var(--space-lg);
   }
 
   .detail-section {
-    margin-bottom: var(--space-lg, 24px);
+    margin-bottom: var(--space-lg);
   }
 
   .detail-section__title {
@@ -1153,13 +1035,7 @@
 
   .reg-card {
     padding: 16px;
-    border-radius: var(--r-sheet, 14px);
-  }
-
-  /* Поля — 16px против iOS-автозума; действия — full-width. */
-  .fmt-team__select,
-  .fmt-team__select option {
-    font-size: 16px;
+    border-radius: var(--radius-sheet);
   }
 
   .reg-actions {
@@ -1178,28 +1054,16 @@
 
 /* Very-narrow: факт «Место» не переносится в столбик. */
 @media (max-width: 479px) {
-  .fmt__cards {
-    grid-template-columns: 1fr;
-  }
-
   .fact {
     padding: 12px 12px 10px;
   }
 }
 
-/* Touch: поля не меньше 16px (§8), hover не прилипает. */
+/* Touch: hover не прилипает. */
 @media (pointer: coarse) {
-  .fmt-team__select {
-    font-size: 16px;
-  }
-
   .contact-link:hover {
-    background: var(--ink-1, #fbfcfb);
-    border-color: var(--ink-7, #bcc6c2);
-  }
-
-  .fmt-card:hover {
-    border-color: var(--ink-7, #bcc6c2);
+    background: var(--surface-panel);
+    border-color: var(--ink-7);
   }
 }
 
@@ -1212,7 +1076,6 @@
   .act,
   .act:active:not(:disabled),
   .role-seg button,
-  .fmt-card,
   .contact-link,
   .contact-link:hover,
   .mobile-cta__btn,

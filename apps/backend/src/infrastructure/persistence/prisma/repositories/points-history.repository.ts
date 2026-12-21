@@ -32,6 +32,12 @@ export class PrismaPointsHistoryRepository implements PointsHistoryRepositoryPor
         orderBy: { createdAt: "desc" },
         skip,
         take: limit,
+        // Аудит вкладки «Баллы»: отдаём связи операции-источника —
+        // заказ и событие связанной регистрации (для ссылок «Открыть
+        // заказ» / «Открыть событие» в раскрытии строки ленджера).
+        include: {
+          relatedRegistration: { select: { eventId: true } },
+        },
       }),
       this.db.pointsHistory.count({ where: { userId } }),
     ]);
@@ -73,13 +79,22 @@ export class PrismaPointsHistoryRepository implements PointsHistoryRepositoryPor
     return agg._sum.points ?? 0;
   }
 
-  private toRow(row: PointsHistoryModel): PointsHistoryRow {
+  /** relatedRegistration приходит только из include (findByUserPaged);
+   *  create() отдаёт row без include — поля связей будут null. */
+  private toRow(
+    row: PointsHistoryModel & {
+      relatedRegistration?: { eventId: number } | null;
+    },
+  ): PointsHistoryRow {
     return {
       id: row.id,
       userId: row.userId,
       points: row.points,
       reason: row.reason,
       entryType: row.entryType as PointsHistoryRow["entryType"],
+      relatedOrderId: row.relatedOrderId ?? null,
+      relatedRegistrationId: row.relatedRegistrationId ?? null,
+      relatedEventId: row.relatedRegistration?.eventId ?? null,
       createdAt: row.createdAt,
     };
   }

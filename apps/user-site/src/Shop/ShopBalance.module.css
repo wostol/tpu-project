@@ -1,30 +1,34 @@
-/* ShopBalance — строка баланса над витриной.
-   Не карточка: hairline сверху и снизу, крупное tabular-число, много
-   воздуха. Асимметрия: значение слева, действие справа. */
+/* ShopBalance v2 — строка баланса над витриной (tokens v3.1.1).
+Не карточка: hairline 0.5px сверху и снизу var(--line-soft), крупное
+tabular-число, много воздуха. Асимметрия: значение слева, действие
+справа. Zahl баланса — зелёный акцент var(--color-accent-text),
+в одну краску с «Доступно» в профиле; кегли из пар px (§3);
+скелетон на --skeleton-from/to/duration (§6.9); фокус — нейтральный
+var(--focus-ring), никогда статусный (§7). */
 
 .strip {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
-  margin: 0 0 var(--spacing-xl, 20px);
-  padding: 14px var(--spacing-xl, 20px);
-  border-top: 0.5px solid var(--line-soft, #c9d3cf);
-  border-bottom: 0.5px solid var(--line-soft, #c9d3cf);
+  margin: 0 0 var(--space-lg, 24px);
+  padding: 14px var(--space-lg, 24px);
+  border-top: var(--rule-hair, 0.5px) solid var(--line-soft, #c9d3cf);
+  border-bottom: var(--rule-hair, 0.5px) solid var(--line-soft, #c9d3cf);
 }
 
+/* Жетон-монета: нейтральная рамка и чернила, hue несёт только число. */
 .coin {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 40px;
   height: 40px;
-  border: 0.5px solid var(--line, #bcc6c2);
+  border: var(--rule-hair, 0.5px) solid var(--line, #bcc6c2);
   border-radius: 50%;
   color: var(--ink-10, #616c68);
   background: var(--surface-panel, #fbfcfb);
 }
-
 .coin svg {
   width: 22px;
   height: 22px;
@@ -37,9 +41,10 @@
 
 .kicker {
   margin: 0;
-  font-size: 11px;
+  font-size: 13px;
+  line-height: 20px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tracking-label, 0.08em);
   text-transform: uppercase;
   color: var(--ink-10, #616c68);
 }
@@ -51,32 +56,34 @@
   margin: 2px 0 0;
 }
 
+/* Баланс — зелёным акцентом, как в профиле; tabular, пара 32/40. */
 .number {
-  font-size: 30px;
+  font-size: 32px;
+  line-height: 40px;
   font-weight: 700;
-  line-height: 34px;
   letter-spacing: -0.02em;
-  color: var(--ink-12, #1b241f);
+  color: var(--color-accent-text, var(--success-ink, #156525));
   font-variant-numeric: tabular-nums;
 }
 
 .unit {
-  font-size: var(--font-size-sm, 13px);
+  font-size: 13px;
+  line-height: 20px;
   color: var(--ink-10, #616c68);
 }
 
 .hint {
   margin: 2px 0 0;
-  font-size: var(--font-size-sm, 13px);
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 20px;
   color: var(--ink-10, #616c68);
 }
 
 .guestText {
   margin: 2px 0 0;
-  font-size: var(--font-size-sm, 13px);
-  line-height: 18px;
-  color: var(--color-text-muted, #5c6b7a);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-10, #616c68);
 }
 
 .link {
@@ -85,39 +92,40 @@
   align-items: center;
   padding: 0 4px;
   color: var(--brand-ink, #003466);
-  font-size: var(--font-size-sm, 13px);
+  font-size: 13px;
+  line-height: 20px;
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-thickness: 0.5px;
   white-space: nowrap;
+  transition: text-decoration-thickness 150ms
+    var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
 }
-
 .link:hover {
   text-decoration-thickness: 1.5px;
 }
-
 .link:focus-visible {
   outline: var(--focus-ring-width, 2px) solid var(--focus-ring, #616c68);
-  outline-offset: 2px;
+  outline-offset: var(--focus-ring-offset, 2px);
 }
 
+/* Скелетон баланса: шиммер на токенах §6.9, флипается с темой сам. */
 .skeleton {
   display: block;
   width: 96px;
-  height: 30px;
-  margin-top: 3px;
-  border-radius: 6px;
+  height: 32px;
+  margin-top: 4px;
+  border-radius: var(--radius-control, 6px);
   background: linear-gradient(
     90deg,
-    var(--ink-3, #ecf0ed) 0%,
-    var(--ink-4, #e4eae6) 50%,
-    var(--ink-3, #ecf0ed) 100%
+    var(--skeleton-from, #fbfcfb) 0%,
+    var(--skeleton-to, #eaf0ef) 50%,
+    var(--skeleton-from, #fbfcfb) 100%
   );
   background-size: 200% 100%;
-  animation: balanceShimmer 1.4s linear infinite;
+  animation: balanceShimmer var(--skeleton-duration, 1.4s) linear infinite;
 }
-
 @keyframes balanceShimmer {
   from {
     background-position: 200% 0;
@@ -127,23 +135,21 @@
   }
 }
 
+/* ── Телефон: 768 = phone (§8) ───────────────────────────────────── */
 @media (max-width: 768px) {
   .strip {
     grid-template-columns: 36px minmax(0, 1fr);
     gap: 12px;
-    padding: 12px var(--spacing-md, 16px);
+    padding: 12px var(--space-md, 16px);
   }
-
   .coin {
     width: 36px;
     height: 36px;
   }
-
   .number {
-    font-size: 26px;
-    line-height: 30px;
+    font-size: 24px;
+    line-height: 32px;
   }
-
   .link {
     grid-column: 2;
     justify-self: start;
@@ -151,8 +157,13 @@
   }
 }
 
+/* ── Reduced motion: шиммер гаснет до статичного тона (§5) ───────── */
 @media (prefers-reduced-motion: reduce) {
   .skeleton {
     animation: none;
+    background: var(--skeleton-to, #eaf0ef);
+  }
+  .link {
+    transition: none;
   }
 }

@@ -1,22 +1,28 @@
-import { useCallback, useEffect, useId, useRef } from "react";
+import { useId } from "react";
+import Dialog from "./Dialog";
 import styles from "./ConfirmDialog.module.css";
 
 /**
- * ConfirmDialog — подтверждение деструктивного/необратимого действия.
+ * ConfirmDialog — подтверждение деструктивного/необратимого действия
+ * (DESIGN.md v2/v3 §6 «Modal», §2.7 «красная solid»).
  *
- * F10 (P1, дизайн-аудит): раньше не было ни role="dialog", ни aria-modal,
- * ни focus trap, ни Esc, ни возврата фокуса. Теперь полная семантика:
- *   - role="dialog" + aria-modal="true", aria-labelledby/-describedby;
- *   - фокус попадает на первый безопасный элемент (кнопка «Отмена»),
- *     Tab/Shift+Tab циклятся внутри диалога, Esc закрывает;
- *   - фокус возвращается на элемент, открывший диалог;
- *   - скролл страницы заблокирован, клик по подложке закрывает.
+ * Переписан на примитиве Dialog (портал + inert фона + focus trap +
+ * Esc + возврат фокуса + sheet на phone). Публичный API сохранён
+ * полностью — вызовы в MyEvents, TeamPanel, TeamsTab, SettingsTab,
+ * RegistrationCard, ProtectedRoute менять не нужно.
  *
- * F43: message рендерится с white-space: pre-line — переносы строк
- * («\n») в сообщении сохраняются (диалог оплаты корзины).
- *
- * destructive=true — красная confirm-кнопка (удаление/отмена);
- * иначе — фирменный navy (нейтральное подтверждение).
+ * Канон:
+ *   • ширина 460 (size="confirm" в Dialog);
+ *   • заголовок 20/28 --ink-12, текст 16/24 --ink-11
+ *     (white-space: pre-line — переносы «\n» сохраняются, F43);
+ *   • «Отмена» — secondary (well-заливка, нейтральная), получает
+ *     фокус на открытии (безопасное действие);
+ *   • подтверждение — navy --brand-fill; при destructive — единственная
+ *     красная solid-кнопка интерфейса: --danger-fill-strong с белым
+ *     текстом ≥4.5 в обеих темах (§2.7);
+ *   • isLoading: обе кнопки disabled без opacity (well + ink-10),
+ *     в confirm-кнопке спиннер (loading = spinner в той же кнопке, §6);
+ *   • Esc/подложка закрывают только вне isLoading.
  */
 const ConfirmDialog = ({
   isOpen,
@@ -30,139 +36,53 @@ const ConfirmDialog = ({
   showCancel = true,
   destructive = false,
 }) => {
-  const titleId = useId();
   const messageId = useId();
-  const dialogRef = useRef(null);
-  const cancelRef = useRef(null);
-  const restoreFocusRef = useRef(null);
-  // onCancel/isolated в ref: эффект фокус-трапа не должен зависеть от
-  // идентичности колбэка. Раньше каждый ввод символа в поле причины
-  // пересоздавал onCancel → эффект пересоздавался → cleanup возвращал фокус
-  // на кнопку-опener, и фокус «уплывал» с поля на основную страницу.
-  const onCancelRef = useRef(onCancel);
-  const isLoadingRef = useRef(isLoading);
-  useEffect(() => {
-    onCancelRef.current = onCancel;
-  }, [onCancel]);
-  useEffect(() => {
-    isLoadingRef.current = isLoading;
-  }, [isLoading]);
 
-  // Куда вернётся фокус: элемент, открывший диалог.
-  useEffect(() => {
-    if (isOpen) {
-      restoreFocusRef.current = document.activeElement;
-    }
-  }, [isOpen]);
+  const requestClose = () => {
+    if (!isLoading) onCancel?.();
+  };
 
-  const handleCancel = useCallback(() => {
-    if (!isLoadingRef.current) onCancelRef.current?.();
-  }, []);
-
-  // Esc + focus trap. Зависимость только от isOpen: пока диалог открыт,
-  // эффект не пересоздаётся при вводе в поле и не крадёт фокус.
-  useEffect(() => {
-    if (!isOpen) return undefined;
-
-    const onKeyDown = (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        handleCancel();
-        return;
-      }
-      if (e.key === "Tab") {
-        const dialog = dialogRef.current;
-        if (!dialog) return;
-        const focusables = dialog.querySelectorAll(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        );
-        if (focusables.length === 0) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      // Возврат фокуса — только при реальном закрытии/размонтировании.
-      restoreFocusRef.current?.focus?.();
-    };
-  }, [isOpen, handleCancel]);
-
-  // Блокировка прокрутки страницы при открытом диалоге.
-  useEffect(() => {
-    if (isOpen) {
-      document.body.classList.add(styles.noScroll);
-    } else {
-      document.body.classList.remove(styles.noScroll);
-    }
-    return () => {
-      document.body.classList.remove(styles.noScroll);
-    };
-  }, [isOpen]);
-
-  // Начальный фокус: «Отмена» (безопасное действие), иначе confirm.
-  useEffect(() => {
-    if (isOpen) {
-      requestAnimationFrame(() => {
-        (showCancel ? cancelRef.current : dialogRef.current)?.focus?.();
-      });
-    }
-  }, [isOpen, showCancel]);
-
-  if (!isOpen) return null;
+  const confirmClass = destructive ? styles.confirmDanger : styles.confirmBrand;
 
   return (
-    <div className={styles.overlay} onClick={handleCancel}>
-      <div
-        ref={dialogRef}
-        className={`${styles.dialog} ${
-          destructive ? styles.dialogDestructive : ""
-        }`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={messageId}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3 className={styles.title} id={titleId}>
-          {title}
-        </h3>
-        <div className={styles.message} id={messageId}>
-          {message}
-        </div>
-        <div className={styles.actions}>
-          {showCancel && (
-            <button
-              ref={cancelRef}
-              type="button"
-              className={`${styles.btn} ${styles.btnCancel}`}
-              onClick={handleCancel}
-              disabled={isLoading}
-            >
-              {cancelText}
-            </button>
-          )}
+    <Dialog
+      isOpen={isOpen}
+      onClose={requestClose}
+      title={title}
+      size="confirm"
+      closeOnBackdrop={!isLoading}
+      closeOnEsc={!isLoading}
+      describedbyId={messageId}
+    >
+      {/* F43: pre-line — переносы строк в сообщении сохраняются
+          (диалоги с построчным составом). */}
+      <div id={messageId} className={styles.message}>
+        {message}
+      </div>
+
+      <div className={styles.actions}>
+        {showCancel && (
           <button
             type="button"
-            className={`${styles.btn} ${styles.btnConfirm}`}
-            onClick={onConfirm}
+            data-autofocus=""
+            className={`${styles.btn} ${styles.cancel}`}
+            onClick={requestClose}
             disabled={isLoading}
-            autoFocus={!showCancel}
           >
-            {isLoading ? "Загрузка..." : confirmText}
+            {cancelText}
           </button>
-        </div>
+        )}
+        <button
+          type="button"
+          className={`${styles.btn} ${confirmClass}`}
+          onClick={onConfirm}
+          disabled={isLoading}
+        >
+          {isLoading && <span className={styles.spinner} aria-hidden="true" />}
+          {confirmText}
+        </button>
       </div>
-    </div>
+    </Dialog>
   );
 };
 

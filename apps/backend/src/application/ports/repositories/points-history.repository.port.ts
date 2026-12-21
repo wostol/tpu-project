@@ -20,6 +20,15 @@ export interface PointsHistoryEntry {
 export interface PointsHistoryRow extends PointsHistoryEntry {
   id: number;
   createdAt: Date;
+  /**
+   * Аудит вкладки «Баллы» (фронт, декабрь 2026): связи операции-источника
+   * для раскрытия строк ленджера. relatedEventId — событие связанной
+   * регистрации (registration.eventId); null, если связи нет. Поля уже
+   * есть в модели (Э1 §3.8) — раньше просто не возвращались клиенту.
+   */
+  relatedOrderId?: number | null;
+  relatedRegistrationId?: number | null;
+  relatedEventId?: number | null;
 }
 
 export interface PointsHistoryRepositoryPort {

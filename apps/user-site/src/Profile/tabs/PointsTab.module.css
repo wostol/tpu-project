@@ -1,52 +1,168 @@
-/* PointsTab — стили, извлечённые из ProfileTabs.module.css */
+/* PointsTab — саммари баланса (§4 Уровень 0) и тулбар (Уровень 1).
+ *
+ * Цветовая дисциплина аудита: на поверхности саммари НЕТ цветных
+ * заливок — «Доступно» ink-12 (P0: зелёный уходит из вкладки), цвет
+ * живёт только у дельт ленджера. Уровень-чип — единственный
+ * identity-акцент (brand-tint). */
 
 .pointsTab {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
 }
-.pointsToolbar {
+
+/* ── Уровень 0: саммари ───────────────────────────────────────────── */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 16px 24px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 0.5px solid var(--hairline);
+  border-radius: var(--r-card);
+}
+.summaryPrimary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+}
+.summaryPrimaryValue {
+  font-size: 2rem; /* 32/40 по аудиту */
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-display);
+}
+.summaryPrimaryUnit {
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--ink-11);
+  letter-spacing: normal;
+}
+.summaryDivider {
+  width: 0.5px;
+  align-self: stretch;
+  background: var(--hairline);
+}
+.summaryMetrics {
+  flex: 1; /* занимает остаток ширины саммари… */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between; /* …и распределяет метрики по ней */
+  gap: 12px 20px;
+}
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.metricLabel {
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  font-weight: 700;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ink-10);
+  /* длинные подписи («в зачёте физ-ры · осенний семестр 2026/2027»)
+       переносятся, а не обрезаются на узких экранах */
+  white-space: normal;
+  max-width: 32ch;
+}
+.metricValue {
+  font-size: var(--text-md);
+  line-height: 1.5;
+  font-weight: 700;
+  color: var(--ink-11);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Уровень-чип: identity-tint + диск-ступень (§2.3: цвет уровня —
+   только заливка диска, не текст) */
+.levelChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  background: var(--brand-tint);
+  color: var(--brand-ink);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.levelDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--level-color, var(--color-brand));
+  flex-shrink: 0;
+}
+.levelProgress {
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--ink-10);
+  white-space: nowrap;
+}
+
+/* ── Уровень 1: тулбар ────────────────────────────────────────────── */
+.toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
-.segmentControl {
+
+/* Radiogroup типов со счётчиками (клавиатура — в PointsTab.jsx) */
+.radioGroup {
   display: inline-flex;
-  padding: 4px;
-  border-radius: var(--r-tight);
-  background: var(--surface);
-  border: 1px solid var(--hairline);
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-control);
+  background: var(--surface-well);
+  border: 0.5px solid var(--hairline);
 }
-.segmentBtn {
+.radioBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
+  gap: 7px;
+  padding: 6px 12px;
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--ink-10);
   font-size: var(--text-sm);
   font-weight: 400;
-  border-radius: var(--r-tight);
+  border-radius: 6px;
   cursor: pointer;
+  white-space: nowrap;
   transition:
     color var(--dur-short) var(--ease-out),
     background-color var(--dur-short) var(--ease-out);
 }
-.segmentBtn:hover {
+.radioBtn:hover {
   color: var(--ink);
 }
-.segmentBtnActive {
-  background: var(--navy);
-  color: var(--on-navy-ink);
+.radioBtnActive {
+  background: var(--brand-tint);
+  color: var(--brand-ink);
   font-weight: 700;
 }
-.segmentBtnActive:hover {
-  color: var(--on-navy-ink);
+.radioBtnActive:hover {
+  color: var(--brand-ink);
 }
-.segmentCounter {
+.radioBtn:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.radioCounter {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -60,132 +176,194 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.segmentBtnActive .segmentCounter {
-  background: var(--accent);
-  color: var(--navy-deep);
-}
-.monthSelectWrap {
-  position: relative;
-  display: inline-flex;
+
+/* Правая часть тулбара: пресеты, селекты, поиск, экспорт */
+.toolbarRight {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 10px;
+  margin-left: auto;
+}
+.presetGroup {
+  display: inline-flex;
+  border: 0.5px solid var(--hairline-strong);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+.presetBtn {
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-10);
   font-size: var(--text-xs);
-  color: var(--muted);
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color var(--dur-short) var(--ease-out),
+    background-color var(--dur-short) var(--ease-out);
 }
-/* Шеврон селекта — чистый CSS (два бордера + поворот), без SVG-фона:
-   переизбыток графики в форме убран (ревью табов). */
-.monthSelectWrap::after {
-  content: "";
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  width: 7px;
-  height: 7px;
-  margin-top: -5px;
-  border-right: 1.5px solid var(--label);
-  border-bottom: 1.5px solid var(--label);
-  transform: rotate(45deg);
-  pointer-events: none;
+.presetBtn + .presetBtn {
+  border-left: 0.5px solid var(--hairline-strong);
 }
-.monthSelect {
+.presetBtn:hover {
+  color: var(--ink);
+}
+.presetBtnActive {
+  background: var(--brand-tint);
+  color: var(--brand-ink);
+}
+.presetBtn:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.toolbarLabel {
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  font-weight: 700;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ink-10);
+  white-space: nowrap;
+}
+
+/* Селекты: нативные, с нейтральной стрелкой (видны в обеих темах) */
+.control {
   appearance: none;
   -webkit-appearance: none;
-  padding: 8px 32px 8px 12px;
+  padding: 7px 30px 7px 12px;
   border-radius: var(--r-tight);
   background: var(--surface);
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--hairline-strong);
   color: var(--ink);
   font-size: var(--text-sm);
   font-weight: 400;
   cursor: pointer;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%238697a5%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m6%209%206%206%206-6%22%2F%3E%3C%2Fsvg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 14px;
 }
-.monthSelect:focus-visible {
-  outline: 2px solid var(--color-focus);
+.control:hover {
+  border-color: var(--brand-ink);
+}
+.control:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: 1px;
 }
-.pointsStatsRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  padding: 12px 16px;
-  border-radius: var(--r-control);
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  font-size: var(--text-xs);
-}
-.pointsStatsItem {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-}
-.pointsStatsLabel {
-  color: var(--label);
-  font-weight: 700;
-  letter-spacing: normal;
-  text-transform: uppercase;
-  font-size: var(--text-xs);
-}
-.pointsStatsValue {
-  color: var(--ink);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+
+/* Поиск по заказу/событию (P2) */
+.searchWrap {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  color: var(--ink-10);
 }
-/* Диск-ступень: цвет уровня — только заливка (§2.3), не текст */
-.pointsStatsDot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--level-color, var(--color-brand));
-  flex-shrink: 0;
+.searchWrap > svg {
+  position: absolute;
+  left: 10px;
+  pointer-events: none;
 }
-.pointsStatsValueAccent {
-  color: var(--accent-text);
+.searchInput {
+  width: 180px;
+  padding: 7px 12px 7px 32px;
+  border-radius: var(--r-tight);
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-family: inherit;
+  transition: border-color var(--dur-short) var(--ease-out);
 }
-.pointsStatsDivider {
-  width: 1px;
-  height: 14px;
-  background: var(--hairline);
+.searchInput:hover {
+  border-color: var(--brand-ink);
+}
+.searchInput:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.searchInput::placeholder {
+  color: var(--ink-10);
 }
 
-/* ── Адаптив: тулбар и сводная полоса ──────────────────────────── */
-@media (max-width: 768px) {
-  .pointsToolbar {
-    align-items: stretch;
-  }
-  .segmentControl {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .segmentBtn {
-    flex: 1;
-    justify-content: center;
-    min-height: 40px;
-  }
-  .monthSelectWrap {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .monthSelect {
-    flex: 1;
-    min-height: 40px;
+/* Экспорт CSV — secondary (§6) */
+.exportBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: var(--r-tight);
+  background: transparent;
+  border: 1px solid var(--hairline-strong);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    border-color var(--dur-short) var(--ease-out),
+    color var(--dur-short) var(--ease-out);
+}
+.exportBtn:hover:not(:disabled) {
+  border-color: var(--brand-ink);
+  color: var(--brand-ink);
+}
+.exportBtn:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.exportBtn:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* Live-строка «Показано N операций за M» (§6) */
+.resultLine {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--ink-10);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Адаптив ──────────────────────────────────────────────────────── */
+@media (max-width: 1024px) {
+  .toolbarRight {
+    margin-left: 0;
   }
 }
-@media (max-width: 480px) {
-  .pointsStatsRow {
-    gap: 8px 12px;
-    padding: 12px;
+@media (max-width: 768px) {
+  .summary {
+    padding: 14px 16px;
+    gap: 12px 20px;
   }
-  .pointsStatsDivider {
+  .summaryPrimary {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+  .summaryDivider {
     display: none;
   }
-  .pointsStatsItem {
-    width: calc(50% - 6px);
+  .summaryMetrics {
+    gap: 10px 20px;
+  }
+  .toolbar {
     flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
+    align-items: stretch;
+  }
+  .radioGroup {
+    align-self: flex-start;
+  }
+  .toolbarRight {
+    gap: 8px;
+  }
+  .searchWrap {
+    flex: 1 1 100%;
+  }
+  .searchInput {
+    width: 100%;
   }
 }
 

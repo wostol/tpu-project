@@ -18,7 +18,6 @@ import {
   useNotifications,
 } from "../components/ui/Notification";
 import "./EventDetail.css";
-import logo from "../image/lionsib.svg";
 import TeamPanel from "./TeamPanel";
 import RegistrationCard from "./RegistrationCard";
 import teamsStore from "./teamsStore";
@@ -268,17 +267,18 @@ const EventDetail = () => {
 
   return (
     <div className="event-detail" ref={rootRef}>
-      {/* ── Hero: обложка/единый navy-плакат + scrim + заголовок ── */}
+      {/* ── Hero: обложка / единый navy-плакат + scrim + заголовок.
+             Эмблема-лев убрана (ревью 21.12): она дублировала брендинг
+             шапки и мешала заголовку; плакат теперь держит композицию
+             один — герб вида спорта по центру-справа, без обрезки. ── */}
       <header className="detail-hero">
         {cover.type === "image" ? (
           <img src={imageUrl(cover.url)} alt="" className="detail-hero__img" />
         ) : (
           <div className="detail-hero__poster" aria-hidden="true">
-            <img
-              src={cover.icon ?? logo}
-              alt=""
-              className="detail-hero__glyph"
-            />
+            {cover.icon && (
+              <img src={cover.icon} alt="" className="detail-hero__glyph" />
+            )}
           </div>
         )}
         <div className="detail-hero__scrim" aria-hidden="true" />
@@ -298,12 +298,6 @@ const EventDetail = () => {
           </svg>
           К афише
         </button>
-        <img
-          src={logo}
-          alt=""
-          aria-hidden="true"
-          className="detail-hero__emblem"
-        />
         <div className="detail-hero__content">
           <span className="detail-hero__sport">
             {event.sport?.name ?? "Клубное мероприятие"}
@@ -391,6 +385,7 @@ const EventDetail = () => {
               teamConfig={event.teamConfig}
               registrationClosed={registrationClosed}
               isRegistered={Boolean(event.isRegistered)}
+              sportName={event.sport?.name ?? ""}
               notify={notify}
               onTeamsChanged={handleTeamsChanged}
               bridgeIntent={bridgeIntent}

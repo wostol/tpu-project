@@ -890,8 +890,9 @@ function MyEvents() {
         onConfirm={handleConfirmUnsubscribe}
         onCancel={handleCancelUnsubscribe}
         confirmText="Отписаться"
-        cancelText="Отмена"
+        cancelText="Остаться"
         isLoading={isUnsubscribing}
+        destructive /* P0-1: отписка — потеря записи, кнопка D3 красная (§2.7) */
       />
     </section>
   );

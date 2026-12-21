@@ -1,0 +1,255 @@
+/* MapModal.module.css — 620px: схема слева, синхронизированный список
+   справа; phone — карта сверху, список ниже, всё внутри sheet диалога.
+   Токены tokens.css v3.1.1; кегли — через переменные --d-fs-… и
+   --d-lh-… из Dialog. */
+
+.wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  gap: var(--space-md, 16px);
+  padding: var(--space-xs, 8px) var(--space-lg, 24px) 0;
+}
+
+/* ── Схема ─────────────────────────────────────────────────────────── */
+
+.mapBox {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  min-width: 0;
+  border: var(--rule-hair, 0.5px) solid var(--line);
+  border-radius: var(--radius-surface, 8px);
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+
+.mapSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Пины: настоящие кнопки поверх схемы; состояние — не только цветом
+   (выбранный пин укрупнён и залит brand, у остальных кольцо line-strong). */
+.pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: var(--rule-hair, 0.5px) solid var(--line-strong);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface-raised);
+  color: var(--ink-12);
+  font-family: var(--font-body);
+  font-size: var(--d-fs-xs, 13px);
+  line-height: 20px;
+  font-weight: var(--weight-bold, 700);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover, 150ms) var(--ease-out-quart),
+    color var(--dur-hover, 150ms) var(--ease-out-quart),
+    border-color var(--dur-hover, 150ms) var(--ease-out-quart),
+    transform var(--dur-press, 150ms) var(--ease-out-quart);
+}
+
+.pin:active {
+  transform: translate(-50%, -50%) scale(0.92); /* мелкая цель §5 */
+}
+
+.pin:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
+.pinHot {
+  background: var(--brand-tint);
+  color: var(--brand-ink);
+}
+
+.pinSelected,
+.pinSelected.pinHot {
+  background: var(--brand-fill);
+  border-color: var(--brand-fill);
+  color: var(--color-on-brand);
+  transform: translate(-50%, -50%) scale(1.12);
+}
+
+.pinSelected:active {
+  transform: translate(-50%, -50%) scale(1.02);
+}
+
+/* ── Список ────────────────────────────────────────────────────────── */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs, 4px);
+  max-height: min(48dvh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: var(--space-3xs, 2px);
+}
+
+.point {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-xs, 8px);
+  width: 100%;
+  padding: 10px 10px;
+  border: var(--rule-hair, 0.5px) solid transparent;
+  border-radius: var(--radius-control, 6px);
+  background: transparent;
+  text-align: left;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover, 150ms) var(--ease-out-quart),
+    border-color var(--dur-hover, 150ms) var(--ease-out-quart);
+}
+
+.point:active {
+  transform: scale(0.99);
+}
+
+.point:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
+.pointHot {
+  background: var(--surface-well);
+}
+
+.pointSelected,
+.pointSelected.pointHot {
+  background: var(--brand-tint);
+  border-color: var(--brand-tint-strong);
+}
+
+/* Номер-чип пункта — зеркало пина (тот же номер). */
+.pointIndex {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: var(--rule-hair, 0.5px) solid var(--line-strong);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface-raised);
+  color: var(--ink-12);
+  font-size: var(--d-fs-xs, 13px);
+  line-height: 20px;
+  font-weight: var(--weight-bold, 700);
+  font-variant-numeric: tabular-nums;
+}
+
+.pointIndexSelected {
+  background: var(--brand-fill);
+  border-color: var(--brand-fill);
+  color: var(--color-on-brand);
+}
+
+.pointBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pointName {
+  font-size: var(--d-fs-md, 16px);
+  line-height: var(--d-lh-md, 24px);
+  font-weight: var(--weight-bold, 700);
+  color: var(--ink-12);
+  overflow-wrap: break-word;
+}
+
+.pointAddr {
+  font-size: var(--d-fs-sm, 14px);
+  line-height: var(--d-lh-sm, 21px);
+  color: var(--ink-11);
+}
+
+.pointMeta {
+  font-size: var(--d-fs-xs, 13px);
+  line-height: var(--d-lh-xs, 20px);
+  color: var(--ink-10);
+}
+
+/* «Выбрана» — состояние не только цветом (WCAG 1.4.1). */
+.pointNow {
+  align-self: center;
+  flex: none;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--brand-fill);
+  color: var(--color-on-brand);
+  font-size: var(--d-fs-xs, 13px);
+  line-height: 20px;
+  font-weight: var(--weight-bold, 700);
+}
+
+.empty {
+  margin: 0;
+  padding: var(--space-md, 16px);
+  font-size: var(--d-fs-sm, 14px);
+  line-height: var(--d-lh-sm, 21px);
+  color: var(--ink-11);
+}
+
+/* ── Подвал-подсказка ──────────────────────────────────────────────── */
+
+.foot {
+  margin: 0;
+  padding: var(--space-sm, 12px) var(--space-lg, 24px) var(--space-lg, 24px);
+  border-top: var(--rule-hair, 0.5px) solid var(--line-soft);
+  font-size: var(--d-fs-xs, 13px);
+  line-height: var(--d-lh-xs, 20px);
+  color: var(--ink-10);
+}
+
+/* ── Телефон: карта сверху, список ниже (sheet уже несёт Dialog) ───── */
+
+@media (max-width: 767px) {
+  .wrap {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: var(--space-md, 16px);
+  }
+
+  .mapBox {
+    aspect-ratio: 16 / 10;
+  }
+
+  .list {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .point {
+    min-height: 44px; /* §8: цели 44pt */
+  }
+}
+
+/* ── Моушн (§5) ────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .pin,
+  .point {
+    transition-duration: 0.01ms;
+  }
+
+  .pin:active,
+  .point:active {
+    transform: none;
+  }
+
+  .pinSelected {
+    transform: translate(-50%, -50%); /* без scale */
+  }
+}
