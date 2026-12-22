@@ -6,6 +6,10 @@
     "apps/*"
   ],
   "scripts": {
+    "dev:admin": "npm --workspace apps/admin-backend run start:dev",
+    "build:admin": "npm --workspace apps/admin-backend run build",
+    "prisma:admin:generate": "npm --workspace apps/admin-backend run prisma:generate",
+    "prisma:admin:seed": "npm --workspace apps/admin-backend run prisma:seed",
     "dev:user": "npm --workspace apps/user-site run dev",
     "dev:backend": "npm --workspace apps/backend run start:dev",
     "build:user": "npm --workspace apps/user-site run build",
@@ -15,7 +19,11 @@
     "db:down": "docker compose -f docker/docker-compose.dev.yml down",
     "prisma:migrate": "npm --workspace apps/backend run prisma:migrate",
     "prisma:seed": "npm --workspace apps/backend run prisma:seed",
-    "prisma:studio": "npm --workspace apps/backend run prisma:studio"
+    "prisma:studio": "npm --workspace apps/backend run prisma:studio",
+    "dev:admin": "npm --workspace apps/admin-backend run start:dev",
+    "build:admin": "npm --workspace apps/admin-backend run build",
+    "prisma:admin:generate": "npm --workspace apps/admin-backend run prisma:generate",
+    "prisma:admin:seed": "npm --workspace apps/admin-backend run prisma:seed"
   },
   "engines": {
     "node": ">=20"

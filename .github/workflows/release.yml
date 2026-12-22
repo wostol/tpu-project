@@ -1,0 +1,87 @@
+name: Build and release
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to production after checks
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      digest: ${{ steps.pack.outputs.digest }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: tpu_ci
+          POSTGRES_PASSWORD: ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tpu_ci"
+          --health-interval 5s --health-timeout 4s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:ci_only@127.0.0.1:5432/tpu_ci
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm rebuild bcrypt
+      - run: npm run prisma:admin:generate
+      - run: npm run prisma:migrate:prod -w apps/backend
+      - name: Compare migrations with shared schema
+        working-directory: apps/backend
+        run: ../../node_modules/.bin/prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
+      - run: npm run build:backend && npm run build:admin
+      - run: cd apps/backend && ../../node_modules/.bin/jest --runInBand
+      - run: npm test -w apps/admin-backend -- --runInBand
+      - id: pack
+        run: |
+          test -s apps/backend/dist/main.js && test -s apps/admin-backend/dist/main.js
+          tar -czf release.tar.gz package.json package-lock.json apps/{backend,admin-backend,user-site}/package.json apps/{backend,admin-backend}/dist apps/backend/prisma/{schema.prisma,migrations} apps/backend/uploads/shop
+          echo "digest=$(sha256sum release.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        with:
+          name: package
+          path: release.tar.gz
+          retention-days: 2
+
+  publish:
+    needs: verify
+    name: publish-${{ needs.verify.outputs.digest }}
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    concurrency: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    environment: production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+      - name: Publish verified archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+        run: |
+          echo "$DIGEST  release.tar.gz" | sha256sum --check
+          tag="deploy-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gh release create "$tag" release.tar.gz --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "$tag" --notes "Production candidate $GITHUB_SHA"

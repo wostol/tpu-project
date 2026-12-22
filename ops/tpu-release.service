@@ -1,0 +1,12 @@
+[Unit]
+Description=Fetch verified TPU API release
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=iap
+WorkingDirectory=/opt/tpu-release
+ExecStart=/usr/bin/python3 -B /opt/tpu-release/poll.py
+TimeoutStartSec=25min
+UMask=0077

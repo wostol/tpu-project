@@ -1,0 +1,30 @@
+# Compiled output
+dist/
+node_modules/
+
+# Env (но .env.example — коммитим, это шаблон)
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+
+# Prisma generated
+prisma/migrations/**/migration.sql.lock
+
+# Build info
+*.tsbuildinfo
+
+# Test artifacts
+cookies.txt
+event.json
+level.json
+query.sql
