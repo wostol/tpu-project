@@ -14,8 +14,11 @@ import { formatPoints } from "../lib/plural";
 import { useCartStore, migrateLegacyCart } from "./cartStore";
 import { mediaForColor } from "./productMedia";
 import ProductModal from "./ProductModal";
-import ShopBalance from "./ShopBalance";
 import SizeTableModal from "./SizeTableModal";
+// Общий концепт заголовка страницы: H1 + краткое описание (PageHead),
+// баланс — объект уровня страницы (BalancePlate в aside-слоте).
+import PageHead from "../components/layout/PageHead";
+import BalancePlate from "../components/ui/BalancePlate";
 // Единое правило скидки «Платинового льва» (шаг 1): один источник для
 // карточки, модалки и корзины вместо трёх дублирующихся констант.
 import {
@@ -544,24 +547,19 @@ const ShopPage = () => {
 
   return (
     <div className={styles.shopPage}>
-      {/* Slim head (аудит §1 + шаг 1): магазин — целевая страница, полный
-          hero не нужен. Одна строка: H1 + состав витрины. Баланс вынесен
-          отдельным элементом над витриной (ShopBalance): пользователь
-          видит свою «валюту» до выбора товара. */}
-      <div className={styles.shopHead}>
-        <div className={styles.shopHeadMain}>
-          <h1 className={styles.shopTitle}>Магазин</h1>
-          <p className={styles.shopTagline}>
-            Мерч клуба и услуги ФОЦ за заработанные баллы
-          </p>
-        </div>
-      </div>
-
-      {/* Баланс — отдельный элемент сверху страницы (ревью магазина). */}
-      <ShopBalance
-        points={userPoints}
-        loading={profileLoading}
-        isAuthenticated={isAuthenticated}
+      {/* Заголовок страницы — общий концепт PageHead: «Магазин» +
+          краткое описание; в aside — баланс как отдельный объект
+          уровня страницы (на одном уровне с названием). */}
+      <PageHead
+        title="Магазин"
+        lead="Мерч клуба и услуги ФОЦ за заработанные баллы"
+        aside={
+          <BalancePlate
+            points={userPoints}
+            loading={profileLoading}
+            isAuthenticated={isAuthenticated}
+          />
+        }
       />
 
       {/* Условный янтарный баннер из макета 2 (аудит §2). */}

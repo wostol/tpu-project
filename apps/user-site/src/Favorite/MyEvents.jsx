@@ -17,6 +17,8 @@ import { showToast } from "../components/ui/Toast";
 import { useTabList } from "../lib/useTabList";
 import { seasonOfDate } from "../Profile/tabs/trophySeasons";
 import MyEventRow from "./MyEventRow";
+// Общий концепт заголовка страницы: H1 + краткое описание (PageHead).
+import PageHead from "../components/layout/PageHead";
 import {
   CARD_STATES,
   deriveCard,
@@ -758,10 +760,13 @@ function MyEvents() {
 
   return (
     <section className={styles.page} aria-labelledby={h1Id}>
-      <h1 className={styles.h1} id={h1Id}>
-        Мои мероприятия
-      </h1>
-      <p className={styles.lead}>Ваши записи, команды и история участия</p>
+      {/* Заголовок страницы — общий концепт PageHead: «Мои мероприятия» +
+          краткое описание; id — цель aria-labelledby. */}
+      <PageHead
+        title="Мои мероприятия"
+        lead="Ваши записи, команды и история участия"
+        id={h1Id}
+      />
 
       {/* Live-регион счётчиков (§9): полный контекстный текст. */}
       <span role="status" aria-live="polite" className={styles.srOnly}>

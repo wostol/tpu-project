@@ -4,10 +4,11 @@
 
 .shopPage {
   font-family: var(--font-family-base);
-  margin: 0 auto;
   position: relative;
   width: 100%;
-  max-width: 80rem;
+  /* Контейнер ОДИН — .container-page (метрики шапки): собственный
+     max-width 80rem + margin: 0 auto давали вложенность и «разные
+     боковые отступы» относительно шапки. */
 }
 
 /* ════════════════════════════════════════════════════════════════════════

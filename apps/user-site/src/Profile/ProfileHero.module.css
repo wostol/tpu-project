@@ -8,8 +8,10 @@
 
 .hero {
   position: relative;
-  max-width: var(--container-app);
-  margin: var(--space-lg) auto 0;
+  /* Гаттеры и ширина — от .container-page (выравнивание по шапке):
+     собственный max-width/отступы давали двойную вложенность.
+     Внутренние паддинги остаются — это набивка самой карточки. */
+  margin: var(--space-lg) 0 0;
   padding: 0 var(--space-lg) 3px;
   border-radius: var(--r-card);
   background: var(--surface);

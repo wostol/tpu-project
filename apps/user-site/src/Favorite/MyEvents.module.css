@@ -19,9 +19,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
-  max-width: 60rem;
-  margin: 0 auto;
-  padding-block: var(--space-xl) var(--space-2xl);
+  /* Контейнер ОДИН — .container-page (метрики шапки): max-width 60rem
+     + margin: 0 auto держали страницу у́же прочих на 320px. Верхний
+     отступ даёт .container-page (32px), нижний остаётся здесь. */
+  padding-block: 0 var(--space-2xl);
 }
 
 .h1 {

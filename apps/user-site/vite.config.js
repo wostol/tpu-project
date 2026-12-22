@@ -133,6 +133,18 @@ function mockApiPlugin() {
                 (t) => t.id === parseInt(id, 10),
               );
             }
+          } else if (resource === "shop") {
+            // Магазин (Э3/Э5): каталог товаров с вариантами + остатками,
+            // точки выдачи (D17) и checkout — мок возвращает готовый заказ.
+            if (segments[1] === "pickup-points") {
+              data = readFile("shop-pickup-points.json");
+            } else if (segments[1] === "checkout" && req.method === "POST") {
+              status = 201;
+              const created = readFile("orders.json")[0];
+              data = { ...created, ...created.detail, status: "pending" };
+            } else {
+              data = readFile("shop.json");
+            }
           } else if (resource === "profile") {
             // Личный кабинет (аудит вкладки «Баллы»): /me, /points
             // (с пагинацией, как NestJS-контроллер), /orders, /orders/:id.

@@ -1,0 +1,96 @@
+/* BalancePlate — баланс как объект уровня страницы (PageHead aside).
+ * Пара §2.6 DESIGN v4: --success-tint + --success-ink (6.00 light,
+ * 9.87 dark — обе темы проходят). Число — 24/32 700 tabular-nums;
+ * ярлык — 13/20 700 +0.08em (§3.1 labels). Фокус — нейтральный. */
+
+.plate {
+  min-width: 232px;
+  padding: var(--space-sm, 12px) var(--space-lg, 24px)
+    calc(var(--space-sm, 12px) + 2px);
+  border-radius: var(--radius-surface, 8px);
+  background: var(--success-tint);
+}
+
+.plate :focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
+.kicker {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: 0.08em; /* labels +0.08em §3.1 */
+  text-transform: uppercase;
+  color: var(--success-ink);
+}
+
+.value {
+  margin: var(--space-3xs, 2px) 0 0;
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: var(--weight-bold, 700);
+  font-variant-numeric: tabular-nums;
+  color: var(--success-ink);
+  white-space: nowrap;
+}
+
+/* formatPoints уже даёт число + слово («2 750 баллов») — отдельный
+   спан-юнит не нужен. */
+
+.guest {
+  margin: var(--space-3xs, 2px) 0 0;
+  max-width: 32ch;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: var(--weight-bold, 700);
+  color: var(--success-ink);
+}
+
+.checking {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs, 8px);
+  margin: var(--space-3xs, 2px) 0 0;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--success-ink);
+}
+
+/* Шиммер §6.9: --skeleton-from/to флипаются вместе с темой. */
+.skeleton {
+  width: 72px;
+  height: 18px;
+  border-radius: var(--radius-pill, 999px);
+  background: linear-gradient(
+    90deg,
+    var(--skeleton-from) 0%,
+    var(--skeleton-to) 50%,
+    var(--skeleton-from) 100%
+  );
+  background-size: 200% 100%;
+  animation: plateShimmer var(--skeleton-duration, 1.4s) ease-in-out infinite;
+}
+
+@keyframes plateShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+/* Телефон: plate растягивается на всю ширину aside §3.3. */
+@media (max-width: 768px) {
+  .plate {
+    min-width: 0;
+  }
+}

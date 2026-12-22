@@ -12,26 +12,11 @@ html {
   scroll-padding-top: var(--header-h, 64px);
 }
 
-/* Скроллбар в языке палитры страницы. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--ink-6, #c9d3cf) transparent;
-}
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--ink-6, #c9d3cf);
-  border-radius: var(--r-pill, 999px);
-  border: 2px solid var(--surface-ground, #f6f8f7);
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--ink-7, #bcc6c2);
-}
+/* Скроллбар страницы — ОБЩИЙ кастомный синий из App.css (--color-primary).
+   Локальные глобальные правила (серый --ink-6) перебивали его после
+   загрузки CSS этой страницы — из-за них на «Мероприятиях» скроллбар
+   «менялся» с синего на серый (баг-репорт владельца). Убрано: одна
+   глобальная кастомизация скроллбара живёт в App.css. */
 
 .visually-hidden {
   position: absolute;
@@ -52,10 +37,11 @@ html {
     "Segoe UI",
     Roboto,
     sans-serif;
-  margin: 0 auto;
   position: relative;
   width: 100%;
-  max-width: 80rem;
+  /* Контейнер ОДИН — .container-page (метрики шапки): собственный
+     max-width 80rem + margin: 0 auto давали вложенность и «разные
+     боковые отступы» относительно шапки. */
 }
 
 /* Единый нейтральный фокус для всех контролов страницы (§6/§12). */

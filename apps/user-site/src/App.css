@@ -51,10 +51,16 @@ a {
   text-align: center;
 }
 
+/* ЕДИНЫЙ КОНТЕЙНЕР СТРАНИЦЫ = метрики шапки (.header__container):
+   тот же max-width и те же гаттеры на каждом брейкпоинте — контент
+   любой страницы выровнен по шапке пиксель в пиксель. Страницы НЕ
+   заводят собственные max-width-обёртки (это и был источник «разных
+   боковых отступов»: events 80rem, MyEvents 60rem, профиль с двойным
+   padding). Полные ширины (главная/правила) выпадают через :has ниже. */
 .container-page {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 32px 24px 0;
+  max-width: var(--container-app, 1280px);
+  margin-inline: auto;
+  padding: 32px var(--space-lg, 24px) 0;
   width: 100%;
   box-sizing: border-box;
 }
@@ -88,23 +94,32 @@ a {
   background: transparent;
 }
 
-/* Планшеты */
-@media (max-width: 1024px) {
+/* Планшеты: как и шапка — гаттер 20px (§4.1). */
+@media (max-width: 1024px) and (min-width: 769px) {
   .container-page {
-    padding: 24px 20px 0;
+    padding-inline: 20px;
   }
 }
 
-/* Мобильные */
+/* Мобильные: гаттер шапки 16px (§4.1). */
 @media (max-width: 768px) {
   .container-page {
-    padding: 20px 16px 0;
+    padding: 20px var(--space-md, 16px) 0;
   }
 }
 
-/* Маленькие мобильные */
+/* Маленькие мобильные: гаттер шапки 12px (§4.1). */
 @media (max-width: 480px) {
   .container-page {
-    padding: 18px 14px 0;
+    padding-inline: var(--space-sm, 12px);
+  }
+}
+
+/* 1920+: шапка расширяется до container-landing — контейнер страницы
+   расширяется вместе с ней, выравнивание сохраняется. */
+@media (min-width: 1920px) {
+  .container-page {
+    max-width: var(--container-landing, 1440px);
+    padding-inline: var(--space-xl, 40px);
   }
 }

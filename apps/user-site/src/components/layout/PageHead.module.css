@@ -1,0 +1,113 @@
+/* PageHead — общий заголовок страницы (концепт h1, DESIGN v4 §3.3).
+ *
+ * Карточка-полоса на нейтральном градиенте 180° (§2.9): стопы — только
+ * нейтральные поверхности §2.1 (panel → well), направление вертикальное.
+ * Контраст текста — по худшему стопу: ink-13 на well (#ecf0ed) >16 ✓,
+ * ink-11 >9 ✓. Градиент — фон зоны, не контрол и не текст (§2.9.4).
+ * Кегли: H1 40/44 → 32/40 → 28/36 по §3.3; лид 16/24 ink-11 ≤52ch.
+ * Флип тем/кегля (data-font) обеспечивают токены tokens.css v4.0. */
+
+.pageHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-md, 16px) var(--space-lg, 24px);
+  margin: 0 0 var(--space-lg, 24px);
+  padding: var(--space-lg, 24px) var(--space-lg, 24px)
+    calc(var(--space-lg, 24px) - var(--space-2xs, 4px));
+  border-radius: var(--radius-card, 12px);
+  background: linear-gradient(
+    180deg,
+    var(--surface-panel) 0%,
+    var(--surface-well) 100%
+  );
+  box-shadow: var(--elevation-card);
+}
+
+/* Единый нейтральный фокус (§7): никогда не статусный. */
+.pageHead :focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
+.main {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 40px;
+  line-height: 44px;
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: -0.02em; /* display-трекинг §3.1 */
+  color: var(--ink-13);
+}
+
+.lead {
+  margin: var(--space-2xs, 4px) 0 0;
+  max-width: 52ch; /* лид ≤52ch (§3.1) */
+  font-size: var(--text-md, 16px);
+  line-height: 24px;
+  color: var(--ink-11);
+}
+
+.aside {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-sm, 12px);
+}
+
+/* Ось крупного кегля (data-font="large") поднимает H1 на шаг §3.3. */
+[data-font="large"] .title {
+  font-size: 44px;
+  line-height: 48px;
+}
+[data-font="large"] .lead {
+  font-size: 18px;
+  line-height: 28px;
+}
+
+/* Планшет: H1 32/40 (§3.3); aside остаётся справа, если помещается. */
+@media (max-width: 1024px) {
+  .title {
+    font-size: 32px;
+    line-height: 40px;
+  }
+}
+
+/* ── Доступность: декоративный градиент деградирует в плоскую
+     поверхность (§2.9.5) — контент проходит гейты на любом стопе. ── */
+
+[data-contrast="high"] .pageHead {
+  background: var(--surface-panel);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .pageHead {
+    background: var(--surface-panel);
+  }
+}
+
+/* Телефон: H1 28/36; aside опускается под заголовок на всю ширину. */
+@media (max-width: 768px) {
+  .pageHead {
+    padding: var(--space-md, 16px) var(--space-md, 16px)
+      calc(var(--space-md, 16px) - var(--space-2xs, 4px));
+  }
+  .title {
+    font-size: 28px;
+    line-height: 36px;
+  }
+  .aside {
+    align-items: stretch;
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+}

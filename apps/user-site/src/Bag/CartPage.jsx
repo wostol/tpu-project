@@ -17,6 +17,8 @@ import { apiRequest } from "../auth/apiClient";
 import { imageUrl } from "../config";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import MapModal from "../components/ui/MapModal";
+import PageHead from "../components/layout/PageHead";
+import BalancePlate from "../components/ui/BalancePlate";
 import { showToast } from "../components/ui/Toast";
 import { error as logError } from "../lib/logger";
 import {
@@ -31,54 +33,38 @@ import {
 } from "../Shop/cartStore";
 
 /* ─────────────────────────────────────────────────────────────────────
-   Корзина по DESIGN.md v2/v3 + tokens.css v3.1.1.
+   Корзина по DESIGN.md v4.0 + референсу cart_redesign (перенесён на стек
+   приложения: React + CSS-модули + токены tokens.css v4.0).
 
-   Что изменилось против предыдущей версии (аудит тёмной темы):
-   • все поверхности/чернила/линии — только семантические токены
-     (--surface-*, --ink-*, --line-*, статус-пары §2.3) — зебра
-     «тёмный ground + светлые панели» исчезает во всех трёх осях тем;
-   • hero: H1 32/40 --ink-12, лид ≤52ch 16/24 --ink-11, полоса —
-     --surface-ground с радиальными подсветками brand-tint (navy-на-чёрном
-     запрещён §2.5/§7);
-   • primary-CTA «Оформить заказ» — navy --brand-fill (вариант A §2.5),
-     зелёный остаётся только балансом/статусом, «Итого к списанию» —
-     ink-12, НЕ зелёное (§1.2);
-   • уведомления — канонический тост (bottom centre pill, §6); ПОСЛЕ
-     ревью корзины (запрос владельца) подтверждение через ConfirmDialog
-     получают ТРИ действия: удаление позиции кнопкой «Удалить»,
-     удаление через минус на последней штуке и оформление заказа —
-     пользователь явно подтверждает действие; undo-кнопка в тосте
-     остаётся второй линией обороны; очистка корзины — confirm как
-     раньше (массовое действие, красная solid §2.7);
-   • ошибка оформления — НЕ модалка: error-summary вверху панели итогов,
-     focus на него, поле-виновник (селект точки) помечается aria-invalid,
-     форма не сбрасывается (§6);
-   • строка позиции: свотч с собственной границей 0.5px (§4), вариант
-     (цвет/размер) 13/20 ink-10, степпер, цена 16/24 700 ink-12
-     tabular-nums, «Удалить» icon+label; удаление строки — collapse
-     grid-template-rows 1fr→0fr + opacity (200/150ms, §5);
-   • состояния: skeleton строк (шиммер --skeleton-*), error-панель §6,
-     пустое состояние, офлайн-бейдж;
-   • доступность: все числа tabular-nums, live-регион пересчёта итога
-     (polite, полный контекст), счётчик позиций — live, фокус 2px
-     --focus-ring, цели ≥24 web / 44 (pointer: coarse), phone floor 15px.
+   Что взято из референса:
+   • заголовочная полоса = общий PageHead (концепт h1: название страницы
+     + краткое описание); БАЛАНС — отдельный объект уровня страницы
+     (BalancePlate в aside-слоте PageHead, «на одном уровне» с H1);
+   • двухколоночная сетка «позиции + итоги» (итоги sticky на desktop);
+   • строка позиции: свотч → название/вариант/остаток → степпер →
+     цена (сумма + «за штуку») → иконка удаления;
+   • «Ещё в каталоге» — карточки товаров, которых нет в корзине (вместо
+     блока «часто берут вместе» — вкладку решено не заводить), быстрый
+     «+ В корзину» добавляет первый доступный вариант;
+   • пустая корзина — line-art-иллюстрация §7.5;
+   • ВВОДА ПРОМОКОДА НЕТ (решение владельца) — скидки только серверные
+     (платиновые −10 % на услуги ФОЦ, превью-зеркало).
 
    Бизнес-логика сохранена без изменений контрактов (стор + API):
-   строка = ВАРИАНТ (variantId × quantity) (D16); checkout — ОБЯЗАТЕЛЬНАЯ
-   точка выдачи + ключ идемпотентности UUID (§6 аудита, B-008/B-021);
-   скидка платины −10 % — превью только на услуги ФОЦ (решение за
-   сервером); услуга — qty = 1 без степпера; легаси-корзина
-   синхронизируется syncWithCatalog после загрузки каталога.
-   Количество ограничено остатком варианта: add() в cartStore получает
-   maxStock и не даёт накопить больше наличного, степпер и checkout
-   проверяют остаток (запрос владельца: «100 кружек при 5 в наличии»
-   невозможно).
+   строка = ВАРИАНТ (variantId × quantity); checkout — ОБЯЗАТЕЛЬНАЯ точка
+   выдачи + ключ идемпотентности UUID; услуга — qty = 1 без степпера;
+   легаси-корзина синхронизируется syncWithCatalog. Количество
+   ограничено остатком варианта (maxStock в сторе + disabled-кнопка «+»);
+   удаление позиции, минус на последней штуке и оформление заказа
+   проходят через ConfirmDialog; undo — тост; ошибка оформления —
+   error-summary в панели итогов, не модалка.
    ───────────────────────────────────────────────────────────────────── */
 
 const FOC_SERVICES = "foc_services";
 const FOC_DISCOUNT_PERCENT = 10; // зеркало create-order.use-case (B-021)
 const ROW_EXIT_MS = 150; // collapse 1fr→0fr (§5: exit короче enter)
 const ERROR_ID = "cart-checkout-error"; // aria-describedby на CTA
+const MORE_CARDS_LIMIT = 8; // «Ещё в каталоге»: 2 ряда по 4 карточки
 
 /** UUID ключа идемпотентности (IsUUID на DTO — фолбэк формата v4). */
 const uuid4 = () =>
@@ -158,8 +144,8 @@ const PlusIcon = () => (
 
 const TrashIcon = () => (
   <svg
-    width="15"
-    height="15"
+    width="16"
+    height="16"
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
@@ -173,19 +159,6 @@ const TrashIcon = () => (
     <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
     <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
     <path d="M10 11v6M14 11v6" />
-  </svg>
-);
-
-const CartIcon = () => (
-  <svg
-    width="30"
-    height="30"
-    viewBox="0 0 24 24"
-    fill="currentColor"
-    aria-hidden="true"
-    focusable="false"
-  >
-    <path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z" />
   </svg>
 );
 
@@ -204,6 +177,49 @@ const PinIcon = () => (
   >
     <path d="M12 21s-7-5.1-7-11a7 7 0 0 1 14 0c0 5.9-7 11-7 11z" />
     <circle cx="12" cy="10" r="2.6" />
+  </svg>
+);
+
+const InfoIcon = () => (
+  <svg
+    width="17"
+    height="17"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 16v-4" />
+    <path d="M12 8h.01" />
+  </svg>
+);
+
+/* Пустая корзина — line-art §7.5 (stroke 1.4, один navy-акцент —
+   зелёная точка «живого»). Иллюстрация декоративна, смысл — в строках. */
+const EmptyCartArt = () => (
+  <svg
+    width="120"
+    height="88"
+    viewBox="0 0 120 88"
+    fill="none"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <g
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M32 26h56l-6 44a6 6 0 0 1-6 5H44a6 6 0 0 1-6-5l-6-44z" />
+      <path d="M46 26v-6a6 6 0 0 1 6-6h16a6 6 0 0 1 6 6v6" />
+      <path d="M50 40l2 20M70 40l-2 20M60 40v20" opacity="0.55" />
+    </g>
+    <circle cx="98" cy="18" r="4" fill="var(--success-fill)" />
   </svg>
 );
 
@@ -282,9 +298,17 @@ const RowView = ({ row, onDecrease, onIncrease, onRemove }) => {
           </div>
         )}
 
-        <p className={styles.rowPrice}>
-          {formatPoints(row.product.points * row.quantity)}
-        </p>
+        <div className={styles.rowPriceBox}>
+          <p className={styles.rowPrice}>
+            {formatPoints(row.product.points * row.quantity)}
+          </p>
+          {!service && (
+            <p className={styles.rowPer}>
+              {row.product.points.toLocaleString("ru-RU")}{" "}
+              {pluralizePoints(row.product.points)}/шт.
+            </p>
+          )}
+        </div>
 
         <button
           type="button"
@@ -293,7 +317,6 @@ const RowView = ({ row, onDecrease, onIncrease, onRemove }) => {
           aria-label={`Удалить: ${rowTitle(row)}`}
         >
           <TrashIcon />
-          <span>Удалить</span>
         </button>
       </div>
     </article>
@@ -355,6 +378,39 @@ const CartSkeletonView = () => (
   </>
 );
 
+/* ── Карточка «Ещё в каталоге» ─────────────────────────────────────── */
+
+const MoreCard = ({ product, onAdd }) => {
+  const variant = (product.variants ?? []).find(
+    (v) => v.stock > 0 && v.isActive !== false,
+  );
+  const inStock = Boolean(variant);
+
+  return (
+    <article className={styles.moreCard}>
+      <div className={styles.morePic}>
+        <SafeImage
+          src={imageUrl(product.image)}
+          alt={product.name}
+          fallback={
+            <ProductGlyph name={product.name} colorHex={null} size={40} />
+          }
+        />
+      </div>
+      <h3 className={styles.moreName}>{product.name}</h3>
+      <p className={styles.morePrice}>{formatPoints(product.points)}</p>
+      <button
+        type="button"
+        className={styles.moreAdd}
+        onClick={() => onAdd(product)}
+        disabled={!inStock}
+      >
+        {inStock ? "В корзину" : "Нет в наличии"}
+      </button>
+    </article>
+  );
+};
+
 /* ───────────────────────────────────────────────────────────────────── */
 
 function CartPage() {
@@ -363,6 +419,7 @@ function CartPage() {
   const removeItem = useCartStore((s) => s.remove);
   const clearCart = useCartStore((s) => s.clear);
   const syncWithCatalog = useCartStore((s) => s.syncWithCatalog);
+  const addItem = useCartStore((s) => s.add);
 
   const [products, setProducts] = useState([]);
   const [productsStatus, setProductsStatus] = useState("loading");
@@ -385,7 +442,11 @@ function CartPage() {
 
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
-  const { profile, refresh: refreshProfile } = useProfile();
+  const {
+    profile,
+    loading: profileLoading,
+    refresh: refreshProfile,
+  } = useProfile();
   const refreshUser = useAuthStore((s) => s.refreshUser);
 
   const pickupSelectRef = useRef(null);
@@ -471,6 +532,15 @@ function CartPage() {
 
   /* Товары, чей вариант исчез из каталога — просим обновить. */
   const staleCount = cartItems.length - rows.length;
+
+  /* «Ещё в каталоге»: товары, которых нет в корзине (по productId). */
+  const moreProducts = useMemo(
+    () =>
+      products
+        .filter((p) => !cartItems.some((ci) => ci.productId === p.id))
+        .slice(0, MORE_CARDS_LIMIT),
+    [products, cartItems],
+  );
 
   const totalQty = cartTotalCount(cartItems);
   const totalPointsCost = rows.reduce(
@@ -604,6 +674,29 @@ function CartPage() {
     });
   };
 
+  /* ── Быстрый «В корзину» из «Ещё в каталоге» ────────────────────── */
+
+  const handleQuickAdd = (product) => {
+    const variant = (product.variants ?? []).find(
+      (v) => v.stock > 0 && v.isActive !== false,
+    );
+    if (!variant) return;
+    const res = addItem(product.id, variant.id, 1, variant.stock);
+    if (res.clamped) {
+      showToast({
+        tone: "info",
+        title: "В наличии меньше",
+        message: `«${product.name}»: доступно ${res.quantity} шт.`,
+      });
+    } else {
+      showToast({
+        tone: "success",
+        title: "Добавлено в корзину",
+        message: product.name,
+      });
+    }
+  };
+
   /* ── Checkout: confirm → списание; error-summary вместо модалки ── */
 
   const validateCheckout = () => {
@@ -713,23 +806,31 @@ function CartPage() {
 
   return (
     <div className={styles.cartPage}>
-      {/* Hero: ground + радиальные подсветки; заголовок ink-12 (не navy
-          на чёрном), лид ≤52ch ink-11. */}
-      <header className={styles.hero}>
-        <div className={styles.heroText}>
-          <h1 className={styles.title}>Корзина</h1>
-          <p className={styles.lead}>
-            Проверьте состав заказа и точку выдачи — баллы спишутся после
-            оформления.
-          </p>
-        </div>
-        {!online && (
-          <p className={styles.offline} role="status">
-            <span className={styles.offlineDot} aria-hidden="true" />
-            Офлайн
-          </p>
-        )}
-      </header>
+      {/* Заголовок страницы — общий концепт PageHead: H1 + краткое
+          описание; в aside — баланс (уровень страницы) и офлайн-статус. */}
+      <PageHead
+        title="Корзина"
+        lead={
+          rows.length > 0 || staleCount > 0
+            ? "Проверьте состав заказа и точку выдачи — баллы спишутся после оформления."
+            : "Здесь появятся выбранные товары из каталога."
+        }
+        aside={
+          <>
+            {!online && (
+              <p className={styles.offline} role="status">
+                <span className={styles.offlineDot} aria-hidden="true" />
+                Офлайн
+              </p>
+            )}
+            <BalancePlate
+              points={userPoints}
+              loading={isAuthenticated && profileLoading && !balanceKnown}
+              isAuthenticated={isAuthenticated}
+            />
+          </>
+        }
+      />
 
       {productsStatus === "loading" && <CartSkeletonView />}
 
@@ -753,8 +854,8 @@ function CartPage() {
       {productsStatus === "ready" && rows.length === 0 && staleCount === 0 && (
         <section className={styles.panel}>
           <div className={styles.empty}>
-            <span className={styles.emptyIcon} aria-hidden="true">
-              <CartIcon />
+            <span className={styles.emptyArt} aria-hidden="true">
+              <EmptyCartArt />
             </span>
             <h2 className={styles.emptyTitle}>Корзина пуста</h2>
             <p className={styles.emptyText}>
@@ -771,64 +872,95 @@ function CartPage() {
       {productsStatus === "ready" && (rows.length > 0 || staleCount > 0) && (
         <div className={styles.layout}>
           {/* ── Панель позиций ─────────────────────────────────────── */}
-          <section className={styles.panel} aria-label="Позиции заказа">
-            <div className={styles.panelHead}>
-              <h2 className={styles.panelTitle}>
-                Позиции
-                <span className={styles.count} role="status" aria-live="polite">
-                  {rows.length} {pluralizePositions(rows.length)}
-                  {rows.length !== totalQty ? ` · ${totalQty} шт.` : ""}
-                </span>
-              </h2>
-              {rows.length > 0 && (
-                <button
-                  type="button"
-                  className={styles.clearBtn}
-                  onClick={() => setClearOpen(true)}
-                >
-                  <TrashIcon />
-                  Очистить корзину
-                </button>
-              )}
-            </div>
-
-            {staleCount > 0 && (
-              <div className={styles.stale}>
-                {staleCount}{" "}
-                {staleCount === 1 ? "товар недоступен" : "товаров недоступны"}{" "}
-                (продан или удалён из каталога) —{" "}
-                <button
-                  type="button"
-                  className={styles.staleBtn}
-                  onClick={() => syncWithCatalog(products)}
-                >
-                  обновить корзину
-                </button>
+          <div className={styles.mainCol}>
+            <section className={styles.panel} aria-label="Позиции заказа">
+              <div className={styles.panelHead}>
+                <h2 className={styles.panelTitle}>
+                  Позиции
+                  <span
+                    className={styles.count}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {rows.length} {pluralizePositions(rows.length)}
+                    {rows.length !== totalQty ? ` · ${totalQty} шт.` : ""}
+                  </span>
+                </h2>
+                {rows.length > 0 && (
+                  <button
+                    type="button"
+                    className={styles.clearBtn}
+                    onClick={() => setClearOpen(true)}
+                  >
+                    <TrashIcon />
+                    Очистить корзину
+                  </button>
+                )}
               </div>
-            )}
 
-            {rows.map((row, index) => (
-              <LiveShell
-                key={row.variantId}
-                removing={Boolean(removing[row.variantId])}
-                delay={Math.min(index * 30, 450)} /* stagger ≤500ms §5 */
+              {staleCount > 0 && (
+                <div className={styles.stale}>
+                  {staleCount}{" "}
+                  {staleCount === 1 ? "товар недоступен" : "товаров недоступны"}{" "}
+                  (продан или удалён из каталога) —{" "}
+                  <button
+                    type="button"
+                    className={styles.staleBtn}
+                    onClick={() => syncWithCatalog(products)}
+                  >
+                    обновить корзину
+                  </button>
+                </div>
+              )}
+
+              {rows.map((row, index) => (
+                <LiveShell
+                  key={row.variantId}
+                  removing={Boolean(removing[row.variantId])}
+                  delay={Math.min(index * 30, 450)} /* stagger ≤500ms §5 */
+                >
+                  <RowView
+                    row={row}
+                    onDecrease={handleDecrease}
+                    onIncrease={handleIncrease}
+                    /* удаление — только через подтверждающий диалог */
+                    onRemove={(r) => setRemoveTarget(r)}
+                  />
+                </LiveShell>
+              ))}
+
+              {/* Инфо-заметка о фиксации варианта — на surface-well. */}
+              <p className={styles.note}>
+                <InfoIcon />
+                <span>
+                  Цвет и размер фиксируются при оформлении. Если размер не
+                  подойдёт — обмен мерча в течение 14 дней с биркой на точке
+                  выдачи.
+                </span>
+              </p>
+            </section>
+
+            {/* ── Ещё в каталоге: карточки товаров, которых нет в корзине
+                    (вместо «часто берут вместе» — вкладку не заводим). ── */}
+            {moreProducts.length > 0 && (
+              <section
+                className={`${styles.panel} ${styles.morePanel}`}
+                aria-label="Ещё в каталоге"
               >
-                <RowView
-                  row={row}
-                  onDecrease={handleDecrease}
-                  onIncrease={handleIncrease}
-                  /* удаление — только через подтверждающий диалог */
-                  onRemove={(r) => setRemoveTarget(r)}
-                />
-              </LiveShell>
-            ))}
-
-            {/* Инфо-заметка о фиксации варианта — на surface-well. */}
-            <p className={styles.note}>
-              Цвет и размер фиксируются при оформлении. Если размер не подойдёт
-              — обмен мерча в течение 14 дней с биркой на точке выдачи.
-            </p>
-          </section>
+                <div className={styles.moreHead}>
+                  <h2 className={styles.moreTitle}>Ещё в каталоге</h2>
+                  <Link to="/shop" className={styles.moreLink}>
+                    Весь каталог
+                  </Link>
+                </div>
+                <div className={styles.moreGrid}>
+                  {moreProducts.map((p) => (
+                    <MoreCard key={p.id} product={p} onAdd={handleQuickAdd} />
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
 
           {/* ── Панель итогов (sticky на desktop) ──────────────────── */}
           <aside className={styles.summaryPanel} aria-label="Итоги заказа">
@@ -836,7 +968,7 @@ function CartPage() {
               {announcement}
             </p>
 
-            {/* Баланс: success-пара §2.3; число — --color-accent-text
+            {/* Баланс: success-пара §2.3; число — --success-ink
                 (в dark — success-ink на success-tint), НЕ нейтраль. */}
             <div className={styles.balance}>
               <span className={styles.balanceLabel}>Ваш баланс</span>
@@ -870,7 +1002,7 @@ function CartPage() {
               <span className={styles.lineValue}>0 {pluralizePoints(0)}</span>
             </div>
 
-            {/* Итого — ink-12, НЕ зелёное (§1.2: цена — нейтральная). */}
+            {/* Итого — ink-13, НЕ зелёное (§1.2: цена — нейтральная). */}
             <div className={styles.total}>
               <span className={styles.totalLabel}>Итого к списанию</span>
               <span className={styles.totalValue}>

@@ -72,31 +72,28 @@
   outline-offset: 2px;
 }
 
-/* --- sticky-обертка таб-бара ------------------------------------------
-   Смещение — по компактной высоте шапки: таб-бар прилипает уже в
-   прокрученном состоянии, когда шапка сжата до 68px (§8.5). Уровень
-   слоя — семантическая ступень --z-sticky (§7), не литерал. */
+/* --- контейнер таб-бара -----------------------------------------------
+   Раньше: sticky + собственный max-width/гаттеры (внутри .container-page
+   получалась двойная вложенность — контент профиля был у́же событий и
+   магазина на 48px+). Теперь: статичная полоса (запрос владельца —
+   панель не «катается» при скролле), контейнер один и общий —
+   .container-page, метрики = шапке. */
 .tabsSection {
-  max-width: var(--container-app);
-  margin: var(--space-lg) auto 0;
-  padding: 0 var(--space-lg);
-  position: sticky;
-  top: var(--header-h-compact);
-  z-index: var(--z-sticky);
+  margin: var(--space-lg) 0 0;
 }
 
-/* --- панель контента вкладки ------------------------------------------ */
+/* --- панель контента вкладки ------------------------------------------
+   Гаттеры даёт .container-page (выравнивание по шапке); вертикальные
+   отступы остаются здесь. */
 .tabPanel {
-  max-width: var(--container-app);
-  margin: 0 auto;
-  padding: var(--space-lg) var(--space-lg) var(--space-2xl);
+  margin: 0;
+  padding: var(--space-lg) 0 var(--space-2xl);
   min-height: 320px;
 }
 
 /* --- ошибка контейнера (профиль не загрузился) ------------------------ */
 .loadError {
-  max-width: var(--container-app);
-  margin: var(--space-xl) auto 0;
+  margin: var(--space-xl) 0 0;
   padding: var(--space-lg);
   display: flex;
   flex-wrap: wrap;

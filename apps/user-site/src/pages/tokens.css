@@ -3,7 +3,7 @@
    Brand values are read from the project's own files (index.css, fonts.css,
    the previous HomePage.module.css): navy #003466, green #28be46, Kontora.
 
-   tokens v3.1.1 (DESIGN.md v3.0, 21.12.2026):
+   tokens v4.0 (DESIGN.md v4.0, 22.12.2026):
    • единая статус-система: токены --color-danger, --color-success,
      --color-warning, --color-info — теперь алиасы канонических
      --danger-…, --success-…, --warning-…, --info-… (раньше было два
@@ -19,7 +19,17 @@
      (раньше — только в скоупе ProfileShell) и флипаются в dark;
    • --header-bg/--header-bg-scrolled переехали сюда из Header.css (обе темы);
    • --rule-hair 1px → 0.5px (канон DESIGN v2 §4, шаг миграции «сразу»);
-   • --color-error — алиас danger-ink (Bootstrap-наследие #721c24 убрано). */
+   • --color-error — алиас danger-ink (Bootstrap-наследие #721c24 убрано).
+
+   v4.0 (MAJOR §15.2 + MINOR того же релиза):
+   • --surface-ground: #f6f8f7 → #e9eeeb — страницы «слишком белые»,
+     блоки «парили»: panel на новом ground = 1.14 (было 1.04). Новый
+     гейт «карточка vs фон ≥ 1.10» (§2.1) зафиксирован в комментарии
+     токена; dark-значения не меняются — глубину там несёт outline;
+   • градиент-токены §2.9: --gradient-hero / -footer / -cta / -page
+     в обеих темах. Navy-градиенты не инвертируются (§2.8.4),
+     --gradient-page в dark = sunken → ground (§2.8.2);
+   • banding секций (§2.1) — правило разметки, новых имён не требует. */
 :root {
   --space-3xs: 2px;
   --space-2xs: 4px;
@@ -190,7 +200,12 @@
   color-scheme: light;
 
   /* ── Поверхности ─────────────────────────────────────────────────── */
-  --surface-ground: #f6f8f7;
+  /* v4.0 §2.1: ground #e9eeeb (тонирован в зелёную сторону, чтобы не
+     уйти в серый) — гейт «карточка vs фон ≥ 1.10»: panel на ground =
+     1.14 ✓. Слушается вместе с hairline-гейтом (non-text ≥ 1.35).
+     В dark правило не действует: перепад ground/panel = 1.07, слой
+     различает outline. */
+  --surface-ground: #e9eeeb;
   --surface-panel: #fbfcfb;
   --surface-raised: #ffffff;
   --surface-well: #ecf0ed;
@@ -307,6 +322,17 @@
   --dur-modal-out: 200ms;
   --dur-toast-in: 240ms;
   --dur-toast-out: 180ms;
+
+  /* ── Градиенты (v4.0 §2.9): фон зоны, не контрол и не текст ─────── */
+  /* Правила-гейты: одна лестница на градиент (navy — только стопы
+     §2.4; нейтральный — только поверхности §2.1); направление 135°/180°;
+     контраст текста — по ХУДШЕМУ стопу (белый на #003466 = 12.48 ✓).
+     prefers-contrast: more — --gradient-page деградирует в плоскую
+     заливку (решение за design lead в ревью). */
+  --gradient-hero: linear-gradient(135deg, #00162e 0%, #003466 100%);
+  --gradient-footer: linear-gradient(180deg, #002a52 0%, #00162e 100%);
+  --gradient-cta: linear-gradient(135deg, #002a52 0%, #003466 100%);
+  --gradient-page: linear-gradient(180deg, #fbfcfb 0%, #e9eeeb 100%);
 }
 
 /* ─────────────────────────────────────────────────────────────────────
@@ -378,6 +404,13 @@
 
   --header-bg: rgb(11 18 25 / 0.72);
   --header-bg-scrolled: rgb(11 18 25 / 0.92);
+
+  /* Градиенты (v4.0 §2.9): navy-градиенты НЕ инвертируются (§2.8.4) —
+     они и есть тёмные; --gradient-page в dark = sunken → ground (§2.8.2). */
+  --gradient-hero: linear-gradient(135deg, #00162e 0%, #003466 100%);
+  --gradient-footer: linear-gradient(180deg, #002a52 0%, #00162e 100%);
+  --gradient-cta: linear-gradient(135deg, #002a52 0%, #003466 100%);
+  --gradient-page: linear-gradient(180deg, #0e161f 0%, #0b1219 100%);
 
   --focus-ring: #cfdbe6;
   --focus-ring-width: 2px;

@@ -9,6 +9,8 @@ import useEventStore, {
 } from "./eventStore";
 import "./EventsPage.css";
 import { EventsListSkeleton } from "../components/ui/Skeleton";
+// Общий концепт заголовка страницы: H1 + краткое описание (PageHead).
+import PageHead from "../components/layout/PageHead";
 // Аудит A6: вместо сырого err.message — человекочитаемый словарь.
 import { friendlyError } from "../lib/apiErrors";
 
@@ -251,15 +253,12 @@ const EventsPage = () => {
 
   return (
     <div className="events-page">
-      <div className="events-header">
-        <h1 className="events-title">Мероприятия</h1>
-        {/* Подзаголовок-аннотация отвечает на вопрос «что здесь можно
-            сделать»; жанр страницы product, H1 — ink-12 (аудит §1). */}
-        <p className="events-subtitle">
-          Афиша клуба: турниры, кроссы и заплывы. Регистрируйтесь, выходите на
-          старт и получайте баллы за участие и поддержку.
-        </p>
-      </div>
+      {/* Заголовок страницы — общий концепт PageHead: «Мероприятия» +
+          краткое описание; краткий ответ на «что здесь можно сделать». */}
+      <PageHead
+        title="Мероприятия"
+        lead="Афиша клуба: турниры, кроссы и заплывы. Регистрируйтесь, выходите на старт и получайте баллы за участие и поддержку."
+      />
 
       {/* Тулбар: сегмент-контроль с живыми счётчиками, поиск, сортировка
           и переключатель «Сетка / Список». */}
