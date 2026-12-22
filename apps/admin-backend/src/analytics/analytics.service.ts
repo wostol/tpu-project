@@ -19,22 +19,17 @@ export class AnalyticsService {
       pointsAwarded,
     ] = await Promise.all([
       this.prisma.user.count(),
-      this.prisma.user.count({ where: { role: 'ADMIN' } }),
+      this.prisma.user.count({ where: { role: { code: 'ADMIN' } } }),
       this.prisma.event.count(),
       this.prisma.order.count(),
       this.prisma.shopItem.count(),
       this.prisma.pointsHistory.aggregate({ _sum: { points: true } }),
     ])
 
-    const eventsByStatus = await this.prisma.event.groupBy({
-      by: ['status'],
-      _count: true,
-    })
-
-    const ordersByStatus = await this.prisma.order.groupBy({
-      by: ['status'],
-      _count: true,
-    })
+    const [eventsByStatus, ordersByStatus] = await Promise.all([
+      this.prisma.eventStatus.findMany({ include: { _count: { select: { events: true } } } }),
+      this.prisma.orderStatus.findMany({ include: { _count: { select: { orders: true } } } }),
+    ])
 
     return {
       totals: {
@@ -45,15 +40,15 @@ export class AnalyticsService {
         shopItems: shopItemsCount,
         pointsAwarded: pointsAwarded._sum.points ?? 0,
       },
-      eventsByStatus: this.toObject(eventsByStatus),
-      ordersByStatus: this.toObject(ordersByStatus),
+      eventsByStatus: Object.fromEntries(eventsByStatus.map(s => [s.code, s._count.events])),
+      ordersByStatus: Object.fromEntries(ordersByStatus.map(s => [s.code, s._count.orders])),
     }
   }
 
   /** Топ-N пользователей по totalPoints */
   async topUsers(limit = 10) {
     const safeLimit = Math.min(Math.max(1, limit), 100)
-    return this.prisma.user.findMany({
+    const users = await this.prisma.user.findMany({
       orderBy: { totalPoints: 'desc' },
       take: safeLimit,
       select: {
@@ -66,6 +61,7 @@ export class AnalyticsService {
         totalPoints: true,
       },
     })
+    return users.map(u => ({ ...u, role: u.role.code }))
   }
 
   /** Мероприятия с количеством регистраций */
@@ -82,7 +78,7 @@ export class AnalyticsService {
       },
       orderBy: { startDate: 'desc' },
     })
-    return events
+    return events.map(e => ({ ...e, status: e.status.code }))
   }
 
   /** Активность за последние N дней */
@@ -107,11 +103,4 @@ export class AnalyticsService {
     }
   }
 
-  private toObject(rows: { status: string; _count: number }[]): Record<string, number> {
-    const out: Record<string, number> = {}
-    for (const row of rows) {
-      out[row.status] = row._count
-    }
-    return out
-  }
 }

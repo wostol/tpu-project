@@ -5,3 +5,8 @@ dev.db-journal
 *.log
 .env
 .env.local
+# I-004: покрытие тестами
+coverage/
+
+# I-002: локальные артефакты очереди экспортов
+uploads/exports/

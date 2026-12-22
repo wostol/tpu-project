@@ -26,7 +26,7 @@ export class AdminEmailsService {
   }
 
   /** Добавить email в whitelist. createdBy — id админа-инициатора (аудит). */
-  async add(email: string, createdBy: number) {
+  async add(email: string, createdBy: string) {
     const normalized = this.normalize(email)
 
     const existing = await this.prisma.adminEmail.findUnique({

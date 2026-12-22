@@ -7,9 +7,10 @@ export class OrdersService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list() {
-    return this.prisma.order.findMany({
+    const rows = await this.prisma.order.findMany({
       orderBy: { createdAt: 'desc' },
       include: {
+        status: true,
         user: {
           select: {
             id: true,
@@ -22,12 +23,14 @@ export class OrdersService {
         items: true,
       },
     })
+    return rows.map(o => ({ ...o, status: o.status.code }))
   }
 
   async getById(id: number) {
     const order = await this.prisma.order.findUnique({
       where: { id },
       include: {
+        status: true,
         user: {
           select: {
             id: true,
@@ -43,19 +46,20 @@ export class OrdersService {
     if (!order) {
       throw new NotFoundException(`Заказ #${id} не найден`)
     }
-    return order
+    return { ...order, status: order.status.code }
   }
 
   async update(id: number, dto: UpdateOrderDto) {
     await this.getById(id)
 
     const data: Record<string, unknown> = {}
-    if (dto.status !== undefined) data.status = dto.status
+    if (dto.status !== undefined) data.status = { connect: { code: dto.status } }
 
-    return this.prisma.order.update({
+    const updated = await this.prisma.order.update({
       where: { id },
       data,
       include: {
+        status: true,
         user: {
           select: {
             id: true,
@@ -68,6 +72,7 @@ export class OrdersService {
         items: true,
       },
     })
+    return { ...updated, status: updated.status.code }
   }
 
   async delete(id: number) {

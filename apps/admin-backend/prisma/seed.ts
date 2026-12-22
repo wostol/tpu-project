@@ -17,6 +17,7 @@ async function main(): Promise<void> {
   const adminPassword = 'admin12345'
 
   const existingAdmin = await prisma.user.findUnique({
+    include: { role: true },
     where: { email: adminEmail },
   })
 
@@ -28,14 +29,14 @@ async function main(): Promise<void> {
         passwordHash,
         firstName: 'Admin',
         lastName: 'TPU',
-        role: 'ADMIN',
+        role: { connect: { code: 'ADMIN' } },
       },
     })
     console.log(`✓ Seeded admin: ${adminEmail} / ${adminPassword}`)
-  } else if (existingAdmin.role !== 'ADMIN') {
+  } else if (existingAdmin.role.code !== 'ADMIN') {
     await prisma.user.update({
       where: { email: adminEmail },
-      data: { role: 'ADMIN' },
+      data: { role: { connect: { code: 'ADMIN' } } },
     })
     console.log(`✓ Promoted existing user ${adminEmail} → ADMIN`)
   } else {
@@ -46,12 +47,12 @@ async function main(): Promise<void> {
   if (levelCount === 0) {
     await prisma.level.createMany({
       data: [
-        { name: 'Львёнок', minPoints: 0, bonusPercent: 2, color: '#FFD700', prize: 'Ручка' },
-        { name: 'Бронзовый лев', minPoints: 100, bonusPercent: 7, color: '#CD7F32', prize: 'Блокнот' },
-        { name: 'Серебряный лев', minPoints: 500, bonusPercent: 10, color: '#C0C0C0', prize: 'Сумка' },
-        { name: 'Золотой лев', minPoints: 1000, bonusPercent: 15, color: '#FFD700', prize: 'Футболка' },
-        { name: 'Платиновый лев', minPoints: 2000, bonusPercent: 17, color: '#E5E4E2', prize: 'Толстовка' },
-        { name: 'Сибирский лев', minPoints: 5000, bonusPercent: 20, color: '#FF6B35', prize: 'Легенда' },
+        { code: 'level_0', name: 'Львёнок', minPoints: 0, bonusPercent: 2, color: '#FFD700', prize: 'Ручка' },
+        { code: 'level_100', name: 'Бронзовый лев', minPoints: 100, bonusPercent: 7, color: '#CD7F32', prize: 'Блокнот' },
+        { code: 'level_500', name: 'Серебряный лев', minPoints: 500, bonusPercent: 10, color: '#C0C0C0', prize: 'Сумка' },
+        { code: 'level_1000', name: 'Золотой лев', minPoints: 1000, bonusPercent: 15, color: '#FFD700', prize: 'Футболка' },
+        { code: 'level_2000', name: 'Платиновый лев', minPoints: 2000, bonusPercent: 17, color: '#E5E4E2', prize: 'Толстовка' },
+        { code: 'level_5000', name: 'Сибирский лев', minPoints: 5000, bonusPercent: 20, color: '#FF6B35', prize: 'Легенда' },
       ],
     })
     console.log('✓ Seeded 6 Lion levels')

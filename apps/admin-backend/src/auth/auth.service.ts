@@ -45,6 +45,7 @@ export class AuthService {
     password: string,
   ): Promise<{ user: AuthUser; accessToken: string; refreshToken: string }> {
     const user = await this.prisma.user.findUnique({
+      include: { role: true },
       where: { email: email.toLowerCase() },
     })
 
@@ -57,14 +58,14 @@ export class AuthService {
       throw new UnauthorizedException('Неверный пароль')
     }
 
-    if (user.role !== 'ADMIN') {
+    if (user.role.code !== 'ADMIN') {
       throw new ForbiddenException('Доступ только для администраторов')
     }
 
     const authUser: AuthUser = {
       id: user.id,
       email: user.email,
-      role: user.role as UserRole,
+      role: user.role.code as UserRole,
       firstName: user.firstName,
       lastName: user.lastName,
       middleName: user.middleName ?? undefined,
@@ -73,7 +74,7 @@ export class AuthService {
     const accessToken = await this.generateAccessToken(authUser)
     const refreshToken = await this.generateRefreshToken(authUser)
 
-    this.logger.log(`✓ Test login: ${user.email} (${user.role})`)
+    this.logger.log(`✓ Test login: ${user.email} (${user.role.code})`)
     return { user: authUser, accessToken, refreshToken }
   }
 
@@ -135,13 +136,14 @@ export class AuthService {
     const isWhitelisted =
       await this.adminEmailsService.isWhitelisted(transformed.email)
     const existingUser = await this.prisma.user.findUnique({
+      include: { role: true },
       where: { email: transformed.email },
     })
 
     const isAdmin =
       adminEmails.includes(transformed.email) ||
       isWhitelisted ||
-      existingUser?.role === 'ADMIN'
+      existingUser?.role.code === 'ADMIN'
 
     if (!isAdmin) {
       this.logger.warn(
@@ -158,7 +160,7 @@ export class AuthService {
     const authUser: AuthUser = {
       id: user.id,
       email: user.email,
-      role: user.role as UserRole,
+      role: user.role.code as UserRole,
       firstName: user.firstName,
       lastName: user.lastName,
       middleName: user.middleName ?? undefined,
@@ -183,16 +185,17 @@ export class AuthService {
 
       // Проверяем, что пользователь всё ещё админ
       const user = await this.prisma.user.findUnique({
+      include: { role: true },
         where: { id: payload.sub },
       })
-      if (!user || user.role !== 'ADMIN') {
+      if (!user || user.role.code !== 'ADMIN') {
         throw new ForbiddenException('Доступ только для администраторов')
       }
 
       const authUser: AuthUser = {
         id: user.id,
         email: user.email,
-        role: user.role as UserRole,
+        role: user.role.code as UserRole,
         firstName: user.firstName,
         lastName: user.lastName,
         middleName: user.middleName ?? undefined,
@@ -229,22 +232,24 @@ export class AuthService {
     role: 'USER' | 'ADMIN',
   ) {
     const existing = await this.prisma.user.findUnique({
+      include: { role: true },
       where: { email: data.email },
     })
 
     if (existing) {
       // Обновляем профиль, сохраняем роль (возможно повышаем до ADMIN)
       return this.prisma.user.update({
+      include: { role: true },
         where: { email: data.email },
         data: {
           firstName: data.firstName,
           lastName: data.lastName,
           middleName: data.middleName,
           username: data.username ?? existing.username ?? null,
-          tpuId: data.tpuId ? parseInt(data.tpuId, 10) : existing.tpuId,
+          tpuId: data.tpuId ? data.tpuId : existing.tpuId,
           faculty: data.faculty ?? existing.faculty ?? null,
           group: data.group ?? existing.group ?? null,
-          role,
+          role: { connect: { code: role } },
         },
       })
     }
@@ -257,6 +262,7 @@ export class AuthService {
     )
 
     return this.prisma.user.create({
+      include: { role: true },
       data: {
         email: data.email,
         passwordHash: randomPasswordHash,
@@ -264,10 +270,10 @@ export class AuthService {
         lastName: data.lastName,
         middleName: data.middleName,
         username: data.username,
-        tpuId: data.tpuId ? parseInt(data.tpuId, 10) : undefined,
+        tpuId: data.tpuId ? data.tpuId : undefined,
         faculty: data.faculty,
         group: data.group,
-        role,
+        role: { connect: { code: role } },
       },
     })
   }

@@ -14,13 +14,14 @@ export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list() {
-    return this.prisma.user.findMany({
+    const rows = await this.prisma.user.findMany({
       orderBy: { id: 'desc' },
       select: this.publicUserFields(),
     })
+    return rows.map(u => ({ ...u, role: u.role.code }))
   }
 
-  async getById(id: number) {
+  async getById(id: string) {
     const user = await this.prisma.user.findUnique({
       where: { id },
       select: this.publicUserFields(),
@@ -28,7 +29,7 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException(`Пользователь #${id} не найден`)
     }
-    return user
+    return { ...user, role: user.role.code }
   }
 
   async create(dto: CreateUserDto) {
@@ -50,14 +51,14 @@ export class UsersService {
         username: dto.username,
         group: dto.group,
         faculty: dto.faculty,
-        role: dto.role ?? 'USER',
+        role: { connect: { code: dto.role ?? 'USER' } },
       },
       select: this.publicUserFields(),
     })
-    return user
+    return { ...user, role: user.role.code }
   }
 
-  async update(id: number, dto: UpdateUserDto) {
+  async update(id: string, dto: UpdateUserDto) {
     await this.getById(id)
 
     if (dto.email !== undefined) {
@@ -77,23 +78,24 @@ export class UsersService {
     if (dto.email !== undefined) data.email = dto.email.toLowerCase()
     if (dto.group !== undefined) data.group = dto.group
     if (dto.faculty !== undefined) data.faculty = dto.faculty
-    if (dto.role !== undefined) data.role = dto.role
+    if (dto.role !== undefined) data.role = { connect: { code: dto.role } }
     if (dto.totalPoints !== undefined) data.totalPoints = dto.totalPoints
 
-    return this.prisma.user.update({
+    const updated = await this.prisma.user.update({
       where: { id },
       data,
       select: this.publicUserFields(),
     })
+    return { ...updated, role: updated.role.code }
   }
 
-  async delete(id: number) {
+  async delete(id: string) {
     await this.getById(id)
     await this.prisma.user.delete({ where: { id } })
     return { id, deleted: true }
   }
 
-  async adjustPoints(userId: number, delta: number, reason: string, admin: AuthUser) {
+  async adjustPoints(userId: string, delta: number, reason: string, admin: AuthUser) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } })
     if (!user) {
       throw new NotFoundException(`Пользователь #${userId} не найден`)

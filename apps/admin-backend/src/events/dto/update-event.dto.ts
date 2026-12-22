@@ -74,7 +74,6 @@ export class UpdateEventDto {
   address?: string
 
   @IsOptional()
-  @IsInt()
-  @Min(1)
-  organizerId?: number
+  @IsString()
+  organizerId?: string
 }

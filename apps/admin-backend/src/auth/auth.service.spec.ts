@@ -67,7 +67,7 @@ describe('AuthService', () => {
     it('пускает ADMIN с верным паролем', async () => {
       const hash = await bcrypt.hash('pass123', 10)
       prisma.user.findUnique.mockResolvedValue({
-        id: 1, email: 'admin@tpu.ru', passwordHash: hash, role: 'ADMIN',
+        id: 1, email: 'admin@tpu.ru', passwordHash: hash, role: { code: 'ADMIN' },
         firstName: 'A', lastName: 'B', middleName: null,
       })
 
@@ -80,7 +80,7 @@ describe('AuthService', () => {
     it('бросает 403 для USER', async () => {
       const hash = await bcrypt.hash('pass123', 10)
       prisma.user.findUnique.mockResolvedValue({
-        id: 2, email: 'user@tpu.ru', passwordHash: hash, role: 'USER',
+        id: 2, email: 'user@tpu.ru', passwordHash: hash, role: { code: 'USER' },
         firstName: 'A', lastName: 'B', middleName: null,
       })
 
@@ -109,7 +109,7 @@ describe('AuthService', () => {
     it('пускает email из ADMIN_EMAILS env', async () => {
       tpuOauth.transformTpuUser.mockReturnValue({ email: 'admin@tpu.ru', firstName: 'A', lastName: 'B' })
       prisma.user.findUnique.mockResolvedValue(null)
-      prisma.user.create.mockResolvedValue({ id: 1, email: 'admin@tpu.ru', role: 'ADMIN', firstName: 'A', lastName: 'B', middleName: null })
+      prisma.user.create.mockResolvedValue({ id: 1, email: 'admin@tpu.ru', role: { code: 'ADMIN' }, firstName: 'A', lastName: 'B', middleName: null })
       adminEmailsService.isWhitelisted.mockResolvedValue(false)
 
       const result = await service.tpuLogin('c', 'v')
@@ -120,7 +120,7 @@ describe('AuthService', () => {
       // env не содержит new@tpu.ru
       adminEmailsService.isWhitelisted.mockResolvedValue(true)
       prisma.user.findUnique.mockResolvedValue(null)
-      prisma.user.create.mockResolvedValue({ id: 5, email: 'new@tpu.ru', role: 'ADMIN', firstName: 'New', lastName: 'Admin', middleName: null })
+      prisma.user.create.mockResolvedValue({ id: 5, email: 'new@tpu.ru', role: { code: 'ADMIN' }, firstName: 'New', lastName: 'Admin', middleName: null })
 
       const result = await service.tpuLogin('c', 'v')
       expect(result.user.role).toBe('ADMIN')
@@ -129,8 +129,8 @@ describe('AuthService', () => {
 
     it('пускает если user.role уже ADMIN', async () => {
       adminEmailsService.isWhitelisted.mockResolvedValue(false)
-      prisma.user.findUnique.mockResolvedValue({ id: 3, email: 'new@tpu.ru', role: 'ADMIN', firstName: 'New', lastName: 'Admin', middleName: null })
-      prisma.user.update.mockResolvedValue({ id: 3, email: 'new@tpu.ru', role: 'ADMIN', firstName: 'New', lastName: 'Admin', middleName: null })
+      prisma.user.findUnique.mockResolvedValue({ id: 3, email: 'new@tpu.ru', role: { code: 'ADMIN' }, firstName: 'New', lastName: 'Admin', middleName: null })
+      prisma.user.update.mockResolvedValue({ id: 3, email: 'new@tpu.ru', role: { code: 'ADMIN' }, firstName: 'New', lastName: 'Admin', middleName: null })
 
       const result = await service.tpuLogin('c', 'v')
       expect(result.user.role).toBe('ADMIN')
@@ -138,7 +138,7 @@ describe('AuthService', () => {
 
     it('бросает 403 если email нигде не разрешён', async () => {
       adminEmailsService.isWhitelisted.mockResolvedValue(false)
-      prisma.user.findUnique.mockResolvedValue({ id: 4, email: 'new@tpu.ru', role: 'USER', firstName: 'New', lastName: 'Admin', middleName: null })
+      prisma.user.findUnique.mockResolvedValue({ id: 4, email: 'new@tpu.ru', role: { code: 'USER' }, firstName: 'New', lastName: 'Admin', middleName: null })
 
       await expect(service.tpuLogin('c', 'v')).rejects.toThrow(ForbiddenException)
     })

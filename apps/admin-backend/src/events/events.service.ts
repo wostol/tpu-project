@@ -12,21 +12,22 @@ export class EventsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list() {
-    return this.prisma.event.findMany({
+    const rows = await this.prisma.event.findMany({
       orderBy: { startDate: 'desc' },
-      include: { _count: { select: { registrations: true } } },
+      include: { status: true, eventType: true, sport: true, _count: { select: { registrations: true } } },
     })
+    return rows.map(eventView)
   }
 
   async getById(id: number) {
     const event = await this.prisma.event.findUnique({
       where: { id },
-      include: { _count: { select: { registrations: true } } },
+      include: { status: true, eventType: true, sport: true, _count: { select: { registrations: true } } },
     })
     if (!event) {
       throw new NotFoundException(`РњРµСЂРѕРїСЂРёСЏС‚РёРµ #${id} РЅРµ РЅР°Р№РґРµРЅРѕ`)
     }
-    return event
+    return eventView(event)
   }
 
   async create(dto: CreateEventDto) {
@@ -41,9 +42,9 @@ export class EventsService {
         title: dto.title,
         description: dto.description,
         fullDescription: dto.fullDescription,
-        eventType: dto.eventType ?? 'sport',
-        category: dto.category,
-        status: dto.status ?? 'published',
+        eventType: { connect: { code: dto.eventType ?? 'sport' } },
+        sport: dto.category ? { connect: { code: dto.category } } : undefined,
+        status: { connect: { code: dto.status ?? 'published' } },
         startDate: start,
         endDate: end,
         registrationDeadline: dto.registrationDeadline ? new Date(dto.registrationDeadline) : start,
@@ -52,7 +53,7 @@ export class EventsService {
         maxParticipants: dto.maxParticipants,
         location: dto.location ?? '',
         address: dto.address,
-        organizerId: dto.organizerId,
+        organizer: dto.organizerId ? { connect: { id: dto.organizerId } } : undefined,
       },
     })
     return { id: event.id, message: 'РњРµСЂРѕРїСЂРёСЏС‚РёРµ СЃРѕР·РґР°РЅРѕ' }
@@ -65,9 +66,9 @@ export class EventsService {
     if (dto.title !== undefined) data.title = dto.title
     if (dto.description !== undefined) data.description = dto.description
     if (dto.fullDescription !== undefined) data.fullDescription = dto.fullDescription
-    if (dto.eventType !== undefined) data.eventType = dto.eventType
-    if (dto.category !== undefined) data.category = dto.category
-    if (dto.status !== undefined) data.status = dto.status
+    if (dto.eventType !== undefined) data.eventType = { connect: { code: dto.eventType } }
+    if (dto.category !== undefined) data.sport = { connect: { code: dto.category } }
+    if (dto.status !== undefined) data.status = { connect: { code: dto.status } }
     if (dto.startDate !== undefined) data.startDate = new Date(dto.startDate)
     if (dto.endDate !== undefined) data.endDate = new Date(dto.endDate)
     if (dto.registrationDeadline !== undefined)
@@ -77,9 +78,11 @@ export class EventsService {
     if (dto.maxParticipants !== undefined) data.maxParticipants = dto.maxParticipants
     if (dto.location !== undefined) data.location = dto.location
     if (dto.address !== undefined) data.address = dto.address
-    if (dto.organizerId !== undefined) data.organizerId = dto.organizerId
+    if (dto.organizerId !== undefined) data.organizer = { connect: { id: dto.organizerId } }
 
-    return this.prisma.event.update({ where: { id }, data })
+    return eventView(await this.prisma.event.update({
+      where: { id }, data, include: { status: true, sport: true, eventType: true },
+    }))
   }
 
   async delete(id: number) {
@@ -90,10 +93,11 @@ export class EventsService {
 
   async setStatus(id: number, status: string) {
     await this.getById(id)
-    return this.prisma.event.update({
+    return eventView(await this.prisma.event.update({
       where: { id },
-      data: { status },
-    })
+      include: { status: true, sport: true, eventType: true },
+      data: { status: { connect: { code: status } } },
+    }))
   }
 
   // ===========================================================================
@@ -152,7 +156,7 @@ export class EventsService {
    *
    * Р¤РѕСЂРјР°С‚ РѕС‚РІРµС‚Р°: { success: true, message, results: [{userId, points, registered}] }
    */
-  async awardPoints(id: number, userIds: number[]) {
+  async awardPoints(id: number, userIds: string[]) {
     const event = await this.getById(id)
 
     if (!event.participantPoints) {
@@ -170,7 +174,7 @@ export class EventsService {
       include: { user: true },
     })
 
-    const results: { userId: number; points: number; registered: boolean }[] = []
+    const results: { userId: string; points: number; registered: boolean }[] = []
 
     for (const reg of registrations) {
       await this.prisma.$transaction([
@@ -206,3 +210,7 @@ export class EventsService {
   }
 }
 
+
+function eventView<T extends { status: { code: string }, eventType: { code: string }, sport: { code: string } | null }>(row: T) {
+  return { ...row, status: row.status?.code, eventType: row.eventType?.code, category: row.sport?.code }
+}

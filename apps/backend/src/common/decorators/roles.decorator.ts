@@ -1,7 +1,7 @@
-import { SetMetadata } from '@nestjs/common'
-import type { UserRole } from '../interfaces/auth-user.interface'
+import { SetMetadata } from "@nestjs/common";
+import type { UserRole } from "../interfaces/auth-user.interface";
 
-export const ROLES_KEY = 'roles'
+export const ROLES_KEY = "roles";
 
 /**
  * @Roles(...) — указывает, какие роли нужны для доступа к эндпоинту.
@@ -13,4 +13,4 @@ export const ROLES_KEY = 'roles'
  *   @Roles('ADMIN')
  *   getAdminData() { ... }
  */
-export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES_KEY, roles)
+export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES_KEY, roles);

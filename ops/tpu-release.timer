@@ -1,0 +1,10 @@
+[Unit]
+Description=Look for a new manual production release
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

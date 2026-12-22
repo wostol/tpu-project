@@ -63,7 +63,7 @@ describe('EventsService', () => {
   describe('awardPoints', () => {
     it('бросает 400 если participantPoints=0', async () => {
       prisma.event.findUnique.mockResolvedValue({ id: 1, participantPoints: 0 })
-      await expect(service.awardPoints(1, [1])).rejects.toThrow(BadRequestException)
+      await expect(service.awardPoints(1, ['1'])).rejects.toThrow(BadRequestException)
     })
 
     it('бросает 400 если userIds пуст', async () => {
@@ -74,14 +74,14 @@ describe('EventsService', () => {
     it('начисляет баллы зарегистрированным участникам', async () => {
       prisma.event.findUnique.mockResolvedValue({ id: 1, title: 'Test', participantPoints: 100 })
       prisma.eventRegistration.findMany.mockResolvedValue([
-        { id: 10, userId: 1, user: { id: 1 } },
-        { id: 11, userId: 2, user: { id: 2 } },
+        { id: 10, userId: '1', user: { id: 1 } },
+        { id: 11, userId: '2', user: { id: 2 } },
       ])
       prisma.eventRegistration.update.mockResolvedValue({})
       prisma.user.update.mockResolvedValue({})
       prisma.pointsHistory.create.mockResolvedValue({})
 
-      const result = await service.awardPoints(1, [1, 2])
+      const result = await service.awardPoints(1, ['1', '2'])
 
       expect(result.success).toBe(true)
       expect(result.results).toHaveLength(2)

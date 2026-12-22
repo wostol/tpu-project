@@ -1,4 +1,4 @@
-import { ArrayMinSize, IsArray, IsInt } from 'class-validator'
+import { ArrayMinSize, IsArray, IsString } from 'class-validator'
 
 /**
  * DTO для начисления баллов участникам мероприятия.
@@ -11,6 +11,6 @@ import { ArrayMinSize, IsArray, IsInt } from 'class-validator'
 export class AwardPointsDto {
   @IsArray()
   @ArrayMinSize(1)
-  @IsInt({ each: true })
-  userIds!: number[]
+  @IsString({ each: true })
+  userIds!: string[]
 }

@@ -4,7 +4,7 @@ import {
   Delete,
   Get,
   Param,
-  ParseIntPipe,
+  ParseUUIDPipe,
   Patch,
   Post,
 } from '@nestjs/common'
@@ -44,7 +44,7 @@ export class UsersController {
   @Get(':id')
   @ApiOperation({ summary: 'Пользователь по id' })
   @ApiResponse({ status: 404, description: 'Не найден' })
-  getById(@Param('id', ParseIntPipe) id: number) {
+  getById(@Param('id', ParseUUIDPipe) id: string) {
     return this.users.getById(id)
   }
 
@@ -58,7 +58,7 @@ export class UsersController {
   @Patch(':id')
   @ApiOperation({ summary: 'Обновить пользователя' })
   update(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateUserDto,
   ) {
     return this.users.update(id, dto)
@@ -66,14 +66,14 @@ export class UsersController {
 
   @Delete(':id')
   @ApiOperation({ summary: 'Удалить пользователя' })
-  remove(@Param('id', ParseIntPipe) id: number) {
+  remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.users.delete(id)
   }
 
   @Post(':id/points')
   @ApiOperation({ summary: 'Начислить/списать баллы {delta, reason}' })
   adjustPoints(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AdjustPointsDto,
     @CurrentUser() admin: AuthUser,
   ) {

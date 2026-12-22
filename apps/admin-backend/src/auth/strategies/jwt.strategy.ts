@@ -45,7 +45,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
 }
 
 interface JwtPayload {
-  sub: number
+  sub: string
   email: string
   role: string
   firstName?: string

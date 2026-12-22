@@ -54,24 +54,24 @@ describe('AdminEmailsService', () => {
   describe('add', () => {
     it('добавляет новый email (нормализация toLowerCase+trim)', async () => {
       prisma.adminEmail.findUnique.mockResolvedValue(null)
-      const created = { id: 1, email: 'new@tpu.ru', createdBy: 5, createdAt: new Date() }
+      const created = { id: 1, email: 'new@tpu.ru', createdBy: '5', createdAt: new Date() }
       prisma.adminEmail.create.mockResolvedValue(created)
 
-      const result = await service.add('  NEW@tpu.ru  ', 5)
+      const result = await service.add('  NEW@tpu.ru  ', '5')
 
       expect(result).toEqual(created)
       expect(prisma.adminEmail.findUnique).toHaveBeenCalledWith({
         where: { email: 'new@tpu.ru' },
       })
       expect(prisma.adminEmail.create).toHaveBeenCalledWith({
-        data: { email: 'new@tpu.ru', createdBy: 5 },
+        data: { email: 'new@tpu.ru', createdBy: '5' },
       })
     })
 
     it('бросает BadRequest при дубликате', async () => {
       prisma.adminEmail.findUnique.mockResolvedValue({ id: 1, email: 'dup@tpu.ru' })
 
-      await expect(service.add('dup@tpu.ru', 5)).rejects.toThrow(BadRequestException)
+      await expect(service.add('dup@tpu.ru', '5')).rejects.toThrow(BadRequestException)
     })
   })
 

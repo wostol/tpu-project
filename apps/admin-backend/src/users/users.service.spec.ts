@@ -33,23 +33,25 @@ describe('UsersService', () => {
 
   describe('list', () => {
     it('возвращает список пользователей', async () => {
-      prisma.user.findMany.mockResolvedValue([{ id: 1 }])
+      prisma.user.findMany.mockResolvedValue([{ id: '1', role: { code: 'USER' } }])
       const result = await service.list()
-      expect(result).toEqual([{ id: 1 }])
+      expect(result).toEqual([{ id: '1', role: 'USER' }])
     })
   })
 
   describe('getById', () => {
     it('бросает 404 если не найден', async () => {
       prisma.user.findUnique.mockResolvedValue(null)
-      await expect(service.getById(999)).rejects.toThrow(NotFoundException)
+      await expect(service.getById('999')).rejects.toThrow(NotFoundException)
     })
   })
 
   describe('create', () => {
     it('хеширует пароль через bcrypt', async () => {
       prisma.user.findUnique.mockResolvedValue(null)
-      prisma.user.create.mockImplementation(({ data }) => Promise.resolve({ id: 1, ...data, passwordHash: 'hash' }))
+      prisma.user.create.mockImplementation(({ data }: { data: any }) =>
+        Promise.resolve({ id: '1', ...data, passwordHash: 'hash' }),
+      )
 
       const result = await service.create({
         email: 'new@tpu.ru',
@@ -64,56 +66,77 @@ describe('UsersService', () => {
     })
 
     it('бросает 400 при дубликате email', async () => {
-      prisma.user.findUnique.mockResolvedValue({ id: 1 })
-      await expect(service.create({ email: 'dup@tpu.ru', password: 'p', firstName: 'A', lastName: 'B' } as any)).rejects.toThrow(BadRequestException)
+      prisma.user.findUnique.mockResolvedValue({ id: '1' })
+      await expect(
+        service.create(
+          { email: 'dup@tpu.ru', password: 'p', firstName: 'A', lastName: 'B' } as any,
+        ),
+      ).rejects.toThrow(BadRequestException)
     })
   })
 
   describe('update', () => {
     it('обновляет роль ADMIN→USER (Вариант A: «Снять админа»)', async () => {
-      prisma.user.findUnique.mockResolvedValue({ id: 5, email: 'admin@tpu.ru', role: 'ADMIN' })
-      prisma.user.update.mockImplementation(({ data }) => Promise.resolve({ id: 5, email: 'admin@tpu.ru', role: data.role }))
+      prisma.user.findUnique.mockResolvedValue({
+        id: '5',
+        email: 'admin@tpu.ru',
+        role: { code: 'ADMIN' },
+      })
+      prisma.user.update.mockImplementation(({ data }: { data: any }) =>
+        Promise.resolve({ id: '5', email: 'admin@tpu.ru', role: data.role.connect }),
+      )
 
-      const result = await service.update(5, { role: 'USER' })
+      const result = await service.update('5', { role: 'USER' })
 
       expect(result.role).toBe('USER')
       expect(prisma.user.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 5 },
-          data: expect.objectContaining({ role: 'USER' }),
+          where: { id: '5' },
+          data: expect.objectContaining({ role: { connect: { code: 'USER' } } }),
         }),
       )
     })
 
     it('обновляет роль USER→ADMIN (назначить админом)', async () => {
-      prisma.user.findUnique.mockResolvedValue({ id: 6, email: 'user@tpu.ru', role: 'USER' })
-      prisma.user.update.mockImplementation(({ data }) => Promise.resolve({ id: 6, email: 'user@tpu.ru', role: data.role }))
+      prisma.user.findUnique.mockResolvedValue({
+        id: '6',
+        email: 'user@tpu.ru',
+        role: { code: 'USER' },
+      })
+      prisma.user.update.mockImplementation(({ data }: { data: any }) =>
+        Promise.resolve({ id: '6', email: 'user@tpu.ru', role: data.role.connect }),
+      )
 
-      const result = await service.update(6, { role: 'ADMIN' })
+      const result = await service.update('6', { role: 'ADMIN' })
       expect(result.role).toBe('ADMIN')
     })
   })
 
   describe('adjustPoints', () => {
     it('начисляет баллы и пишет в PointsHistory', async () => {
-      prisma.user.findUnique.mockResolvedValue({ id: 1, totalPoints: 100 })
-      const updatedUser = { id: 1, totalPoints: 150 }
+      prisma.user.findUnique.mockResolvedValue({ id: '1', totalPoints: 100 })
+      const updatedUser = { id: '1', totalPoints: 150 }
       prisma.user.update.mockResolvedValue(updatedUser)
       prisma.pointsHistory.create.mockResolvedValue({})
 
-      const result = await service.adjustPoints(1, 50, 'Участие в мероприятии', { id: 99 } as any)
+      const result = await service.adjustPoints(
+        '1',
+        50,
+        'Участие в мероприятии',
+        { id: '99' } as any,
+      )
 
       expect(result.totalPoints).toBe(150)
       expect(prisma.pointsHistory.create).toHaveBeenCalledWith({
-        data: { userId: 1, points: 50, reason: '[admin#99] Участие в мероприятии' },
+        data: { userId: '1', points: 50, reason: '[admin#99] Участие в мероприятии' },
       })
     })
 
     it('не уходит в минус при списании', async () => {
-      prisma.user.findUnique.mockResolvedValue({ id: 1, totalPoints: 30 })
-      prisma.user.update.mockResolvedValue({ id: 1, totalPoints: 0 })
+      prisma.user.findUnique.mockResolvedValue({ id: '1', totalPoints: 30 })
+      prisma.user.update.mockResolvedValue({ id: '1', totalPoints: 0 })
 
-      const result = await service.adjustPoints(1, -100, 'Списание', { id: 1 } as any)
+      const result = await service.adjustPoints('1', -100, 'Списание', { id: '1' } as any)
       expect(result.totalPoints).toBe(0)
     })
   })

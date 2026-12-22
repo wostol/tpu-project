@@ -8,6 +8,8 @@ describe('AnalyticsService', () => {
 
   beforeEach(async () => {
     prisma = {
+      eventStatus: { findMany: jest.fn() },
+      orderStatus: { findMany: jest.fn() },
       user: { count: jest.fn() },
       event: { count: jest.fn(), groupBy: jest.fn() },
       order: { count: jest.fn(), groupBy: jest.fn() },
@@ -34,8 +36,8 @@ describe('AnalyticsService', () => {
     prisma.order.count.mockResolvedValue(50)
     prisma.shopItem.count.mockResolvedValue(10)
     prisma.pointsHistory.aggregate.mockResolvedValue({ _sum: { points: 5000 } })
-    prisma.event.groupBy.mockResolvedValue([{ status: 'published', _count: 15 }])
-    prisma.order.groupBy.mockResolvedValue([{ status: 'completed', _count: 45 }])
+    prisma.eventStatus.findMany.mockResolvedValue([{ code: 'published', _count: { events: 15 } }])
+    prisma.orderStatus.findMany.mockResolvedValue([{ code: 'completed', _count: { orders: 45 } }])
 
     const result = await service.overview()
 

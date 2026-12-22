@@ -3,7 +3,7 @@
  * Это то, что возвращается из JwtStrategy.validate() и кладётся в request.user.
  */
 export interface AuthUser {
-  id: number
+  id: string
   email: string
   role: 'USER' | 'ADMIN'
   firstName?: string

@@ -36,6 +36,7 @@ export class LevelsService {
     }
     return this.prisma.level.create({
       data: {
+        code: crypto.randomUUID(),
         name: dto.name,
         minPoints: dto.minPoints,
         description: dto.description,
