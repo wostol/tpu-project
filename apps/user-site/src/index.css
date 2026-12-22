@@ -1,16 +1,33 @@
 @import url("./fonts.css");
 
 /*
- * Базовые токены user-site — ОДНА палитра бренда.
+ * Базовые стили user-site. РОЛЬ ФАЙЛА ПОСЛЕ РЕШЕНИЯ КОНФЛИКТА ТОКЕНОВ
+ * (DESIGN.md §12/§13, ветка my-refactor-branch):
  *
- * F37 (P2, дизайн-аудит): раньше рядом с брендовыми цветами жили
- * Bootstrap-алерты дефолтными hex-ами (#856404, #721c24, #004085,
- * #d4edda…) и мёртвый блок «тёмной темы» (переменные без потребителей).
- * Семантические состояния (успех/внимание/ошибка/инфо) теперь выведены
- * из брендовых navy #003465 / green #28BE46, мёртвые переменные удалены.
+ * ЕДИНСТВЕННЫЙ ИСТОЧНИК ПРАВДЫ О ЦВЕТАХ И ТЕМАХ — src/pages/tokens.css
+ * (канон DESIGN.md §12: «Файл: apps/user-site/src/pages/tokens.css
+ * (единственный; мёртвый src/tokens.css удаляется)»). Этот файл больше
+ * НЕ объявляет собственных hex-значений цвета: имена ниже — ЛЕГАСИ-АЛИАСЫ
+ * канонических токенов на время миграции P1 (Events/Shop/Cart кластер).
+ *
+ * ПОЧЕМУ ВОЗНИКАЛ КОНФЛИКТ: в index.jsx этот файл импортируется ПОСЛЕ
+ * tokens.css, а оба пишут в :root — при равной специфичности побеждает
+ * ПОСЛЕДНИЙ файл, поэтому дубли из index.css (--color-success,
+ * --color-success-bg, --color-danger, --color-danger-bg,
+ * --color-warning-bg, --color-info-bg) ПЕРЕКРЫВАЛИ значения tokens.css
+ * в светлой теме (например, тинт опасности был #fbe7e7 вместо канонного
+ * #f7dada, тинт успеха — rgba(40,190,70,.12) вместо #d4f2da).
+ * Дубли-декларации удалены: для всех имён, объявленных в tokens.css,
+ * теперь побеждает tokens.css; тёмная тема и высокий контраст
+ * переопределяют алиасы там же (:root[data-theme…] / [data-contrast…],
+ * специфичность выше :root) — порядок импортов больше не влияет.
+ *
+ * НЕ-цветовые легаси-группы (--spacing-*, --font-size-*, --font-weight-*,
+ * --border-radius-*, --shadow-*, --transition-*) оставлены: их читают
+ * компоненты магазина/корзины, а переключатель «крупный текст»
+ * (data-font=large в tokens.css) поднимает именно --font-size-*.
+ * Это задокументированное исключение до конца миграции §13.
  */
-/* А2 (DESIGN.md §13.2-1): зелёный приведён к канону брендбука — #28BE46
-   (RGB 40,190,70), а не #29BE46. */
 
 body {
   margin: 0;
@@ -54,37 +71,32 @@ html {
 }
 
 :root {
-  /* ── Палитра бренда ──────────────────────────────────────────────── */
-  --color-primary: #003466;
-  --color-primary-hover: #002a52;
-  --color-primary-light: #e3eefc;
+  /* ── Легаси-алиасы бренда: значения берутся из tokens.css (§2.3–§2.7),
+     собственные hex удалены. Дубли имён, объявленных в tokens.css
+     (--color-success, --color-success-bg, --color-danger, --color-danger-bg,
+     --color-warning-bg, --color-info-bg, --color-*-ink), УДАЛЕНЫ —
+     в светлой теме теперь побеждает tokens.css. ─────────────────────── */
+  --color-primary: var(--brand-fill);
+  --color-primary-hover: var(--brand-fill-hover);
+  --color-primary-light: var(--brand-tint);
 
-  /* Семантика от бренда: успех — клубный зелёный,
-     ошибка — красный из токенов профиля, инфо — steel-синий. */
-  --color-success: #28be46;
-  --color-success-bg: rgba(40, 190, 70, 0.12);
+  --color-warning: var(--warning-ink);
 
-  --color-warning: #8a6116;
-  --color-warning-bg: #faf0d7;
+  --color-info: var(--info-fill);
 
-  --color-danger: #d64545;
-  --color-danger-bg: #fbe7e7;
+  --color-gray: var(--ink-11);
+  --color-gray-bg: var(--surface-well);
 
-  --color-info: #1266b3;
-  --color-info-bg: #e3eefc;
+  --color-text-primary: var(--brand-ink);
+  --color-text-secondary: var(--ink-11);
+  --color-text-muted: var(--ink-10);
 
-  --color-gray: #33404d;
-  --color-gray-bg: #e9edf2;
+  --color-bg-white: var(--surface-raised);
+  --color-bg-light: var(--surface-sunken);
+  --color-bg-card: var(--surface-raised);
 
-  --color-text-primary: #003466;
-  --color-text-secondary: #33404d;
-  --color-text-muted: #5c6b7a;
-
-  --color-bg-white: #ffffff;
-  --color-bg-light: #f5f7fa;
-  --color-bg-card: #ffffff;
-
-  /* ── Границы и тени ─────────────────────────────────────────────── */
+  /* ── Границы и тени (легаси-имена; канон радиусов — --r-* в tokens.css,
+     тёмная пара теней — там же) ───────────────────────────────────── */
   --border-radius-sm: 8px;
   --border-radius-md: 16px;
   --border-radius-lg: 20px;
@@ -95,7 +107,7 @@ html {
   --shadow-md: 0px 4px 12px rgba(0, 52, 102, 0.08);
   --shadow-hover: 0px 2px 8px rgba(0, 52, 102, 0.1);
 
-  /* ── Отступы ────────────────────────────────────────────────────── */
+  /* ── Отступы (легаси-шкала; канон — --space-* в tokens.css) ── */
   --spacing-xs: 4px;
   --spacing-sm: 8px;
   --spacing-md: 12px;
@@ -104,7 +116,7 @@ html {
   --spacing-xl: 20px;
   --spacing-xxl: 30px;
 
-  /* ── Шрифты ─────────────────────────────────────────────────────── */
+  /* ── Шрифты (легаси-имена; data-font=large поднимает именно их) ── */
   --font-family-base:
     "Kontora", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-size-xs: 12px;
@@ -116,12 +128,15 @@ html {
   --font-size-xxl: 36px;
   --font-size-title: 55px;
 
+  /* Веса 500/600 — легаси-исключение на время миграции (читает Shop);
+     канон §3.1: один UI-вес 700 + 400/300, «500/600 — ошибка». Перевод
+     на канон — P1/ROADMAP, одним PR на файл. */
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
 
-  /* ── Анимации ───────────────────────────────────────────────────── */
+  /* ── Анимации (легаси; канон — --dur-… и --ease-… в tokens.css) ── */
   --transition-fast: 0.2s ease;
   --transition-normal: 0.3s ease;
 }

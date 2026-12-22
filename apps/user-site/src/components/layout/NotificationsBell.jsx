@@ -1,43 +1,16 @@
+/* NotificationsBell.jsx — переписан. Колокол уведомлений в шапке (Р3/F-132 + аудит §3).
+   Поведение сохранено: последние 7 уведомлений, оптимистичные пометки,
+   прочтение при наведении 700 мс, опрос 60с пока панель закрыта,
+   обновление при focus/visibility, диплинки, «Прочитать все», «Пока тихо»,
+   Esc/клик мимо/смена маршрута закрывают, фокус на первую строку.
+   Исправлено позиционирование: useAnchoredPanel вместо разового
+   left: rect.left в рендере (панель «уходила вправо» и не следовала за шапкой). */
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { apiRequest } from "../../auth/apiClient";
 import { error as logError } from "../../lib/logger";
-
-/**
- * NotificationsBell — колокол уведомлений в шапке (Р3/F-132 + аудит §3).
- *
- * Спека аудита:
- *   • иконка-колокол + счётчик непрочитанных (скрывается при нуле, как у
- *     корзины);
- *   • клик — dropdown-панель ~360px (на мобиле ≤768px — полноширинная
- *     панель ПОД ШАПКОЙ, класс notifications-panel--mobile):
- *     последние 7 уведомлений с иконкой типа, текстом, временем и точкой
- *     непрочитанности;
- *   • каждая строка ведёт по deep-link (routeForNotification ниже):
- *     event/team → /event/{id}, order → /profile/orders/{id},
- *     achievement → /profile?tab=achievements, остальное → /profile;
- *   • внизу — «Прочитать все» (страницы уведомлений нет);
- *   • пустое состояние — «Пока тихо»;
- *   • Esc закрывает, фокус переносится на первую строку; клик мимо и
- *     смена маршрута тоже закрывают панель.
- *
- * Бейдж (баг-репорт): «Прочитать все» и прочтение одного уведомления
- * гасят счётчик ОПТИМИСТИЧНО — локальное состояние меняется сразу,
- * серверный запрос летит следом и не блокирует UI. Актуальность:
- * загрузка на маунте + при открытии + опрос каждые 60с, ПОКА ПАНЕЛЬ
- * ЗАКРЫТА (открытую обновляет открытие и действия пользователя) +
- * обновление при возврате фокуса на окно (visibilitychange/focus).
- *
- * Прочтение при наведении: непрочитанная строка, на которой курсор
- * задержался дольше 700 мс, отмечается прочитанной оптимистично — точка
- * гаснет, счётчик уменьшается. Короткие «пролёты» курсора по списку
- * ничего не помечают; уход курсора раньше таймера — отменяет пометку.
- * Намеренно НЕ по фокусу: при открытии панели фокус программно ставится
- * на первую строку, и она помечалась бы прочитанной без действия
- * пользователя. Клик по строке работает как раньше: пометить (если ещё
- * не успело наведение) и перейти по диплинку.
- */
+import useAnchoredPanel from "./useAnchoredPanel";
 
 const PANEL_ITEMS = 7;
 const POLL_MS = 60_000;
@@ -68,34 +41,24 @@ const fmtDate = (iso) => {
   });
 };
 
+const unreadLabel = (n) => {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  const one = mod10 === 1 && mod100 !== 11;
+  return `${n} непрочитанн${one ? "ое" : "ых"}`;
+};
+
 /* ─── Диплинки: резолвер маршрута по форме уведомления ────────────────────
- * Объект уведомления (GET /api/notifications):
- *   { id, userId, title, message, isRead, readAt, type, linkType, linkId,
- *     dedupeKey, createdAt }
- *   • linkType: "order" | "event" | "team" | "achievement" | null
- *   • linkId: число — для event/team это id МЕРОПРИЯТИЯ (заявки в команду
- *     рассматриваются на странице события), для order — id заказа;
- *   • type: информационный стиль (event_registration, team_request,
- *     order_status, points_earned, success, info…).
- * Задел на будущее (объект может обрасти полями): учитываем также
- * entityType/entityId, data.eventId и готовый link.
- *
- * Правила (баг-репорт «одобрение заявки ведёт в профиль»):
- *   event/team → /event/{id} — страница МЕРОПРИЯТИЯ; без id → /events;
- *   order → /profile/orders/{id}; без id → /profile?tab=orders;
- *   achievement → /profile?tab=achievements;
- *   points/level/profile → /profile;
- *   прочее (нет диплинка и типа) → /profile (страницы /notifications
- *   в приложении нет — это осознанный фолбэк).
- */
+   event/team → /event/{id} (заявки в команду рассматриваются на странице
+   мероприятия); order → /profile/orders/{id}; achievement →
+   /profile?tab=achievements; points/level/profile → /profile;
+   прочее → /profile (страницы /notifications нет — осознанный фолбэк). */
 const linkIdOf = (n) =>
   n.linkId ?? n.entityId ?? n.data?.eventId ?? n.data?.orderId ?? null;
-
 const linkTypeOf = (n) => n.linkType ?? n.entityType ?? null;
 
 export const routeForNotification = (n) => {
   if (!n) return "/profile";
-  // Готовый внутренний путь (задел на будущее) — доверяем как есть.
   if (
     typeof n.link === "string" &&
     n.link.startsWith("/") &&
@@ -107,8 +70,6 @@ export const routeForNotification = (n) => {
   switch (linkTypeOf(n)) {
     case "event":
     case "team":
-      // Заявка в команду живёт на СТРАНИЦЕ МЕРОПРИЯТИЯ (там капитан
-      // одобряет/отклоняет). linkId — id мероприятия, НЕ команды.
       return id != null ? `/event/${id}` : "/events";
     case "order":
       return id != null ? `/profile/orders/${id}` : "/profile?tab=orders";
@@ -121,7 +82,6 @@ export const routeForNotification = (n) => {
     default:
       break;
   }
-  // Нет linkType — классифицируем по type/заголовку (сида-фолбэк).
   const text = `${n.type ?? ""} ${n.title ?? ""}`.toLowerCase();
   if (/заявк|команд/.test(text)) return id != null ? `/event/${id}` : "/events";
   if (/меропри|событ|регистрац/.test(text)) {
@@ -129,7 +89,6 @@ export const routeForNotification = (n) => {
   }
   if (/заказ/.test(text)) return "/profile?tab=orders";
   if (/достиж/.test(text)) return "/profile?tab=achievements";
-  // Баллы/уровни/прочее — в профиль (история баллов и заказы там).
   return "/profile";
 };
 
@@ -212,8 +171,7 @@ const kindFor = (n) => {
   return "info";
 };
 
-/* Оттенки типов уведомлений — только канонические токены (DESIGN.md §12):
-   инлайн-hex в JSX запрещён (А16). Производные — через var() из tokens.css. */
+/* Оттенки типов — только канонические токены (инлайн-hex в JSX запрещён). */
 const KIND_TINT = {
   order: "var(--color-info-ink)",
   event: "var(--color-warning-ink)",
@@ -232,14 +190,18 @@ const NotificationsBell = ({ showLabel = false }) => {
   const [error, setError] = useState(null);
   const btnRef = useRef(null);
   const panelRef = useRef(null);
-  // Таймеры «наведение = прочитано» по id уведомления.
   const hoverTimersRef = useRef(new Map());
-  // «Последний» markOneRead для отложенных таймеров наведения — присваивается
-  // ниже, после объявления markOneRead (паттерн latest-ref).
   const markOneReadRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
   const isMobile = useIsMobile();
+
+  const panelStyle = useAnchoredPanel({
+    open,
+    enabled: !isMobile,
+    anchorRef: btnRef,
+    panelRef,
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -264,10 +226,8 @@ const NotificationsBell = ({ showLabel = false }) => {
     load();
   }, [load]);
 
-  // Бейдж всегда актуален (ревизия): опрос каждые 60с, ПОКА ПАНЕЛЬ
-  // ЗАКРЫТА — открытую обновляют открытие и действия пользователя
-  // (оптимистичные пометки); лишние запросы при открытом списке не нужны.
-  // Плюс обновление при возврате фокуса на окно (вкладка снова видна).
+  // Опрос каждые 60с, ПОКА ПАНЕЛЬ ЗАКРЫТА + обновление при возврате
+  // фокуса на окно (вкладка снова видна).
   useEffect(() => {
     if (typeof document === "undefined") return undefined;
     const tick = () => {
@@ -289,15 +249,12 @@ const NotificationsBell = ({ showLabel = false }) => {
     };
   }, [load, open]);
 
-  // Смена маршрута закрывает панель: диплинк мог открыться не отсюда
-  // (например, кнопка «назад»), а висящая поверх страницы панель — ошибка.
+  // Смена маршрута закрывает панель.
   useEffect(() => {
     setOpen(false);
   }, [location.pathname]);
 
-  /* ── Прочтение при наведении (700 мс) ─────────────────────────────
-   * Отменяем таймер при уходе курсора/фокуса, чистим все при закрытии
-   * панели и размонтировании — «успел уйти» не считается прочитанным. */
+  /* ── Прочтение при наведении (700 мс) ───────────────────────────── */
   const cancelHoverRead = useCallback((id) => {
     const timers = hoverTimersRef.current;
     const t = timers.get(id);
@@ -312,10 +269,8 @@ const NotificationsBell = ({ showLabel = false }) => {
     hoverTimersRef.current.clear();
   }, []);
 
-  // Размонтирование — таймеры не должны «дострелить» после ухода.
   useEffect(() => cancelAllHoverReads, [cancelAllHoverReads]);
 
-  // Закрытая панель — никаких отложенных пометок.
   useEffect(() => {
     if (!open) cancelAllHoverReads();
   }, [open, cancelAllHoverReads]);
@@ -330,11 +285,10 @@ const NotificationsBell = ({ showLabel = false }) => {
     hoverTimersRef.current.set(n.id, t);
   }, []);
 
-  // Клик мимо панели / Escape — закрыть. Аудит: Esc возвращает фокус на
-  // колокол; при открытии фокус переносится на первую строку списка.
+  // Клик мимо / Escape — закрыть; Esc возвращает фокус на колокол.
   useEffect(() => {
     if (!open) return undefined;
-    const onDocClick = (e) => {
+    const onDocMouseDown = (e) => {
       if (
         panelRef.current &&
         !panelRef.current.contains(e.target) &&
@@ -347,52 +301,59 @@ const NotificationsBell = ({ showLabel = false }) => {
     const onKey = (e) => {
       if (e.key === "Escape") {
         setOpen(false);
-        btnRef.current?.focus();
+        btnRef.current?.focus({ preventScroll: true });
       }
     };
-    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("mousedown", onDocMouseDown);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("mousedown", onDocMouseDown);
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
 
-  // Фокус на первую строку (аудит §3: «фокус-ловушка не нужна, но фокус
-  // на первой строке — да»). Ждём загрузки: пустой список не фокусируем.
+  // Фокус на первую строку; повторные загрузки не выдёргивают фокус,
+  // если пользователь уже работает внутри списка.
   useEffect(() => {
     if (!open || loading || error) return undefined;
     const t = setTimeout(() => {
-      panelRef.current
-        ?.querySelector(".notifications-panel__item")
+      const panel = panelRef.current;
+      if (!panel || panel.contains(document.activeElement)) return;
+      panel
+        .querySelector(".notifications-panel__item")
         ?.focus({ preventScroll: true });
     }, 0);
     return () => clearTimeout(t);
   }, [open, loading, error, items.length]);
 
-  const toggle = () => {
-    setOpen((prev) => {
-      const next = !prev;
-      if (next) load(); // свежие данные на каждое открытие
-      return next;
-    });
+  // Фокус ушёл из панели и не на колокол — панель закрывается.
+  const onPanelFocusOut = (e) => {
+    const next = e.relatedTarget;
+    if (!next) return;
+    if (panelRef.current?.contains(next) || btnRef.current?.contains(next))
+      return;
+    setOpen(false);
   };
 
-  /* Оптимистично (баг-репорт «бейдж гаснет не сразу»): локальное
-     состояние меняется СРАЗУ, серверный запрос летит следом и не
-     блокирует UI. При сбое — тихий лог и ресинк списком. */
+  const toggle = () => {
+    if (!open) load(); // свежие данные на каждое открытие
+    setOpen(!open);
+  };
+
+  /* Оптимистично: локальное состояние меняется СРАЗУ, запрос летит следом;
+     при сбое — тихий лог и ресинк списком. */
   const markAllRead = () => {
     setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
     setUnread(0);
     apiRequest("/notifications/read-all", { method: "PUT" }).catch((e) => {
       logError("Не отметить уведомления:", e?.message);
-      load(); // сервер не согласен — возвращаем фактическое состояние
+      load();
     });
   };
 
   const markOneRead = (id) => {
     const target = items.find((n) => n.id === id);
-    if (!target || target.isRead) return; // уже прочитано — не трогаем
+    if (!target || target.isRead) return;
     setItems((prev) =>
       prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
     );
@@ -402,28 +363,13 @@ const NotificationsBell = ({ showLabel = false }) => {
     });
   };
 
-  // scheduleHoverRead работает через latest-ref: прямая зависимость от
-  // markOneRead пересоздавала бы useCallback на каждую загрузку списка.
   markOneReadRef.current = markOneRead;
 
   const openItem = (n) => {
     if (!n.isRead) markOneRead(n.id);
-    // Резолвер всегда возвращает маршрут: event/team → страница
-    // мероприятия, заказ → карточка заказа, остальное — профиль.
     setOpen(false);
     navigate(routeForNotification(n));
   };
-
-  /* Позиция панели: на десктопе — под кнопкой (JS-инлайн), на мобиле —
-     полноширинная панель под шапкой (класс notifications-panel--mobile,
-     позицию задаёт CSS), инлайн-позиция не задаётся. */
-  const rect = !isMobile ? btnRef.current?.getBoundingClientRect() : null;
-  const panelStyle = rect
-    ? {
-        top: rect.bottom + 10,
-        left: Math.max(12, Math.min(rect.left, window.innerWidth - 372)),
-      }
-    : undefined;
 
   return (
     <>
@@ -434,9 +380,10 @@ const NotificationsBell = ({ showLabel = false }) => {
         data-tip="Уведомления"
         className={`pill notifications-bell${open ? " is-open" : ""}`}
         onClick={toggle}
-        aria-label={`Уведомления${unread > 0 ? ` (${unread} непрочитанных)` : ""}`}
+        aria-label={`Уведомления${unread > 0 ? ` (${unreadLabel(unread)})` : ""}`}
         aria-expanded={open}
-        aria-haspopup="true"
+        aria-haspopup="dialog"
+        aria-controls="notifications-panel"
       >
         <span className="pill__icon" aria-hidden="true">
           <svg
@@ -449,26 +396,29 @@ const NotificationsBell = ({ showLabel = false }) => {
           >
             <use href="#icon-bell" />
           </svg>
-          {unread > 0 && (
-            <span className="pill__badge">{unread > 99 ? "99+" : unread}</span>
-          )}
         </span>
+        {unread > 0 && (
+          <span className="pill__badge" aria-hidden="true">
+            {unread > 99 ? "99+" : unread}
+          </span>
+        )}
         {showLabel && <span className="pill__label">Уведомления</span>}
       </button>
 
       {open &&
         createPortal(
           <div
+            id="notifications-panel"
             className={`notifications-panel${isMobile ? " notifications-panel--mobile" : ""}`}
             ref={panelRef}
             style={panelStyle}
             role="dialog"
             aria-label="Уведомления"
+            onFocusOut={onPanelFocusOut}
           >
             <div className="notifications-panel__head">
               <span className="notifications-panel__title">Уведомления</span>
             </div>
-
             <div className="notifications-panel__list">
               {loading ? (
                 <p className="notifications-panel__hint">Загрузка…</p>
@@ -526,9 +476,6 @@ const NotificationsBell = ({ showLabel = false }) => {
                 })
               )}
             </div>
-
-            {/* Футер (аудит): «Прочитать все» — внизу панели. Страницы
-                уведомлений нет, поэтому пункта «Все уведомления» нет. */}
             {unread > 0 && (
               <div className="notifications-panel__footer">
                 <button

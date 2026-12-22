@@ -27,6 +27,10 @@ type EventWithDicts = Event & {
 /** Активные статусы регистрации (Э4: частичный индекс К1). */
 const ACTIVE_STATUSES = ["registered", "attended"] as const;
 
+/** Строка регистрации активна (registered|attended — частичный индекс К1). */
+const isRowActive = (status: string): boolean =>
+  status === "registered" || status === "attended";
+
 /**
  * PrismaEventsRepository — реализация EventsRepositoryPort (B-025).
  * Маппит Prisma-модели в доменные строки. Работает и в транзакции UoW.
@@ -104,6 +108,61 @@ export class PrismaEventsRepository implements EventsRepositoryPort {
       orderBy: { event: { startDate: "asc" } },
     });
     return registrations.map((r) => this.toRow(r.event));
+  }
+
+  /**
+   * Г-1 (контракт «Мои мероприятия»): ВСЕ строки регистрации пользователя
+   * (активные + отменённые) → ОДНА строка на событие. Активная строка
+   * (registered|attended) приоритетнее отменённой; между отменёнными —
+   * последняя (id больше — свежее: отмена — UPDATE строки, повторный вход
+   * D6 создаёт новую, значит максимум id = последняя отмена). Отменённые
+   * ОРГАНИЗАТОРОМ события включаются (состояние ④ ТЗ §4), черновики —
+   * исключаются и фильтром БД, и страховкой в памяти.
+   */
+  async findRegisteredByUserIdWithHistory(
+    userId: string,
+  ): Promise<Array<{ event: EventRow; registration: RegistrationRow }>> {
+    const registrations = await this.db.eventRegistration.findMany({
+      where: {
+        userId,
+        status: { in: ["registered", "attended", "cancelled"] },
+        event: { status: { code: { not: "draft" } } },
+      },
+      include: { event: { include: this.includeDicts } },
+      // Свежие строки первыми: первая встреченная строка события —
+      // кандидат (id desc), активная при встрече замещает отменённую.
+      orderBy: { id: "desc" },
+    });
+
+    const picked = new Map<
+      number,
+      { event: EventWithDicts; registration: EventRegistration }
+    >();
+    for (const r of registrations) {
+      // Страховка от черновиков (фильтр выше уже режет их в БД;
+      // in-memory дубль держит контракт независимо от транзакционного чтения).
+      if (r.event.status.code === "draft") continue;
+      const prev = picked.get(r.eventId);
+      if (!prev) {
+        picked.set(r.eventId, { event: r.event, registration: r });
+        continue;
+      }
+      // Активная строка бьёт отменённую независимо от свежести.
+      if (!isRowActive(prev.registration.status) && isRowActive(r.status)) {
+        picked.set(r.eventId, { event: r.event, registration: r });
+      }
+    }
+
+    return [...picked.values()]
+      .sort(
+        (a, b) =>
+          a.event.startDate.getTime() - b.event.startDate.getTime() ||
+          a.event.id - b.event.id,
+      )
+      .map(({ event, registration }) => ({
+        event: this.toRow(event),
+        registration: this.toRegistration(registration),
+      }));
   }
 
   async findRegistration(

@@ -825,6 +825,10 @@ model Team {
   eventId    Int
   name       String
   captainId  String
+  // «Управление командой» (§4 ТЗ): тумблер набора капитаном
+  // (PATCH /api/teams/:id { isOpen }). false = POST /teams/:id/join → 400
+  // «Набор закрыт капитаном». Дефолт true — существующие команды открыты.
+  isOpen     Boolean  @default(true)
   createdAt  DateTime @default(now())
 
   event    Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)

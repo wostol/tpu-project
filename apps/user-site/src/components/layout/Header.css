@@ -414,8 +414,9 @@ html {
     width: 22px;
     height: 22px;
   }
-  .header-quick .pill__badge,
-  .header-quick .notifications-bell .pill__badge {
+  /* Счётчик на углу 44px-цели: у корзины и у колокола бейдж — прямой
+     ребёнок .pill, якорится к углу самой кнопки (единообразно). */
+  .header-quick .pill__badge {
     position: absolute;
     top: 1px;
     right: 1px;
@@ -808,7 +809,12 @@ html {
   .nav-indicator {
     display: none;
   }
-  .pill {
+  /* Скоуп .main-nav (drawer): правило выравнивания списков меню НЕ должно
+     задевать пилюли быстрого кластера .header-quick (корзина/колокол).
+     Баг-репорт по мобиле: нескоупленный .pill { justify-content:
+     flex-start } прижимал иконки этих 44px-целей к левому краю —
+     центрирование для bar-пилюль остаётся из базового .pill. */
+  .main-nav .pill {
     width: 100%;
     height: 44px;
     justify-content: flex-start;
@@ -823,7 +829,9 @@ html {
   .nav-group--actions .pill--cta {
     justify-content: center;
   }
-  .pill__badge {
+  /* Бейджи-цифры в строках drawer прижимаются вправо (в потоке);
+     у bar-пилюль бейдж абсолютный — правило их не трогает. */
+  .main-nav .pill__badge {
     margin-left: auto;
   }
 }
@@ -889,16 +897,14 @@ html {
 /* ─── Р3 (F-132): колокольчик уведомлений ──────────────────────────── */
 
 /* Кнопка наследует pill: единственное отличие — колокол всегда с иконкой
-   (без неё бейдж непрочитанных «висит в воздухе»). */
+   (без неё бейдж непрочитанных «висит в воздухе»).
+   Бейдж — ПРЯМОЙ ребёнок .pill (как у корзины): якорится к 44px-цели
+   (position: relative у .pill), а не к 22px-иконке. Раньше бейдж лежал
+   внутри position:relative-иконки — на мобиле он позиционировался от
+   её угла и перекрывал собой колокол. Позицию угла дают скоуп-правила
+   .nav-group--actions (769+/1025+) и .header-quick (≤768) ниже. */
 .notifications-bell .pill__icon {
   display: inline-flex;
-  position: relative;
-}
-
-.notifications-bell .pill__badge {
-  position: absolute;
-  top: -6px;
-  right: -10px;
 }
 
 .notifications-bell.is-open,

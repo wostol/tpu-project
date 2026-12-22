@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Delete,
   Body,
   Param,
@@ -19,6 +20,7 @@ import {
 } from "@nestjs/swagger";
 import { TeamsService } from "./teams.service";
 import { CreateTeamDto } from "./dto/create-team.dto";
+import { UpdateTeamDto } from "./dto/update-team.dto";
 import { TeamResponseDto } from "./dto/team-response.dto";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { OptionalJwtAuthGuard } from "../../common/guards/optional-jwt-auth.guard";
@@ -104,6 +106,20 @@ export class TeamsController {
     @CurrentUser() user: AuthUser,
   ): Promise<TeamResponseDto> {
     return this.teamsService.setMemberStatus(id, userId, user, "rejected");
+  }
+
+  @Patch("teams/:id")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "Управление командой (капитан): название / набор / капитанство",
+  })
+  async updateTeam(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: UpdateTeamDto,
+    @CurrentUser() user: AuthUser,
+  ): Promise<TeamResponseDto> {
+    return this.teamsService.updateTeam(id, user, dto);
   }
 
   @Delete("teams/:id/leave")

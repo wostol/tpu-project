@@ -43,10 +43,13 @@ import {
    • primary-CTA «Оформить заказ» — navy --brand-fill (вариант A §2.5),
      зелёный остаётся только балансом/статусом, «Итого к списанию» —
      ink-12, НЕ зелёное (§1.2);
-   • уведомления — канонический тост (bottom centre pill, §6): удаление
-     позиции/очистка корзины идут БЕЗ confirm — undo-кнопкой в тосте
-     (низкий риск, §6); confirm остаётся только для очистки корзины
-     (массовое действие) и несёт единственную красную solid (§2.7);
+   • уведомления — канонический тост (bottom centre pill, §6); ПОСЛЕ
+     ревью корзины (запрос владельца) подтверждение через ConfirmDialog
+     получают ТРИ действия: удаление позиции кнопкой «Удалить»,
+     удаление через минус на последней штуке и оформление заказа —
+     пользователь явно подтверждает действие; undo-кнопка в тосте
+     остаётся второй линией обороны; очистка корзины — confirm как
+     раньше (массовое действие, красная solid §2.7);
    • ошибка оформления — НЕ модалка: error-summary вверху панели итогов,
      focus на него, поле-виновник (селект точки) помечается aria-invalid,
      форма не сбрасывается (§6);
@@ -66,6 +69,10 @@ import {
    скидка платины −10 % — превью только на услуги ФОЦ (решение за
    сервером); услуга — qty = 1 без степпера; легаси-корзина
    синхронизируется syncWithCatalog после загрузки каталога.
+   Количество ограничено остатком варианта: add() в cartStore получает
+   maxStock и не даёт накопить больше наличного, степпер и checkout
+   проверяют остаток (запрос владельца: «100 кружек при 5 в наличии»
+   невозможно).
    ───────────────────────────────────────────────────────────────────── */
 
 const FOC_SERVICES = "foc_services";
@@ -363,6 +370,11 @@ function CartPage() {
   const [pickupPointId, setPickupPointId] = useState(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
+  /* Строка, чьё удаление ждёт подтверждения: кнопка «Удалить» или
+     минус на последней штуке — одинаково через ConfirmDialog. */
+  const [removeTarget, setRemoveTarget] = useState(null);
+  /* Оформление заказа — подтверждающий диалог до списания баллов. */
+  const [checkoutConfirmOpen, setCheckoutConfirmOpen] = useState(false);
   /* variantId → true: строка в процессе collapse-удаления. */
   const [removing, setRemoving] = useState({});
   const [submitErrors, setSubmitErrors] = useState([]);
@@ -505,14 +517,30 @@ function CartPage() {
   /* Live-анонс пересчёта (§7): полный контекст, polite, без фокуса. */
   const announcement = `Позиций: ${rows.length}. Итого к списанию: ${grandTotal} ${pluralizePoints(grandTotal)}.`;
 
+  /* Сводка для подтверждающего диалога оформления (pre-line в
+     ConfirmDialog сохраняет переносы): состав → итог → точка выдачи. */
+  const checkoutSummary = [
+    `Позиции: ${rows.length} ${pluralizePositions(rows.length)} · ${totalQty} шт.`,
+    `Будет списано: ${grandTotal.toLocaleString("ru-RU")} ${pluralizePoints(grandTotal)}`,
+    balanceKnown
+      ? `После списания останется: ${(userPoints - grandTotal).toLocaleString("ru-RU")} ${pluralizePoints(userPoints - grandTotal)}`
+      : null,
+    `Точка выдачи: ${selectedPickup?.name ?? "не выбрана"}`,
+    "",
+    "После оформления корзина очистится, заказ появится в разделе «Заказы» профиля.",
+  ]
+    .filter((line) => line != null)
+    .join("\n");
+
   const pickupInvalid = submitErrors.some((e) => e.field === "pickup");
 
-  /* ── Количество / удаление (undo вместо confirm, §6) ──────────────── */
+  /* ── Количество / удаление — подтверждение перед действием ──────── */
 
   const handleDecrease = (row) => {
     if (removing[row.variantId]) return;
     if (row.quantity <= 1) {
-      handleRemoveRow(row); /* минус на последней штуке = удаление */
+      /* минус на последней штуке = удаление позиции → confirm */
+      setRemoveTarget(row);
       return;
     }
     setQuantity(row.variantId, row.quantity - 1);
@@ -521,15 +549,19 @@ function CartPage() {
   const handleIncrease = (row) => {
     if (removing[row.variantId]) return;
     if (row.quantity >= row.variant.stock) return; /* кнопка уже disabled */
-    setQuantity(row.variantId, row.quantity + 1);
+    /* остаток — страховочный потолок прямо в сторе (антиперекуп) */
+    setQuantity(row.variantId, row.quantity + 1, row.variant.stock);
   };
 
   /**
-   * Удаление одной позиции — БЕЗ диалога (низкий риск, §6): строка
-   * сворачивается на месте (150ms), стор обновляется, в тосте — «Вернуть».
+   * Удаление позиции — С подтверждением (запрос владельца корзины):
+   * ConfirmDialog → подтверждено → строка сворачивается на месте
+   * (150ms), стор обновляется, undo «Вернуть» в тосте — вторая линия.
    */
-  const handleRemoveRow = (row) => {
-    if (removing[row.variantId]) return;
+  const confirmRemoveRow = () => {
+    const row = removeTarget;
+    if (!row || removing[row.variantId]) return;
+    setRemoveTarget(null);
     setRemoving((m) => ({ ...m, [row.variantId]: true }));
     const item = cartItems.find((i) => i.variantId === row.variantId);
     const line = item ? { ...item } : null;
@@ -572,7 +604,7 @@ function CartPage() {
     });
   };
 
-  /* ── Checkout: error-summary вместо модалки (§6) ──────────────────── */
+  /* ── Checkout: confirm → списание; error-summary вместо модалки ── */
 
   const validateCheckout = () => {
     const errs = [];
@@ -616,7 +648,7 @@ function CartPage() {
     requestAnimationFrame(() => errorSummaryRef.current?.focus());
   };
 
-  const handleCheckout = async () => {
+  const handleCheckout = () => {
     if (submitting) return;
     const errs = validateCheckout();
     setSubmitErrors(errs);
@@ -624,7 +656,13 @@ function CartPage() {
       focusErrorSummary();
       return;
     }
+    /* Списание баллов обратимо только поддержкой — заказ подтверждается
+       явным диалогом (запрос владельца): состав, итог, точка выдачи. */
+    setCheckoutConfirmOpen(true);
+  };
 
+  const confirmCheckout = async () => {
+    if (submitting) return;
     setSubmitting(true);
     try {
       /* Э3/Э5: корзина ВАРИАНТОВ + ОБЯЗАТЕЛЬНАЯ точка выдачи; §6:
@@ -657,6 +695,7 @@ function CartPage() {
       navigate(`/profile/orders/${order.id}`);
     } catch (error) {
       logError("Ошибка при оформлении заказа:", error);
+      setCheckoutConfirmOpen(false);
       setSubmitErrors([
         {
           field: "server",
@@ -778,7 +817,8 @@ function CartPage() {
                   row={row}
                   onDecrease={handleDecrease}
                   onIncrease={handleIncrease}
-                  onRemove={handleRemoveRow}
+                  /* удаление — только через подтверждающий диалог */
+                  onRemove={(r) => setRemoveTarget(r)}
                 />
               </LiveShell>
             ))}
@@ -973,6 +1013,40 @@ function CartPage() {
         cancelText="Отмена"
         onConfirm={confirmClear}
         onCancel={() => setClearOpen(false)}
+      />
+
+      {/* Удаление ОДНОЙ позиции (кнопка «Удалить» или минус на последней
+          штуке) — подтверждающий диалог (запрос владельца корзины):
+          destructive-вариант, та же красная solid §2.7. Undo в тосте —
+          вторая линия обороны после подтверждения. */}
+      <ConfirmDialog
+        isOpen={Boolean(removeTarget)}
+        destructive
+        title="Удалить позицию"
+        message={
+          removeTarget
+            ? `Удалить «${rowTitle(removeTarget)}» из корзины?\n\nПозицию можно вернуть кнопкой «Вернуть» в уведомлении.`
+            : ""
+        }
+        confirmText="Удалить"
+        cancelText="Оставить"
+        onConfirm={confirmRemoveRow}
+        onCancel={() => setRemoveTarget(null)}
+      />
+
+      {/* Оформление заказа — подтверждение перед списанием баллов
+          (запрос владельца): полный состав — позиции, итог, остаток
+          баланса, точка выдачи. Пока запрос в полёте (submitting) —
+          isLoading: кнопки заблокированы, Esc/подложка не закрывают. */}
+      <ConfirmDialog
+        isOpen={checkoutConfirmOpen}
+        title="Оформить заказ"
+        message={checkoutSummary}
+        confirmText="Оформить заказ"
+        cancelText="Вернуться к корзине"
+        isLoading={submitting}
+        onConfirm={confirmCheckout}
+        onCancel={() => setCheckoutConfirmOpen(false)}
       />
 
       {/* Выбор точки на схеме: Esc — без применения; фокус вернётся в

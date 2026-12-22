@@ -24,6 +24,10 @@ export class TeamResponseDto {
   @ApiProperty() id!: number;
   @ApiProperty() eventId!: number;
   @ApiProperty() name!: string;
+  /** Тумблер набора капитаном (PATCH /teams/:id); фронт читает как
+   * `team.isOpen !== false` — старые ответы без поля считаются открытыми. */
+  @ApiProperty({ required: false })
+  isOpen?: boolean;
   @ApiProperty({ type: String, description: "UUID капитана" })
   captainId!: string;
   @ApiProperty() captainName!: string;

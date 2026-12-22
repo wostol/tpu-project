@@ -23,6 +23,7 @@ import {
 } from "../../infrastructure/cache/http-cache.interceptor";
 import { EventResponseDto } from "./dto/event-response.dto";
 import { RegisterEventDto } from "./dto/register-event.dto";
+import { UnregisterEventDto } from "./dto/unregister-event.dto";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { OptionalJwtAuthGuard } from "../../common/guards/optional-jwt-auth.guard";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
@@ -126,6 +127,9 @@ export class EventsController {
 
   /**
    * B-014: отмена записи — не позднее 2 часов до начала (ТЗ V.01.01).
+   * Г-3: необязательное тело { cancelReason } — быстрая причина отписки
+   * (≤ 200 символов) сохраняется в строке-истории и возвращается
+   * в /events/my → userRegistration.cancelReason.
    */
   @Delete(":id/unregister")
   @UseGuards(JwtAuthGuard)
@@ -133,9 +137,10 @@ export class EventsController {
   @ApiOperation({ summary: "Отписаться от мероприятия (за 2 часа до начала)" })
   async unregister(
     @Param("id", ParseIntPipe) id: number,
+    @Body() dto: UnregisterEventDto,
     @CurrentUser() user: AuthUser,
   ) {
-    await this.unregisterFromEvent.execute(user.id, id);
+    await this.unregisterFromEvent.execute(user.id, id, dto?.cancelReason);
     return { success: true, message: "Отписка выполнена" };
   }
 }

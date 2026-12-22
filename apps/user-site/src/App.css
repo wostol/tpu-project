@@ -22,7 +22,10 @@ body {
   position: relative;
   font-family: "Kontora", sans-serif;
   line-height: 1.6;
-  color: #333;
+  /* Цвет базового текста — только токен (DESIGN.md §2.8.1: хардкод hex
+     вне tokens.css — ошибка ревью). Хардкод #333 не переключался в
+     тёмной теме и давал тёмный текст на тёмном фоне. */
+  color: var(--color-ink);
   min-height: 100vh;
   /* Дубль защиты на body: clip (в отличие от hidden) не создаёт
      scroll-контейнер, поэтому sticky-шапка продолжает работать. */

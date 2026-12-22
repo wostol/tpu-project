@@ -76,35 +76,41 @@ export function normalizeSemesterCode(
 
 /** Текущий семестр относительно даты now (по умолчанию — сейчас). */
 export function currentSemester(now: Date = new Date()): SemesterInfo {
-  const year = now.getUTCFullYear();
-  const month = now.getUTCMonth(); // 0 = январь
+  return semesterOfDate(now);
+}
+
+/**
+ * Семестр ПРОИЗВОЛЬНОЙ даты — то же правило, что у currentSemester
+ * (Г-4 контракта «Мои мероприятия»): осень 1.09–31.01, весна 1.02–31.08,
+ * январь — продолжение осени прошлого года (зимняя сессия). Используется
+ * EventsQueryService для season в ответе API (сезон по startDate события):
+ * фронт читает season.code — то же значение, что давало зеркало
+ * trophySeasons.js, но теперь из единого источника правила.
+ */
+export function semesterOfDate(at: Date): SemesterInfo {
+  const year = at.getUTCFullYear();
+  const month = at.getUTCMonth(); // 0 = январь
 
   // Сентябрь–декабрь: осенний семестр текущего года.
   if (month >= 8) {
-    const { from, to } = semesterRangeByCode(`autumn_${year}`);
-    return {
-      code: `autumn_${year}`,
-      label: `Осенний семестр ${year}/${String((year + 1) % 100).padStart(2, "0")}`,
-      from,
-      to,
-    };
+    return semesterByCode(`autumn_${year}`);
   }
   // Январь: продолжение осеннего семестра прошлого года (зимняя сессия).
   if (month === 0) {
-    const { from, to } = semesterRangeByCode(`autumn_${year - 1}`);
-    return {
-      code: `autumn_${year - 1}`,
-      label: `Осенний семестр ${year - 1}/${String(year % 100).padStart(2, "0")}`,
-      from,
-      to,
-    };
+    return semesterByCode(`autumn_${year - 1}`);
   }
   // Февраль–август: весенний семестр текущего года (июль и август — в весне).
-  const { from, to } = semesterRangeByCode(`spring_${year}`);
-  return {
-    code: `spring_${year}`,
-    label: `Весенний семестр ${year}`,
-    from,
-    to,
-  };
+  return semesterByCode(`spring_${year}`);
+}
+
+/** SemesterInfo по машинному коду autumn_YYYY / spring_YYYY. */
+function semesterByCode(code: string): SemesterInfo {
+  const { from, to } = semesterRangeByCode(code);
+  const match = /^(autumn|spring|summer)_(\d{4})$/.exec(code);
+  const year = match ? parseInt(match[2], 10) : NaN;
+  const label =
+    match?.[1] === "autumn"
+      ? `Осенний семестр ${year}/${String((year + 1) % 100).padStart(2, "0")}`
+      : `Весенний семестр ${year}`;
+  return { code, label, from, to };
 }

@@ -7,7 +7,9 @@ import logo from "../../image/lionsib.svg";
 
 const BRAND_TITLE = "Спортклуб ТПУ";
 const BRAND_SUBTITLE = "Программа лояльности";
-const MISSION_LINE = "Объединяем тех, кто выбирает движение.";
+/* Слоган клуба (запрос владельца 22.12): «Семья, а не просто спортклуб» —
+   заменяет старую миссию-абзац; короткая фраза, роль — присутствие бренда. */
+const BRAND_SLOGAN = "Семья, а не просто спортклуб";
 
 const SOCIALS = [
   {
@@ -76,7 +78,9 @@ const NAV_COLUMNS = [
       { label: "sportclub@tpu.ru", href: "mailto:sportclub@tpu.ru" },
       { label: "+7 (3822) 60-99-05", href: "tel:+73822609905" },
       { label: "г. Томск, пр. Ленина, 30", text: true },
-      { label: "FAQ", to: "/faq" },
+      /* FAQ ведёт на блок «Вопросы и ответы» главной страницы (/#faq) —
+         отдельного маршрута /faq в приложении нет. */
+      { label: "Вопросы и ответы", to: "/#faq" },
     ],
   },
 ];
@@ -84,7 +88,6 @@ const NAV_COLUMNS = [
 const LEGAL_COPY = "© 2026 НИ ТПУ · Спортклуб «Сибирские Львы»";
 const MATERIALS_NOTE =
   "При использовании материалов активная ссылка на источник обязательна.";
-const REPORT_ERROR = "Нашли ошибку? Выделите текст и нажмите Ctrl+Enter";
 const REPORT_EMAIL = "sportclub@tpu.ru";
 
 /* ================= хуки ================= */
@@ -225,9 +228,9 @@ const NavColumn = ({
         <Chevron />
       </button>
     ) : (
-      <h3 className="footer-col-head">
+      <h2 className="footer-col-head">
         <span className="footer-col-title">{title}</span>
-      </h3>
+      </h2>
     )}
     <div
       id={`${id}-panel`}
@@ -352,7 +355,7 @@ const Footer = () => {
                 <span className="footer-brand-sub">{BRAND_SUBTITLE}</span>
               </span>
             </Link>
-            <p className="footer-mission">{MISSION_LINE}</p>
+            <p className="footer-slogan">{BRAND_SLOGAN}</p>
           </div>
           <nav className="footer-utility" aria-label="Служебные ссылки">
             {UTILITY_LINKS.map((link, i) => (

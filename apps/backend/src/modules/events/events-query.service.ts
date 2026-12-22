@@ -10,9 +10,11 @@ import {
 } from "../../infrastructure/storage/storage.port";
 import type {
   EventRow,
+  RegistrationRow,
   TeamMembershipInfo,
 } from "../../application/ports/repositories/events.repository.port";
 import { EventResponseDto } from "./dto/event-response.dto";
+import { semesterOfDate } from "../../shared/semester";
 
 /**
  * EventsQueryService — чтения мероприятий (query-сторона, B-025/B-027).
@@ -70,18 +72,23 @@ export class EventsQueryService {
   async getMyEvents(userId: string): Promise<EventResponseDto[]> {
     // Э2: Event.teamName удалён — имя команды пользователя на событии
     // выводится из его активного членства (TeamMember → Team.name).
-    const [events, teamNames, myTeams] = await Promise.all([
-      this.events.findRegisteredByUserId(userId),
+    // Г-1: список строится из строк регистрации С ИСТОРИЕЙ — на событие
+    // отдана активная строка, а без неё последняя отменённая (группа
+    // «Отменённые записи», «Записаться снова», прошлое «Вы отменили»).
+    // Строка передаётся в toResponse напрямую — без N+1 findRegistration.
+    const [history, teamNames, myTeams] = await Promise.all([
+      this.events.findRegisteredByUserIdWithHistory(userId),
       this.events.findActiveTeamNamesByUser(userId),
       this.events.findActiveTeamMembershipsByUser(userId),
     ]);
     return Promise.all(
-      events.map((e) =>
+      history.map(({ event, registration }) =>
         this.toResponse(
-          { ...e, teamName: teamNames.get(e.id) ?? null },
+          { ...event, teamName: teamNames.get(event.id) ?? null },
           userId,
           false,
-          myTeams.get(e.id) ?? null,
+          myTeams.get(event.id) ?? null,
+          registration,
         ),
       ),
     );
@@ -109,27 +116,60 @@ export class EventsQueryService {
     };
   }
 
+  /**
+   * Г-4: сезон события — то же правило, что в shared/semester.ts
+   * (осень 1.09–31.01, весна 1.02–31.08; январь — зимняя сессия осени).
+   * Фронт-зеркало trophySeasons.js давало тот же код — теперь источник один.
+   */
+  private seasonOf(event: Pick<EventRow, "startDate">): {
+    code: string;
+    label: string;
+  } {
+    const { code, label } = semesterOfDate(event.startDate);
+    return { code, label };
+  }
+
   private async toResponse(
     event: EventRow,
     userId: string | null,
     includeCounts: boolean,
     myTeam: TeamMembershipInfo | null = null,
+    /**
+     * Г-1: предвыбранная строка (активная ИЛИ последняя отменённая) —
+     * /events/my передаёт выборку репозитория, обходя findRegistration
+     * (он знает только АКТИВНЫЕ строки). undefined — вызов без предвыбора
+     * (афиша/деталь), null — «строки точно нет».
+     */
+    preloadedReg?: RegistrationRow | null,
   ): Promise<EventResponseDto> {
     let isRegistered = false;
     let registrationType: string | null = null;
     let userRegistration: EventResponseDto["userRegistration"] = null;
 
     if (userId) {
-      const reg = await this.events.findRegistration(userId, event.id);
+      const reg =
+        preloadedReg !== undefined
+          ? preloadedReg
+          : await this.events.findRegistration(userId, event.id);
       if (reg) {
-        isRegistered = true;
-        registrationType = reg.registrationType;
+        // «Вы записаны» = АКТИВНАЯ строка; отменённая (Г-1) присутствует
+        // в ответе как история, но на афишную семантику не влияет.
+        isRegistered = reg.status === "registered" || reg.status === "attended";
+        registrationType = isRegistered ? reg.registrationType : null;
         userRegistration = {
           id: reg.id, // Э4: строка имеет собственный id (композитный ключ снят)
           role: reg.registrationType,
           status: reg.status,
           isCaptain: reg.isCaptain,
+          // Г-2: «квитанция достижения» — результат, баллы и флаги факта участия.
+          result: reg.result,
+          pointsAwarded: reg.pointsAwarded,
+          hasNomination: reg.hasNomination,
+          isInUniversityTeam: reg.isInUniversityTeam,
           registeredAt: reg.registeredAt.toISOString(),
+          // Г-1: момент/причина отмены — группа «Отменённые записи».
+          cancelledAt: reg.cancelledAt?.toISOString() ?? null,
+          cancelReason: reg.cancelReason,
         };
       }
     }
@@ -182,6 +222,7 @@ export class EventsQueryService {
         : null,
       currentParticipants,
       currentFans,
+      season: this.seasonOf(event),
       isRegistered,
       registrationType,
       userRegistration,

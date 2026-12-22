@@ -11,6 +11,7 @@ import {
   TeamResponseDto,
   TeamMemberResponseDto,
 } from "./dto/team-response.dto";
+import { UpdateTeamDto } from "./dto/update-team.dto";
 import type { AuthUser } from "../../common/interfaces/auth-user.interface";
 
 /**
@@ -37,6 +38,12 @@ import type { AuthUser } from "../../common/interfaces/auth-user.interface";
  *
  * B-012: идентификаторы пользователей — UUID (строки).
  * 3НФ: капитанство команды хранится ОДИН раз — в Team.captainId.
+ *
+ * PATCH /teams/:id («Управление командой», §4 ТЗ) — только капитан:
+ *   • { name } — переименование (уникальность (eventId, name) → 409);
+ *   • { isOpen } — открыть/закрыть набор (join при закрытом → 400);
+ *   • { captainId } — передача капитанства (одобренному участнику),
+ *     флаги EventRegistration.isCaptain перекладываются в той же транзакции.
  */
 function userName(u: {
   firstName?: string;
@@ -115,6 +122,9 @@ export class TeamsService {
       id: team.id,
       eventId: team.eventId,
       name: team.name,
+      // Тумблер набора (§4 ТЗ): старые ответы без поля читаются фронтами
+      // как «открыт» (team.isOpen !== false), поэтому undefined → true.
+      isOpen: team.isOpen !== false,
       captainId: team.captainId,
       captainName: userName(team.captain),
       approvedCount: members.filter((m) => m.status === "approved").length,
@@ -284,6 +294,12 @@ export class TeamsService {
     });
     if (!team) throw new NotFoundException("Команда не найдена");
 
+    // «Управление командой» (§4 ТЗ): капитан закрыл набор — новых
+    // участников не принимаем. Существующие заявки остаются на
+    // усмотрение капитана (approve/reject работает и при закрытом наборе).
+    if (team.isOpen === false)
+      throw new BadRequestException("Набор закрыт капитаном");
+
     // К2: активная заявка/членство в ЛЮБОЙ команде события — блок.
     const activeMembership = await this.prisma.teamMember.findFirst({
       where: {
@@ -401,6 +417,124 @@ export class TeamsService {
       include: this.include(),
     });
     return this.toResponse(fresh, captain.id);
+  }
+
+  /**
+   * PATCH /teams/:id — «Управление командой» (§4 ТЗ). Только капитан.
+   *
+   * Фронт шлёт поля по одному ({ name } | { isOpen } | { captainId }),
+   * но допустимо любое сочетание. Пустой патч → 400 «нечего менять».
+   *
+   * Правила:
+   *   • name        — уникально на событии (@@unique(eventId, name)):
+   *                   конфликт → 409; P2002-гонка переводится в 409 тоже;
+   *   • isOpen      — тумблер набора (join при false → 400);
+   *   • captainId   — только одобренный участник ЭТОЙ команды и не сам
+   *                   капитан; флаги isCaptain на активных регистрациях
+   *                   события перекладываются атомарно с командой.
+   */
+  async updateTeam(
+    teamId: number,
+    user: AuthUser,
+    dto: UpdateTeamDto,
+  ): Promise<TeamResponseDto> {
+    const team = await this.prisma.team.findUnique({
+      where: { id: teamId },
+      select: {
+        id: true,
+        eventId: true,
+        name: true,
+        captainId: true,
+        isOpen: true,
+      },
+    });
+    if (!team) throw new NotFoundException("Команда не найдена");
+    if (team.captainId !== user.id)
+      throw new ForbiddenException("Управлять командой может только капитан");
+
+    const data: { name?: string; isOpen?: boolean; captainId?: string } = {};
+
+    if (dto.name != null && dto.name !== team.name) {
+      const clash = await this.prisma.team.findFirst({
+        where: { eventId: team.eventId, name: dto.name },
+        select: { id: true },
+      });
+      if (clash)
+        throw new ConflictException(
+          "Команда с таким названием уже есть на мероприятии",
+        );
+      data.name = dto.name;
+    }
+
+    if (dto.isOpen != null) data.isOpen = dto.isOpen;
+
+    let newCaptainId: string | null = null;
+    if (dto.captainId != null) {
+      if (dto.captainId === user.id)
+        throw new BadRequestException(
+          "Капитанство уже у вас — выберите другого участника",
+        );
+      // Активная (approved) строка участника в ЭТОЙ команде.
+      const member = await this.prisma.teamMember.findFirst({
+        where: { teamId, userId: dto.captainId, status: "approved" },
+        orderBy: { id: "desc" },
+        select: { id: true },
+      });
+      if (!member)
+        throw new BadRequestException(
+          "Передать капитанство можно только одобренному участнику команды",
+        );
+      newCaptainId = dto.captainId;
+      data.captainId = dto.captainId;
+    }
+
+    if (Object.keys(data).length === 0)
+      throw new BadRequestException(
+        "Нечего менять: отправьте name, isOpen или captainId",
+      );
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.team.update({ where: { id: teamId }, data });
+        if (newCaptainId) {
+          // 3НФ: капитанство — ОДИН источник правды (Team.captainId).
+          // Флаги EventRegistration.isCaptain (B-015) — вторичная проекция
+          // для афиши «вы капитан команды»: перекладываем зеркально.
+          await tx.eventRegistration.updateMany({
+            where: {
+              userId: team.captainId,
+              eventId: team.eventId,
+              status: { in: [...ACTIVE_REG] },
+            },
+            data: { isCaptain: false },
+          });
+          await tx.eventRegistration.updateMany({
+            where: {
+              userId: newCaptainId,
+              eventId: team.eventId,
+              status: { in: [...ACTIVE_REG] },
+            },
+            data: { isCaptain: true },
+          });
+        }
+      });
+    } catch (err) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2002"
+      ) {
+        throw new ConflictException(
+          "Команда с таким названием уже есть на мероприятии",
+        );
+      }
+      throw err;
+    }
+
+    const fresh = await this.prisma.team.findUnique({
+      where: { id: teamId },
+      include: this.include(),
+    });
+    return this.toResponse(fresh, user.id);
   }
 
   async leaveTeam(

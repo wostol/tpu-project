@@ -1,22 +1,13 @@
+/* AvatarMenu.jsx — переписан. Меню аватара в шапке (аудит §3).
+   Позиционирование: useAnchoredPanel (inline-end + кламп +跟随 за шапкой).
+   На мобиле (≤768px, если меню отрендерено в баре) — полноширинная панель
+   ПОД ШАПКОЙ (avatar-menu--mobile, позицию задаёт CSS).
+   Esc / клик мимо / смена маршрута / уход фокуса — закрывают;
+   фокус на первый пункт; стрелки/Home/End — навигация по role="menu". */
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
-
-/**
- * AvatarMenu — меню аватара в шапке (аудит §3).
- *
- * Правый кластер шапки разгружен: «Мои мероприятия» и «Профиль» больше не
- * текстовые пункты навигации — они свернуты в меню аватара вместе с
- * «Заказы», «Настройками» и выходом. Шапка = 4 страницы + иконки
- * (колокол, корзина, аватар). Баланс в шапку сайта не выносится
- * (решение владельца).
- *
- * Поведение как у колокола: portal-дропдаун в document.body, Esc, клик
- * мимо и смена маршрута закрывают, фокус — на первый пункт. На мобиле
- * (≤768px, если меню отрендерено в баре) — полноширинная панель ПОД
- * ШАПКОЙ (класс avatar-menu--mobile, позицию задаёт CSS) с внутренней
- * прокруткой списка; десктоп — прежний JS-инлайн под кнопкой.
- */
+import useAnchoredPanel from "./useAnchoredPanel";
 
 const MOBILE_QUERY = "(max-width: 768px)";
 
@@ -50,14 +41,23 @@ const AvatarMenu = ({ user, onLogout }) => {
   const isMobile = useIsMobile();
   const initials = initialsOf(user);
 
+  const panelStyle = useAnchoredPanel({
+    open,
+    enabled: !isMobile,
+    anchorRef: btnRef,
+    panelRef,
+  });
+
   // Смена маршрута закрывает меню (навигация могла случиться не отсюда).
   useEffect(() => {
     setOpen(false);
   }, [location.pathname]);
 
+  // Клик мимо — закрыть; Esc — закрыть и вернуть фокус на кнопку;
+  // стрелки/Home/End — перемещение по пунктам меню.
   useEffect(() => {
     if (!open) return undefined;
-    const onDocClick = (e) => {
+    const onDocMouseDown = (e) => {
       if (
         panelRef.current &&
         !panelRef.current.contains(e.target) &&
@@ -70,13 +70,28 @@ const AvatarMenu = ({ user, onLogout }) => {
     const onKey = (e) => {
       if (e.key === "Escape") {
         setOpen(false);
-        btnRef.current?.focus();
+        btnRef.current?.focus({ preventScroll: true });
+        return;
       }
+      const panel = panelRef.current;
+      if (!panel) return;
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+      const items = Array.from(panel.querySelectorAll('[role="menuitem"]'));
+      if (!items.length) return;
+      e.preventDefault();
+      const i = items.indexOf(document.activeElement);
+      let next;
+      if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = items.length - 1;
+      else if (e.key === "ArrowDown") next = i < 0 ? 0 : (i + 1) % items.length;
+      else
+        next = i < 0 ? items.length - 1 : (i - 1 + items.length) % items.length;
+      items[next].focus({ preventScroll: true });
     };
-    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("mousedown", onDocMouseDown);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("mousedown", onDocMouseDown);
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
@@ -92,29 +107,24 @@ const AvatarMenu = ({ user, onLogout }) => {
     return () => clearTimeout(t);
   }, [open]);
 
-  const toggle = () => setOpen((prev) => !prev);
+  // Фокус ушёл из панели и не на кнопку — меню закрывается (без кражи фокуса).
+  const onPanelFocusOut = (e) => {
+    const next = e.relatedTarget;
+    if (!next) return;
+    if (panelRef.current?.contains(next) || btnRef.current?.contains(next))
+      return;
+    setOpen(false);
+  };
 
+  const toggle = () => setOpen((prev) => !prev);
   const go = (to) => {
     setOpen(false);
     navigate(to);
   };
-
   const logout = () => {
     setOpen(false);
     onLogout?.();
   };
-
-  /* Позиция панели: на десктопе — под кнопкой (JS-инлайн), на мобиле —
-     полноширинная панель под шапкой (класс avatar-menu--mobile, позицию
-     задаёт CSS), инлайн-позиция не задаётся. */
-  const rect =
-    !isMobile && open ? btnRef.current?.getBoundingClientRect() : null;
-  const panelStyle = rect
-    ? {
-        top: rect.bottom + 10,
-        left: Math.max(12, Math.min(rect.left, window.innerWidth - 232)),
-      }
-    : undefined;
 
   return (
     <>
@@ -128,6 +138,7 @@ const AvatarMenu = ({ user, onLogout }) => {
         aria-label="Меню профиля"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls="avatar-menu-panel"
       >
         <span className="avatar-btn__circle" aria-hidden="true">
           {initials ?? (
@@ -147,11 +158,13 @@ const AvatarMenu = ({ user, onLogout }) => {
       {open &&
         createPortal(
           <div
+            id="avatar-menu-panel"
             className={`avatar-menu${isMobile ? " avatar-menu--mobile" : ""}`}
             ref={panelRef}
             style={panelStyle}
             role="menu"
             aria-label="Меню профиля"
+            onFocusOut={onPanelFocusOut}
           >
             {user && (user.firstName || user.lastName) && (
               <div className="avatar-menu__head">
@@ -227,9 +240,7 @@ const AvatarMenu = ({ user, onLogout }) => {
                 </svg>
                 Настройки
               </button>
-
               <div className="avatar-menu__divider" aria-hidden="true" />
-
               <button
                 type="button"
                 role="menuitem"

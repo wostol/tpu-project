@@ -1,17 +1,22 @@
 /*
 Подвал «Сибирских Львов» — 4-зонная структура в логике футера НИ ТПУ:
-Зона 1 — бренд слева (логотип + название + подзаголовок + миссия)
-         и утилитарный ряд ссылок справа (Личный кабинет · Правила ·
-         Регламент · Контакты).
+Зона 1 — бренд слева (логотип + название + подзаголовок + слоган
+         «Семья, а не просто спортклуб») и утилитарный ряд ссылок справа.
 Зона 2 — три навигационные колонки с волосами-разделителями:
          «Клуб», «Магазин и баллы», «Контакты и поддержка»
          (якорь #footer-contacts стоит на колонке контактов).
 Зона 3 — правовой блок: копирайт, Политика, Согласие.
 Зона 4 — соцсети (VK, Telegram, YouTube) + хештег #siblions.
-Все значения — на канонических токенах DESIGN.md §12:
-navy-лестница + on-navy-лестница (§2.1, слой 3), зелёный на глубоком
-navy — только --color-accent-on-deep / --color-accent-bright (§2.4).
-Контраст текста на navy: белила 0.90 / 0.74 / 0.62 — WCAG AA с запасом.
+Переписан на канон DESIGN.md v3.0 / tokens.css (§2.5.6, §2.6, §4, §5.1):
+• фон — плоский --color-navy-deep #00162e (тёмная navy-панель, без
+  декоративных градиентов и свечений — «спокойная уверенность»);
+• зелёный на navy — только сигнальные роли: верхняя полоса-кант,
+  черта под заголовком колонки и подчёркивание ссылок при ховере
+  (зелёные полосы при наведении СОХРАНЕНЫ — требование владельца);
+• ховер — только цвет/фон (§5.1), transform остался только у :active;
+• фокус — нейтральное белое кольцо (зелёный фокус запрещён §1.2/§2.6);
+• разделители — hairline 0.5px (var(--rule-hair), в high-contrast 1.5px).
+Текст на navy: белила 0.90 / 0.74 / 0.62 — WCAG AA с запасом (§2.4).
 Брейкпоинты — канон §4.3: 1024 · 768 · 480 · 360.
 */
 
@@ -27,51 +32,12 @@ body:has(.page-home) .footer {
   margin-top: var(--space-2xl);
   padding: var(--space-xl) 0 var(--space-lg);
   color: var(--on-navy-ink);
-  /* navy-лестница глубин §2.1: бренд → navy-3 → navy-2 */
-  background: linear-gradient(
-    180deg,
-    var(--color-brand) 0%,
-    var(--color-navy-3) 55%,
-    var(--color-navy-2) 100%
-  );
+  /* §2.5.6: тёмная navy-панель углублена до --color-navy-deep —
+     «чёрная масса» без градиентов; в обеих темах футер не инвертируется
+     (§2.8.4: navy-поверхности — уже тёмные). */
+  background: var(--color-navy-deep);
+  /* зелёный сигнальный кант, отделяет футер от контента (§2.6) */
   border-top: 2px solid var(--color-accent);
-  overflow: hidden;
-}
-
-/* слоистая атмосфера: CSS-паттерн «скоростных линий» + свечения палитры */
-.footer::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: repeating-linear-gradient(
-    115deg,
-    color-mix(in srgb, var(--on-navy-ink) 2.2%, transparent) 0 1px,
-    transparent 1px 9px
-  );
-}
-
-.footer::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      52% 40% at 12% -8%,
-      color-mix(in srgb, var(--color-brand-2) 26%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      40% 30% at 88% -6%,
-      color-mix(in srgb, var(--color-accent) 12%, transparent),
-      transparent 72%
-    ),
-    radial-gradient(
-      70% 46% at 50% 118%,
-      color-mix(in srgb, var(--color-brand-2) 18%, transparent),
-      transparent 74%
-    );
 }
 
 /* ---------- контейнер (выровнен с шапкой: 1280 / 1440@1920) ---------- */
@@ -97,7 +63,7 @@ body:has(.page-home) .footer {
 }
 
 .footer-divider {
-  height: 1px;
+  height: var(--rule-hair); /* hairline 0.5px, в high-contrast 1.5px (§4) */
   width: 100%;
   background: var(--on-navy-hairline);
   margin: var(--space-lg) 0;
@@ -161,7 +127,8 @@ body:has(.page-home) .footer {
   text-decoration: none;
   color: var(--on-navy-ink);
   border-radius: var(--r-control);
-  transition: transform var(--dur-short) var(--ease-out);
+  /* Ховер — только цвет (§5.1): transform на ховере запрещён */
+  transition: color var(--dur-short) var(--ease-out);
 }
 
 /* Тач-область 44px на мобиле, где логотип скрыт и ссылка — только текст */
@@ -175,8 +142,10 @@ body:has(.page-home) .footer {
   transform: translateY(-50%);
 }
 
-.footer-brand-link:hover {
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .footer-brand-link:hover {
+    color: var(--color-accent-bright);
+  }
 }
 
 .footer-logo {
@@ -211,9 +180,10 @@ body:has(.page-home) .footer {
   color: var(--on-navy-dim);
 }
 
-.footer-mission {
+/* Слоган клуба — «Семья, а не просто спортклуб»: короткая фраза,
+   роль — присутствие бренда; мера абзаца не нужна. */
+.footer-slogan {
   margin: 0;
-  max-width: 65ch; /* мера абзаца, §3.4 */
   font-family: var(--font-body);
   font-size: var(--text-sm);
   line-height: 1.5;
@@ -484,8 +454,9 @@ body:has(.page-home) .footer {
   gap: var(--space-xs);
 }
 
-/* Соц-кнопки — тач-цели 44×44 (§10). На зелёной заливке ховера иконка
-   только navy (--color-accent-ink): белый на зелёном = 2.46:1 FAIL (§2.4). */
+/* Соц-кнопки — тач-цели 44×44 (§9). Ховер — только цвет (§5.1):
+   зелёная заливка + navy-иконка (--color-accent-ink, 5.08 — §2.3);
+   белый текст на #28be46 запрещён (2.46). */
 .social-link {
   display: inline-flex;
   align-items: center;
@@ -497,14 +468,12 @@ body:has(.page-home) .footer {
   color: var(--on-navy-ink);
   transition:
     background-color var(--dur-short) var(--ease-out),
-    color var(--dur-short) var(--ease-out),
-    transform var(--dur-short) var(--ease-out);
+    color var(--dur-short) var(--ease-out);
 }
 
 .social-link:hover {
   background: var(--color-accent);
   color: var(--color-accent-ink);
-  transform: translateY(-2px);
 }
 
 .social-link:active {
@@ -538,7 +507,7 @@ body:has(.page-home) .footer {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  border: 1px solid var(--on-navy-hairline-strong);
+  border: var(--rule-hair) solid var(--on-navy-hairline-strong);
   background: color-mix(in srgb, var(--color-navy-2) 92%, transparent);
   color: var(--on-navy-ink);
   cursor: pointer;
@@ -574,11 +543,11 @@ body:has(.page-home) .footer {
 }
 
 /* ---------- фокус с клавиатуры ----------
-   На navy фокус-кольцо бренда (#003466) невидимо — используем
-   --color-accent-bright (#7DE28E, 7.81:1 на бренд-navy, §2.4). */
+   Нейтральное кольцо — белые белила на navy (17.9:1, §2.4); зелёный
+   фокус запрещён каноном (§1.2/§2.6 «как фокус-кольцо»). */
 .footer a:focus-visible,
 .footer button:focus-visible {
-  outline: 2px solid var(--color-accent-bright);
+  outline: 2px solid var(--on-navy-ink);
   outline-offset: 2px;
 }
 
@@ -751,11 +720,6 @@ body:has(.page-home) .footer {
 
   .footer.js .reveal {
     opacity: 1;
-    transform: none;
-  }
-
-  .footer-brand-link:hover,
-  .social-link:hover {
     transform: none;
   }
 }

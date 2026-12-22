@@ -132,6 +132,20 @@ export interface EventsRepositoryPort {
   ): Promise<{ event: EventRow; registrations: RegistrationRow[] } | null>;
   findRegisteredByUserId(userId: string): Promise<EventRow[]>;
   /**
+   * Г-1 (контракт «Мои мероприятия», ТЗ §3): события пользователя со
+   * строкой регистрации С УЧЁТОМ ИСТОРИИ — на каждое событие ОДНА строка:
+   * активная (registered|attended) приоритетнее, при её отсутствии
+   * последняя отменённая (cancelled по убыванию id — повторный вход D6
+   * создаёт новые строки, свежая отмена важнее). Отсюда UI берёт группу
+   * «Отменённые записи», «Записаться снова» и прошлое «Вы отменили».
+   * Отменённые организатором события (status=cancelled) включаются
+   * (состояние ④ ТЗ §4); черновики (draft) не отдаются никогда.
+   * Порядок — по startDate события (возрастание).
+   */
+  findRegisteredByUserIdWithHistory(
+    userId: string,
+  ): Promise<Array<{ event: EventRow; registration: RegistrationRow }>>;
+  /**
    * Э4 (К1): АКТИВНАЯ регистрация (registered|attended). Отменённая
    * строка НЕ находится — «отписался → передумал» регистрируется новой.
    */

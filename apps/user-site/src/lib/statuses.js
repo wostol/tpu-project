@@ -58,6 +58,20 @@ export const TEAM_MEMBER_STATUSES = {
 export const teamMemberStatusMeta = (status) =>
   TEAM_MEMBER_STATUSES[status] ?? { label: status, tone: "steel" };
 
+/* ── Статусы регистрации на мероприятие (EventRegistration.status) ────────
+ * Словарь для страницы «Мои мероприятия»: подпись — то, что видит студент
+ * в статус-бейдже строки (точка + текст, никогда только цветом).
+ * tone — имя статус-пары из tokens.css (success/danger/warning/steel). */
+
+export const REGISTRATION_STATUSES = {
+  registered: { label: "Вы записаны", tone: "steel" },
+  attended: { label: "Участие подтверждено", tone: "success" },
+  cancelled: { label: "Запись отменена", tone: "muted" },
+};
+
+export const registrationStatusMeta = (status) =>
+  REGISTRATION_STATUSES[status] ?? { label: status, tone: "steel" };
+
 /* ── Масштаб мероприятия (ScoringRule.tier, ТЗ табл. 19 / LR7) ───────────
  * Коды приходят из БД; подписи — презентационный слой публичных правил.
  * Канон значений: матрица начислений сидируется в prisma/seed.ts.         */
@@ -71,6 +85,32 @@ export const EVENT_TIERS = {
 
 export const eventTierLabel = (tier) =>
   (EVENT_TIERS[tier] ?? { label: tier }).label;
+
+/* Короткое слово масштаба для метастроки личной карточки («Университетский»,
+ * «Топовый») — в афише полное имя, в строке «Моих мероприятий» — прилагательное,
+ * чтобы мета не съедала ширину. Один источник на оба словаря — коды те же. */
+
+export const EVENT_TIER_WORDS = {
+  dorm: "Спортклубовый",
+  inst: "Межинститутский",
+  univ: "Университетский",
+  top: "Топовый",
+};
+
+export const eventTierWord = (tier) => EVENT_TIER_WORDS[tier] ?? null;
+
+/* ── Типы мероприятий (EventType.code — сид) ──────────────────────────────
+ * Короткое прилагательное для метастроки личной карточки; полное имя
+ * («Спортивное мероприятие») остаётся афише и подробностям. */
+
+export const EVENT_TYPE_WORDS = {
+  sport: "Спортивное",
+  culture: "Культурное",
+  volunteering: "Волонтёрство",
+  study: "Учебно-научное",
+};
+
+export const eventTypeWord = (code) => EVENT_TYPE_WORDS[code] ?? null;
 
 /* ── Результат в матрице начислений (ScoringRule.result) ────────────────── */
 

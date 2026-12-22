@@ -13,6 +13,12 @@ export const CART_CHANGE_EVENT = "cart:change";
  * Старая корзина (v1, пары productId) мигрируется: строки без variantId
  * дожидаются загрузки каталога и мапятся на первый доступный вариант
  * (syncWithCatalog) — товары без вариантов получают «без размера».
+ *
+ * ЗАЩИТА ОТ ПЕРЕКУПА (ревью корзины): add() принимает остаток варианта
+ * (maxStock) и НЕ ДАЁТ накопить в строке больше, чем есть в наличии —
+ * повторные «В корзину» с карточки/модалки не соберут 100 кружек при 5
+ * на складе. Вызов возвращает { clamped, quantity, limit } — фронт показывает
+ * тост «в наличии только N». Финальный арбитраж — на checkout (сервер).
  */
 
 // Строка корзины: { variantId, productId, quantity }.
@@ -24,48 +30,75 @@ const normalizeItem = (raw) => ({
   quantity: Math.max(1, Number(raw?.quantity) || 1),
 });
 
+/** Лимит строки: maxStock (остаток варианта) с потолком 99 (санити).
+ * Без остатка (undefined/0/нечисло) лимит не применяется. */
+const stockLimit = (maxStock) =>
+  Number.isFinite(maxStock) && maxStock > 0
+    ? Math.min(Math.floor(maxStock), 99)
+    : null;
+
 export const useCartStore = create(
   persist(
-    (set) => ({
+    (set, get) => ({
       items: [], // [{ variantId, productId, quantity }]
 
-      /** Добавить вариант в корзину (сливает одинаковые variantId). */
-      add: (productId, variantId, quantity = 1) =>
-        set((state) => {
-          const qty = Math.max(1, Number(quantity) || 1);
-          // Легаси-строка без варианта: не мержим, ждём syncWithCatalog.
-          if (!Number.isInteger(variantId)) {
-            const legacy = state.items.find(
-              (i) => i.productId === productId && i.variantId == null,
-            );
-            if (legacy) {
-              return {
-                items: state.items.map((i) =>
-                  i === legacy ? { ...i, quantity: i.quantity + qty } : i,
-                ),
-              };
-            }
-            return {
+      /**
+       * Добавить вариант в корзину (сливает одинаковые variantId).
+       * maxStock — остаток варианта (v.stock из каталога): сумма в строке
+       * НЕ выходит за него. Возврат: { clamped, quantity, limit }.
+       */
+      add: (productId, variantId, quantity = 1, maxStock) => {
+        const qty = Math.max(1, Number(quantity) || 1);
+        const limit = stockLimit(maxStock);
+        const state = get();
+        // Легаси-строка без варианта: не мержим (нет остатка — нет клампа),
+        // ждём syncWithCatalog.
+        if (!Number.isInteger(variantId)) {
+          const legacy = state.items.find(
+            (i) => i.productId === productId && i.variantId == null,
+          );
+          if (legacy) {
+            set({
+              items: state.items.map((i) =>
+                i === legacy ? { ...i, quantity: i.quantity + qty } : i,
+              ),
+            });
+          } else {
+            set({
               items: [
                 ...state.items,
                 { variantId: null, productId, quantity: qty },
               ],
-            };
+            });
           }
-          const existing = state.items.find((i) => i.variantId === variantId);
-          if (existing) {
-            return {
-              items: state.items.map((i) =>
-                i.variantId === variantId
-                  ? { ...i, quantity: i.quantity + qty }
-                  : i,
-              ),
-            };
-          }
-          return {
-            items: [...state.items, { variantId, productId, quantity: qty }],
-          };
-        }),
+          return { clamped: false, quantity: qty, limit: null };
+        }
+        const existing = state.items.find((i) => i.variantId === variantId);
+        const current = existing ? existing.quantity : 0;
+        // Перекуп невозможен: желаемое — только в пределах остатка. Уже
+        // «переполненная» строка (стара, до syncWithCatalog) НЕ уменьшается
+        // add'ом — её чинит syncWithCatalog/checkout, а не добавление.
+        const allowed =
+          limit != null
+            ? Math.max(current, Math.min(current + qty, limit))
+            : current + qty;
+        const clamped = allowed < current + qty;
+        const addQty = allowed - current;
+        if (existing) {
+          set({
+            items: state.items.map((i) =>
+              i.variantId === variantId
+                ? { ...i, quantity: Math.min(i.quantity + addQty, 99) }
+                : i,
+            ),
+          });
+        } else {
+          set({
+            items: [...state.items, { variantId, productId, quantity: addQty }],
+          });
+        }
+        return { clamped, quantity: allowed, limit };
+      },
 
       /** Сменить вариант строки (выбор размера/цвета в корзине). */
       changeVariant: (oldVariantId, newVariantId, productId) =>
@@ -94,17 +127,23 @@ export const useCartStore = create(
           };
         }),
 
-      setQuantity: (variantId, quantity) =>
-        set((state) => ({
+      /** Установить количество строки; maxStock (остаток варианта) —
+       * страховочный потолок поверх санити-99. */
+      setQuantity: (variantId, quantity, maxStock) => {
+        const limit = stockLimit(maxStock);
+        let qty = Number(quantity);
+        if (limit != null) qty = Math.min(qty, limit);
+        return set((state) => ({
           items:
-            quantity <= 0
+            qty <= 0
               ? state.items.filter((i) => i.variantId !== variantId)
               : state.items.map((i) =>
                   i.variantId === variantId
-                    ? { ...i, quantity: Math.min(quantity, 99) }
+                    ? { ...i, quantity: Math.min(qty, 99) }
                     : i,
                 ),
-        })),
+        }));
+      },
 
       remove: (variantId) =>
         set((state) => ({

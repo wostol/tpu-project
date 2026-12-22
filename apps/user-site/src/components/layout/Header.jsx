@@ -1,3 +1,6 @@
+/* Header.jsx — переписан (поведение сохранено: GSAP-шапка, drawer, inert,
+   быстрый кластер, skip-link, спрайт). Панели колокола/аватара позиционируются
+   собственным хуком useAnchoredPanel и живут в portal на body. */
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -5,24 +8,12 @@ import gsap from "gsap";
 import useAuth from "../../auth/useAuth";
 import logo from "../../image/lionsib.svg";
 import "./Header.css";
-// Прямая подписка на zustand store корзины: Header ре-рендерится при
-// изменении items сам — без window-событий и чтения localStorage.
 import { useCartStore, cartTotalCount } from "../../Shop/cartStore.js";
-// Р3 (F-132): колокольчик уведомлений (GET /api/notifications).
-// Аудит §3: сворачиваем личные действия в меню аватара.
 import NotificationsBell from "./NotificationsBell";
 import AvatarMenu from "./AvatarMenu";
-// Фундамент тем: переключатель light/dark + высокий контраст + крупный текст.
 import ThemeToggle from "../../theme/ThemeToggle";
 
 /* ---------- Навигация ---------- */
-
-/* Только текст. Иконка, дублирующая подпись («Главная» + домик), не несёт
-   информации: она съедает ширину строки и создавала 14 визуальных акцентов
-   в одной полосе. Роль «иконок» остаются за двумя честными сигналами —
-   счётчиком корзины и CTA «Войти».
-   Иконки у личных действий живут в DOM (Pill.icon), но показываются только
-   на 769–1024px — там, где подписи физически не помещаются. */
 const NAV_ITEMS = [
   { to: "/", label: "Главная", isActive: (p) => p === "/" },
   {
@@ -38,7 +29,6 @@ const MOBILE_QUERY = "(max-width: 768px)";
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 /* ---------- утилиты ---------- */
-
 function useMediaQuery(query) {
   const [matches, setMatches] = useState(
     () => typeof window !== "undefined" && window.matchMedia(query).matches,
@@ -54,13 +44,6 @@ function useMediaQuery(query) {
 }
 
 /* ---------- Pill ---------- */
-
-/* aria-label — полное имя пункта: обязательно для режима «только иконки»
-   (769–1024px), где .pill__label скрыт через display:none.
-   data-tip — подпись для CSS-tooltip в этом же режиме (content: attr(data-tip)).
-   title убран: нативный тултип дублировал кастомный и навязывал задержку.
-   badge вынесен ИЗ иконки в отдельный элемент: в текстовом режиме это
-   читаемая цифра-чип рядом с подписью, в режиме иконок — счётчик на углу цели. */
 const Pill = ({ to, icon, label, active, badge = 0, onClick }) => (
   <Link
     to={to}
@@ -95,18 +78,15 @@ const Pill = ({ to, icon, label, active, badge = 0, onClick }) => (
 );
 
 /* ---------- Header ---------- */
-
 const Header = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, user, login, logout, loading } = useAuth();
-
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
-
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
-  // Если пользователь не авторизован — бейдж не показываем (0).
+
   const rawCartCount = useCartStore((s) => cartTotalCount(s.items));
   const cartCount = isAuthenticated ? rawCartCount : 0;
 
@@ -120,7 +100,6 @@ const Header = () => {
   const overlayRef = useRef(null);
   const burgerRef = useRef(null);
   const quickRef = useRef(null);
-
   const syncRef = useRef(null);
   const isFirstRun = useRef(true);
   const drawerTouched = useRef(false);
@@ -131,22 +110,18 @@ const Header = () => {
   useEffect(() => {
     let raf = 0;
     let currentScrolled = false;
-
     const onScroll = () => {
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
         const scrollY = window.scrollY;
-        // Гистерезис: включается при 30px, выключается при 10px
         const shouldBeScrolled = currentScrolled ? scrollY > 10 : scrollY > 30;
-
         if (shouldBeScrolled !== currentScrolled) {
           currentScrolled = shouldBeScrolled;
           setIsScrolled(shouldBeScrolled);
         }
       });
     };
-
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
@@ -161,15 +136,9 @@ const Header = () => {
   }, [location.pathname]);
 
   /* ---------- блокировка скролла при открытом drawer ----------
-     Ключевой нюанс: в App.css у html стоит overflow-x: clip, поэтому
-     overflow:hidden на body НЕ распространяется на viewport — body
-     становится собственным scroll-контейнером, и iOS прокручивает его
-     пальцем. Блокируем сам корневой скроллер (html): страница замирает
-     на текущей позиции (проверено: scrollY сохраняется, ничего не
-     прыгает), drawer отрендерен через portal и скроллится внутри себя.
-     Нюанс №2: overflow:hidden на html пересчитывает sticky у шапки —
-     панель «уезжает» за верх экрана. Поэтому на время блокировки шапка
-     фиксируется position:fixed, а её место в потоке компенсируется
+     Блокируем корневой скроллер (html): overflow:hidden на body не
+     распространяется на viewport из-за overflow-x:clip. Шапка на время
+     блокировки фиксируется position:fixed, место в потоке компенсируется
      padding-top у body — контент не дёргается. */
   useEffect(() => {
     if (!(isMobile && isMenuOpen)) return;
@@ -181,17 +150,14 @@ const Header = () => {
     const prevBodyOverflow = body.style.overflow;
     const prevHeaderCss = header?.style.cssText ?? "";
     const prevBodyPaddingTop = body.style.paddingTop;
-
     root.style.overflow = "hidden";
     body.style.overflow = "hidden";
     if (header) {
       header.style.position = "fixed";
       header.style.top = "0";
       header.style.left = "0";
-      // компенсация выхода шапки из потока (высоту берём фактическую)
       body.style.paddingTop = `${header.offsetHeight}px`;
     }
-
     return () => {
       root.style.overflow = prevHtmlOverflow;
       body.style.overflow = prevBodyOverflow;
@@ -201,13 +167,11 @@ const Header = () => {
     };
   }, [isMobile, isMenuOpen]);
 
-  /* ---------- Esc + ловушка фокуса в открытом drawer ----------
-     Tab циклится внутри панели; Esc возвращает фокус на burger. */
+  /* ---------- Esc + ловушка фокуса в открытом drawer ---------- */
   useEffect(() => {
     if (!(isMobile && isMenuOpen)) return;
     const burger = burgerRef.current;
     const nav = navRef.current;
-
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -216,21 +180,15 @@ const Header = () => {
         return;
       }
       if (e.key !== "Tab" || !nav) return;
-
-      // Бургер не включаем: при открытом drawer он уходит ПОД панель
-      // (панель перекрывает правый верх) — мёртвая tab-стопа не нужна.
-      // Закрытие: Esc, кнопка в шапке drawer, клик по overlay.
       const focusables = Array.from(
         nav.querySelectorAll(
           'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
       );
       if (!focusables.length) return;
-
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
       const current = document.activeElement;
-
       if (e.shiftKey) {
         if (current === first || !focusables.includes(current)) {
           e.preventDefault();
@@ -241,14 +199,11 @@ const Header = () => {
         first.focus({ preventScroll: true });
       }
     };
-
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isMobile, isMenuOpen]);
 
-  /* ---------- inert: drawer вне a11y-дерева, когда закрыт; ----------
-     когда открыт — бренд и быстрый кластер в баре «за диалогом»
-     не фокусируются (панель с overlay их перекрывает). */
+  /* ---------- inert: drawer вне a11y-дерева, когда закрыт ---------- */
   useEffect(() => {
     const nav = navRef.current;
     const brand = brandRef.current;
@@ -269,18 +224,14 @@ const Header = () => {
     if (loading) return;
     const nav = navRef.current;
     if (!nav) return;
-
     const groups = [
       { list: mainGroupRef.current, indicator: mainIndicatorRef.current },
       { list: actionsGroupRef.current, indicator: actionsIndicatorRef.current },
     ].filter((g) => Boolean(g.list && g.indicator));
 
-    // Синхронизация индикатора с активным Pill в каждой группе
     const sync = (animate = true) => {
       groups.forEach(({ list, indicator }) => {
         const active = list.querySelector(".pill.is-active");
-        // offsetLeft корректен только при позиционированном <ul>;
-        // подстраховка через getBoundingClientRect на случай конфликта CSS.
         const positioned = window.getComputedStyle(list).position !== "static";
         let x = 0;
         let w = 0;
@@ -313,6 +264,7 @@ const Header = () => {
         });
       });
     };
+
     syncRef.current = sync;
 
     if (isMobile) {
@@ -326,14 +278,9 @@ const Header = () => {
       isFirstRun.current = false;
       sync(false);
       if (reducedMotion) return;
-
-      // Появление: панель мягко «опускается», пункты догоняют каскадом,
-      // индикатор проявляется последним. transform — только на .header__inner,
-      // чтобы не мешать position:sticky у самой шапки.
       const inner = headerRef.current?.querySelector(".header__inner");
       const pills = Array.from(nav.querySelectorAll("[data-pill]"));
       const indicators = groups.map((g) => g.indicator);
-
       const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
       tl.fromTo(
         inner,
@@ -366,19 +313,16 @@ const Header = () => {
         );
       return;
     }
-
     sync();
   }, [location.pathname, isMobile, loading, isAuthenticated, reducedMotion]);
 
-  /* ---------- ресайз: мгновенная переброска индикатора без анимации ---------- */
+  /* ---------- ресайз: мгновенная переброска индикатора ---------- */
   useEffect(() => {
     if (isMobile || loading) return;
     const nav = navRef.current;
     if (!nav) return;
-
     let raf = 0;
     let lastW = window.innerWidth;
-
     const onResize = () => {
       if (raf) return;
       raf = requestAnimationFrame(() => {
@@ -388,7 +332,6 @@ const Header = () => {
         syncRef.current?.(!instant);
       });
     };
-
     const ro = new ResizeObserver(onResize);
     ro.observe(nav);
     window.addEventListener("resize", onResize);
@@ -405,7 +348,6 @@ const Header = () => {
     const nav = navRef.current;
     const overlay = overlayRef.current;
     if (!nav || !overlay) return;
-
     if (!isMobile) {
       gsap.set([nav, overlay], { clearProps: "all" });
       gsap.set(nav.querySelectorAll("[data-pill]"), {
@@ -414,23 +356,16 @@ const Header = () => {
       drawerTouched.current = false;
       return;
     }
-
     const k = reducedMotion ? 0 : 1;
-
     if (!isMenuOpen && !drawerTouched.current) {
       gsap.set(nav, { xPercent: 100, visibility: "hidden" });
       gsap.set(overlay, { opacity: 0, visibility: "hidden" });
       return;
     }
-
     const items = nav.querySelectorAll("[data-pill]");
-
     if (isMenuOpen) {
       drawerTouched.current = true;
-      // visibility выставляем сразу (не в timeline): фокус должен быть
-      // переносим в уже видимый drawer
       gsap.set([nav, overlay], { visibility: "visible" });
-
       const tl = gsap.timeline();
       tl.fromTo(
         overlay,
@@ -457,16 +392,12 @@ const Header = () => {
           },
           0.1 * k,
         );
-
-      // Перенос фокуса в drawer: SR объявляет диалог, Tab начинает с 1-го пункта
       requestAnimationFrame(() => {
         const first = nav.querySelector("a[href], button:not([disabled])");
         first?.focus({ preventScroll: true });
       });
-
       return () => tl.kill();
     }
-
     const tl = gsap.timeline();
     tl.to(nav, { xPercent: 100, duration: 0.3 * k, ease: "power3.in" })
       .to(overlay, { autoAlpha: 0, duration: 0.22 * k, ease: "none" }, 0)
@@ -480,16 +411,12 @@ const Header = () => {
     closeMenu();
     login();
   };
-
   const handleLogoutClick = () => {
     closeMenu();
     logout();
     navigate("/");
   };
 
-  /* Бренд в панели — одна строка. «ПРОГРАММА ЛОЯЛЬНОСТИ» переехала в drawer:
-     в 10px капслоком на полупрозрачном фоне она была микротипографикой,
-     которую почти невозможно прочитать. */
   const brand = (
     <Link
       to="/"
@@ -503,14 +430,9 @@ const Header = () => {
     </Link>
   );
 
-  /* Drawer + overlay. На мобиле они рендерятся в document.body через portal.
-     Причина: backdrop-filter шапки создаёт containing block для
-     position:fixed-потомков — «фиксированный» drawer внутри шапки
-     позиционируется относительно ШАПКИ, а не viewport. Раньше при открытии
-     меню на глубоком скролле панель уезжала за верх экрана. Портал выносит
-     drawer из контекста шапки: он всегда честно фиксирован к viewport и
-     открывается у текущего экрана на любой глубине прокрутки.
-     На десктопе навигация остаётся обычным inline-элементом шапки. */
+  /* Drawer + overlay на мобиле — portal в body: backdrop-filter шапки
+     создаёт containing block для fixed-потомков, портал выносит drawer
+     из контекста шапки. На десктопе навигация — inline в шапке. */
   const navNode = (
     <nav
       className="main-nav"
@@ -520,9 +442,7 @@ const Header = () => {
       role={isMobile ? "dialog" : undefined}
       aria-modal={isMobile && isMenuOpen ? "true" : undefined}
     >
-      {/* Шапка drawer: брендблок + кнопка закрытия. Панель перекрывает
-          бургер в правом верхнем углу, поэтому «крестик» живёт внутри
-          самой панели — на том же месте, где был бургер. */}
+      {/* Шапка drawer: брендблок + кнопка закрытия */}
       <div className="drawer-head">
         <div className="drawer-brand">
           <img
@@ -579,16 +499,10 @@ const Header = () => {
           </li>
         ))}
       </ul>
-      {/* Пауза между группами: гибкий спейсер с линией строго по центру
-        разрыва (margin-inline:auto через flex:1) — осмысленная пауза
-        вместо линии, прилипшей к правому кластеру. В drawer скрыт. */}
+
       <span className="nav-divider" aria-hidden="true" />
-      {/* Личные действия — ТОЛЬКО ДЕСКТОП (аудит §3): иконки без текста —
-          [колокол][корзина][аватар]. На мобиле колокол и корзина живут
-          в самом баре шапки (header-quick), чтобы бейджи были видны без
-          открытия drawer; «Мои мероприятия»/«Профиль» — в личной группе
-          drawer. Баланс в шапку сайта не выносим — он живёт на страницах
-          магазина/корзины (решение владельца). */}
+
+      {/* Личные действия — только десктоп */}
       {!isMobile && (
         <ul className="nav-group nav-group--actions" ref={actionsGroupRef}>
           <li
@@ -600,7 +514,6 @@ const Header = () => {
             <ThemeToggle />
           </li>
           <li className="nav-group__item">
-            {/* Р3 (F-132): колокольчик — только для авторизованных. */}
             {isAuthenticated && <NotificationsBell />}
           </li>
           <li className="nav-group__item">
@@ -644,8 +557,7 @@ const Header = () => {
         </ul>
       )}
 
-      {/* Гость на мобиле: колокола и корзины в drawer нет (они в баре
-          шапки), но нужен вход — CTA внизу панели. */}
+      {/* Гость на мобиле: CTA внизу панели */}
       {isMobile && !isAuthenticated && (
         <ul className="nav-group nav-group--actions">
           <li className="nav-group__item">
@@ -673,10 +585,7 @@ const Header = () => {
         </ul>
       )}
 
-      {/* Личное меню в drawer (мобильный): на десктопе это меню аватара,
-          здесь разворачиваем его списком — вложенный дропдаун в drawer
-          не нужен. Активность профиля — с учётом ?tab=. Иконка «Мои
-          мероприятия» — календарь (аудит: сердце — словарь избранного). */}
+      {/* Личное меню в drawer (мобильный) */}
       {isMobile && isAuthenticated && (
         <ul className="nav-group nav-group--personal">
           <li className="nav-group__item">
@@ -763,8 +672,6 @@ const Header = () => {
   if (loading) {
     return (
       <header className="header" ref={headerRef}>
-        {/* Skip-link (WCAG 2.4.1): первый tab-stop страницы, виден только
-            при фокусе. Цель — <main id="app-main"> в App.jsx. */}
         <a href="#app-main" className="skip-link">
           К основному содержимому
         </a>
@@ -782,8 +689,6 @@ const Header = () => {
       className={`header${isScrolled ? " is-scrolled" : ""}`}
       ref={headerRef}
     >
-      {/* Skip-link (WCAG 2.4.1): первый tab-stop страницы, виден только
-          при фокусе. Цель — <main id="app-main"> в App.jsx. */}
       <a href="#app-main" className="skip-link">
         К основному содержимому
       </a>
@@ -791,11 +696,7 @@ const Header = () => {
         <div className="header__inner">
           {brand}
 
-          {/* Мобильный быстрый кластер (ревизия): колокол с бейджем и
-              корзина живут прямо в баре шапки — раньше они были внутри
-              drawer, из-за чего бейдж уведомлений не был виден и не
-              обновлялся до открытия меню. Иконки 44px, бейджи на углу
-              целей; при открытом drawer кластер гасится через inert. */}
+          {/* Мобильный быстрый кластер: колокол и корзина в баре шапки */}
           {isMobile && (
             <div className="header-quick" ref={quickRef}>
               <ThemeToggle />
@@ -825,8 +726,6 @@ const Header = () => {
             <span className="burger__line" />
           </button>
 
-          {/* На мобиле drawer + overlay живут в document.body (portal) —
-              см. комментарий у navNode. На десктопе — inline в шапке. */}
           {isMobile ? (
             createPortal(
               <>
@@ -843,9 +742,6 @@ const Header = () => {
           )}
         </div>
       </div>
-
-      {/* Спрайт оставлен полностью: symbol-и могут использоваться
-          другими компонентами через <use href="#icon-..."> */}
       <IconSprite />
     </header>
   );
@@ -856,6 +752,7 @@ const IconSprite = () => (
     className="icon-sprite"
     xmlns="http://www.w3.org/2000/svg"
     aria-hidden="true"
+    focusable="false"
   >
     <defs>
       <symbol id="icon-home" viewBox="0 0 24 24">

@@ -486,7 +486,9 @@ const ShopPage = () => {
   const handleCloseModal = () => setModalProduct(null);
 
   /** Быстрая покупка с карточки — конкретный SKU (цвет выбран swatch'ем,
-      размер — первый доступный, меняется чипами в строке корзины). */
+      размер — первый доступный, меняется чипами в строке корзины).
+      Остаток варианта передаётся в add() — накопить в корзине больше
+      наличного (перекуп) невозможно; на пределе — тост-пояснение. */
   const handleQuickAdd = (product, variant) => {
     if (!variant) {
       toast.error("Нет в наличии", {
@@ -494,13 +496,19 @@ const ShopPage = () => {
       });
       return;
     }
-    addToCart(product.id, variant.id, 1);
+    const res = addToCart(product.id, variant.id, 1, variant.stock);
     const details = [
       variant.colorName,
       variant.sizeCode !== "none" ? `размер ${variant.sizeName}` : null,
     ]
       .filter(Boolean)
       .join(" · ");
+    if (res?.clamped) {
+      toast.warning("В корзине уже максимум", {
+        description: `${product.name} — в наличии только ${variant.stock} шт.`,
+      });
+      return;
+    }
     toast.product("Добавлено в корзину", {
       description: [product.name, details].filter(Boolean).join(" · "),
       link: { to: "/cart", label: "перейти в корзину" },
@@ -508,7 +516,15 @@ const ShopPage = () => {
   };
 
   const handleAddFromModal = (product, variant, quantity) => {
-    addToCart(product.id, variant.id, quantity);
+    const res = addToCart(product.id, variant.id, quantity, variant.stock);
+    if (res?.clamped) {
+      // Модалка уже закрылась (onClose в ProductModal) — тост честно
+      // объясняет, почему в корзине меньше, чем просили.
+      toast.warning("Добавили меньше — нет столько в наличии", {
+        description: `${product.name} — в корзине ${res.quantity} из ${variant.stock} доступных шт.`,
+      });
+      return;
+    }
     const details = [
       variant.colorName,
       variant.sizeCode !== "none" ? `размер ${variant.sizeName}` : null,

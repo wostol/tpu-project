@@ -17,6 +17,16 @@
  *   • myTeam — активная заявка/членство текущего пользователя в команде
  *     этого события (логика записи: члену команды индивидуальная запись
  *     не нужна — команды собирают и из индивидуальных игроков вне сайта).
+ *
+ * ЗАКРЫТИЕ ГЭПОВ «МОИ МЕРОПРИЯТИЙ» (Г-1/Г-2/Г-4):
+ *   • userRegistration — ПОЛНАЯ строка регистрации: добавлены result,
+ *     pointsAwarded, hasNomination, isInUniversityTeam («квитанция
+ *     достижения» для вкладки «Прошедшие») и cancelledAt, cancelReason
+ *     (группа «Отменённые записи»). Афиша не затронута: для неё
+ *     userRegistration остаётся только АКТИВНОЙ строкой;
+ *   • season — сезон события по startDate (правило shared/semester.ts:
+ *     осень 1.09–31.01, весна 1.02–31.08) — то же значение, что считал
+ *     фронт зеркалом trophySeasons.js; теперь из единого источника.
  */
 export class EventResponseDto {
   id!: number;
@@ -76,6 +86,8 @@ export class EventResponseDto {
   } | null;
   currentParticipants!: number;
   currentFans!: number;
+  /** Г-4: сезон события (осень/весна) — по дате старта, «Мои мероприятия». */
+  season!: { code: string; label: string };
   isRegistered!: boolean;
   registrationType!: string | null;
   userRegistration!: {
@@ -83,6 +95,16 @@ export class EventResponseDto {
     role: string;
     status: string;
     isCaptain: boolean;
+    /** Г-2: результат участия (participation | prize | winner) — фиксируется отметкой присутствия. */
+    result: string | null;
+    /** Г-2: начислено баллов за это событие (идемпотентность повторной отметки). */
+    pointsAwarded: number;
+    /** Г-2: бонусные флаги отметки (ТЗ табл. 19). */
+    hasNomination: boolean;
+    isInUniversityTeam: boolean;
     registeredAt: string;
+    /** Г-1: момент/причина отмены (null для активной строки). */
+    cancelledAt: string | null;
+    cancelReason: string | null;
   } | null;
 }
