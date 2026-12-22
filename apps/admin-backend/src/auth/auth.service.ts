@@ -13,6 +13,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import type { AuthUser, UserRole } from '../common/interfaces/auth-user.interface'
 import type { IAppConfig } from '../config/configuration'
 import { TpuOauthService } from './tpu-oauth.service'
+import { AdminEmailsService } from '../admin-emails/admin-emails.service'
 
 /**
  * AuthService — бизнес-логика аутентификации admin-backend.
@@ -22,7 +23,8 @@ import { TpuOauthService } from './tpu-oauth.service'
  *      Допускает только пользователей с role=ADMIN.
  *   2. tpuLogin(code, codeVerifier) — продакшн-вход через TPU OAuth.
  *      Обменивает code на access_token, тащит профиль, проверяет email
- *      по ADMIN_EMAILS. Если email в списке — ставит role=ADMIN и пускает.
+ *      по ADMIN_EMAILS или по whitelist (AdminEmail) или по уже выданной
+ *      role=ADMIN в БД. Если условие выполнено — ставит role=ADMIN и пускает.
  */
 @Injectable()
 export class AuthService {
@@ -33,6 +35,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly tpuOauth: TpuOauthService,
+    private readonly adminEmailsService: AdminEmailsService,
   ) {}
 
   // ─── Способ 1: test-login (dev) ──────────────────────────────────────────
@@ -83,8 +86,11 @@ export class AuthService {
    *   1. Проверяем, что TPU OAuth сконфигурирован (env vars заполнены).
    *   2. Обмениваем code + codeVerifier на TPU access_token.
    *   3. Таcщим профиль пользователя + study info из TPU API.
-   *   4. Проверяем, что email пользователя есть в ADMIN_EMAILS.
-   *      Если нет — 403 Forbidden.
+   *   4. Проверяем, что email подходит под одно из условий:
+   *        a) есть в ADMIN_EMAILS (env, бутстрап/fallback);
+   *        b) есть в whitelist (таблица AdminEmail, управляется из UI);
+   *        c) пользователь уже имеет role=ADMIN в БД.
+   *      Если ни одно не выполнено — 403 Forbidden.
    *   5. Создаём или обновляем User в БД (role=ADMIN).
    *   6. Выпускаем наши JWT access + refresh.
    */
@@ -101,7 +107,7 @@ export class AuthService {
     }
 
     const tpu = this.configService.get<IAppConfig['tpu']>('tpu')!
-    // redirect_uri ДОЛЖЕН совпадать с тем, что использовался при authorize.
+    // redirect_uri ДОЛЖЕН совпадать с тем, что использовалось при authorize.
     // Фронтенд использует window.location.origin (без пути) — значит и здесь
     // берём только origin из заголовка, без /auth/callback.
     const redirectUri = clientOrigin || tpu.redirectUri
@@ -120,21 +126,33 @@ export class AuthService {
     )
 
     const transformed = this.tpuOauth.transformTpuUser(rawUser)
+    // transformTpuUser уже приводит email к нижнему регистру;
+    // добавляем .trim() на всякий случай.
+    transformed.email = transformed.email.trim()
 
-    // Шаг 4: проверить, что email в ADMIN_EMAILS
+    // Шаг 4: проверить, что email подходит под одно из условий админа.
     const adminEmails = this.configService.get<string[]>('adminEmails') ?? []
-    const isAdmin = adminEmails.includes(transformed.email)
+    const isWhitelisted =
+      await this.adminEmailsService.isWhitelisted(transformed.email)
+    const existingUser = await this.prisma.user.findUnique({
+      where: { email: transformed.email },
+    })
+
+    const isAdmin =
+      adminEmails.includes(transformed.email) ||
+      isWhitelisted ||
+      existingUser?.role === 'ADMIN'
 
     if (!isAdmin) {
       this.logger.warn(
-        `✗ TPU login rejected: ${transformed.email} не в ADMIN_EMAILS`,
+        `✗ TPU login rejected: ${transformed.email} не в ADMIN_EMAILS, не в whitelist и не ADMIN в БД`,
       )
       throw new ForbiddenException(
-        'Доступ только для администраторов. Ваш email не в списке ADMIN_EMAILS.',
+        'Доступ только для администраторов. Ваш email не в списке ADMIN_EMAILS и не в whitelist админов.',
       )
     }
 
-    // Шаг 5: create-or-update User в БД
+    // Шаг 5: create-or-update User в БД (повышаем до ADMIN)
     const user = await this.upsertUser(transformed, 'ADMIN')
 
     const authUser: AuthUser = {

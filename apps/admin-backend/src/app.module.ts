@@ -10,6 +10,7 @@ import { EventsModule } from './events/events.module'
 import { ShopModule } from './shop/shop.module'
 import { LevelsModule } from './levels/levels.module'
 import { AnalyticsModule } from './analytics/analytics.module'
+import { AdminEmailsModule } from './admin-emails/admin-emails.module'
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard'
 import { RolesGuard } from './common/guards/roles.guard'
 import { HttpExceptionFilter } from './common/filters/http-exception.filter'
@@ -21,7 +22,7 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter'
  *   - ConfigModule (@Global, Joi-валидация env)
  *   - PrismaModule (@Global, PrismaService с lifecycle-хуками)
  *   - AuthModule (@Global, JwtModule + JwtStrategy)
- *   - FeatureModules: Users, Events, Shop, Levels, Analytics
+ *   - FeatureModules: Users, Events, Shop, Levels, Analytics, AdminEmails
  *
  * Глобально регистрируются (через APP_GUARD):
  *   - JwtAuthGuard — проверяет JWT во всех эндпоинтах, кроме @Public()
@@ -45,6 +46,7 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter'
     ShopModule,
     LevelsModule,
     AnalyticsModule,
+    AdminEmailsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
