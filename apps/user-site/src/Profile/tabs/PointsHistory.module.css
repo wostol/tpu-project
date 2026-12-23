@@ -13,38 +13,6 @@
   flex-direction: column;
 }
 
-/* ── Мини-тулбар раскрытия: «Открыто деталей: N из M» ─────────────── */
-.detailsBar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  margin: 0 0 8px;
-}
-.detailsCounter {
-  font-size: var(--text-xs);
-  color: var(--ink-10);
-  font-variant-numeric: tabular-nums;
-}
-.detailsBtn {
-  padding: 4px 10px;
-  border: 0;
-  border-radius: var(--r-tight);
-  background: transparent;
-  color: var(--brand-ink);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  cursor: pointer;
-  transition: background-color var(--dur-short) var(--ease-out);
-}
-.detailsBtn:hover {
-  background: var(--color-tint-brand);
-}
-.detailsBtn:focus-visible {
-  outline: var(--focus-ring-width) solid var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
-}
-
 /* ── Разделитель месяцев (§3.2) ───────────────────────────────────── */
 .monthDivider {
   display: flex;
@@ -153,19 +121,13 @@
   gap: 12px;
   align-items: center;
   padding: 12px 14px;
-  cursor: default;
+  cursor: pointer; /* модалка «Детали операции» открывается любой строкой */
   transition: background-color var(--dur-short) var(--ease-out);
 }
-.opRowClickable {
-  cursor: pointer;
-}
-.opRowClickable:hover {
+.opRow:hover {
   background: var(--color-tint-brand);
 }
-.opRowOpen {
-  background: var(--surface-raised);
-}
-.opRowClickable:focus-visible {
+.opRow:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: calc(-1 * var(--focus-ring-offset));
   border-radius: var(--r-tight);
@@ -292,7 +254,7 @@
   white-space: nowrap;
 }
 
-/* Хвост: шеврон либо прямая ссылка (правило §3.4) */
+/* Хвост: шеврон — аффорданс «строка открывает окно деталей» */
 .opTail {
   display: inline-flex;
   align-items: center;
@@ -304,62 +266,107 @@
   color: var(--ink-9);
   transition: transform var(--dur-short) var(--ease-out);
 }
-.opChevronOpen {
+.opRow:hover .opChevron {
   color: var(--brand-ink);
-  transform: rotate(180deg);
+  transform: translateY(1px);
 }
-.opDirectLink {
+
+/* ── Модалка «Детали операции»: контент внутри ui/Modal ─────────────── */
+.modalBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.modalSummary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-surface, 8px);
+  background: var(--surface-well);
+}
+.modalGlyph {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--r-tight);
-  color: var(--ink-9);
-  transition: color var(--dur-short) var(--ease-out);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  color: var(--ink-10);
+  flex-shrink: 0;
 }
-.opDirectLink:hover {
-  color: var(--brand-ink);
+.modalDelta {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: var(--tracking-display);
 }
-.opDirectLink:focus-visible {
-  outline: var(--focus-ring-width) solid var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
+.modalWallet {
+  margin-left: auto;
+  font-size: var(--text-sm);
+  color: var(--ink-11);
+  white-space: nowrap;
 }
-
-/* ── Раскрытие: well-вложение, анимация grid-rows (§4 Уровень 3) ──── */
-.opDetailWrap {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--dur-short) var(--ease-out);
-}
-.opDetailWrapOpen {
-  grid-template-rows: 1fr;
-}
-.opDetailInner {
-  overflow: hidden;
-  min-height: 0;
-  /* скрытый раскрытый блок недоступен и табу, и скринридеру */
-  visibility: hidden;
-  transition: visibility 0s var(--dur-short);
-}
-.opDetailWrapOpen .opDetailInner {
-  visibility: visible;
-  transition: visibility 0s;
-}
-.opDetail {
-  margin: 0 14px 12px 66px; /* контент под титулом строки */
-  padding: 12px 14px;
-  border-radius: var(--radius-surface, 8px);
-  background: var(--surface-well);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.opDetailGrid {
+.modalGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px 16px;
 }
+.modalSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--r-surface, 8px);
+  background: var(--surface-well);
+}
+.modalSectionTitle {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ink-10);
+}
+.modalRows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.modalRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.modalEventTitle {
+  font-size: var(--text-md);
+  line-height: 1.45;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.modalRowValue {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.modalHint {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--ink-11);
+}
+.modalLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Примитивы деталей (переиспользуются модалкой) */
 .opDetailCell {
   display: flex;
   flex-direction: column;
@@ -382,13 +389,7 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.opDetailRow {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.opDetailReason,
-.opDetailText {
+.opDetailReason {
   font-size: var(--text-sm);
   line-height: 1.5;
   color: var(--ink-11);
@@ -422,20 +423,6 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.opDetailBottom {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  padding-top: 10px;
-  border-top: 0.5px solid var(--hairline);
-}
-.breakdown {
-  font-size: var(--text-sm);
-  font-weight: 700;
-  color: var(--ink-11);
-  font-variant-numeric: tabular-nums;
-}
 .balancePair {
   display: inline-flex;
   align-items: center;
@@ -445,22 +432,16 @@
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-.detailLinks {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-left: auto;
-}
 .detailLink {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 10px;
+  padding: 6px 12px;
   border-radius: var(--r-tight);
   background: var(--surface-raised);
   border: 0.5px solid var(--hairline-strong);
   color: var(--brand-ink);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: 700;
   text-decoration: none;
   transition: border-color var(--dur-short) var(--ease-out);
@@ -628,25 +609,26 @@
   .opBalanceMobile {
     display: inline;
   }
-  .opDetail {
-    margin: 0 10px 10px 60px;
-  }
-  .opDetailGrid {
-    grid-template-columns: 1fr 1fr;
-  }
-  .detailLinks {
-    margin-left: 0;
-  }
   .dayHeader {
     top: 120px;
   }
+  /* Модалка на телефоне — bottom-sheet (ui/Modal); сетка 2 колонки,
+     сводка — колонкой */
+  .modalGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .modalSummary {
+    flex-wrap: wrap;
+  }
+  .modalWallet {
+    margin-left: 0;
+    width: 100%;
+  }
 }
 
-/* Моушн раскрытия отключаем тем, кто просил меньше движения (§6.3) */
+/* Моушн отключаем тем, кто просил меньше движения (§6.3) */
 @media (prefers-reduced-motion: reduce) {
-  .opDetailWrap,
-  .opChevron,
-  .opChevronOpen {
+  .opChevron {
     transition: none;
   }
 }

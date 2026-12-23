@@ -1,0 +1,383 @@
+/* NotificationsTab — центр уведомлений (аудит профиля, P0, паттерн 4.2).
+ *
+ * Строится из канонических токенов DESIGN.md §12: panel/well/raised —
+ * три тона поверхностей; цвета только семантические (brand/success/
+ * muted); в тёмной теме все значения флипаются токенами автоматически.
+ * Адаптив: тулбар — колонкой на ≤768, счётчик фильтра — «99+». */
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ── Тулбар: фильтры + непрочитанные + «Прочитать все» ──────────────── */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.filterGroup {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-control);
+  background: var(--surface-well);
+  border: 0.5px solid var(--hairline);
+}
+.filterBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-10);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color var(--dur-short) var(--ease-out),
+    background-color var(--dur-short) var(--ease-out);
+}
+.filterBtn:hover {
+  color: var(--ink);
+}
+.filterBtnActive {
+  background: var(--brand-tint);
+  color: var(--brand-ink);
+  font-weight: 700;
+}
+.filterBtnActive:hover {
+  color: var(--brand-ink);
+}
+.filterBtn:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.filterCounter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--r-tight);
+  background: var(--success-tint);
+  color: var(--success-ink);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.toolbarRight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-left: auto;
+}
+.unreadLine {
+  font-size: var(--text-sm);
+  color: var(--ink-11);
+  font-variant-numeric: tabular-nums;
+}
+.readAllBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: var(--r-tight);
+  background: transparent;
+  border: 1px solid var(--hairline-strong);
+  color: var(--brand-ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    border-color var(--dur-short) var(--ease-out),
+    color var(--dur-short) var(--ease-out);
+}
+.readAllBtn:hover:not(:disabled) {
+  border-color: var(--brand-ink);
+  color: var(--brand-ink);
+}
+.readAllBtn:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.readAllBtn:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* ── Лента ──────────────────────────────────────────────────────────── */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--r-card);
+  border: 0.5px solid var(--hairline);
+  background: var(--surface);
+  overflow: hidden;
+}
+.item {
+  display: flex;
+  align-items: stretch;
+}
+.item + .item {
+  border-top: 0.5px solid var(--hairline);
+}
+.itemMain {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  position: relative;
+  transition: background-color var(--dur-short) var(--ease-out);
+}
+.itemMain:hover {
+  background: var(--color-tint-brand);
+}
+.itemMain:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-offset));
+}
+.itemUnread {
+  background: var(--color-tint-brand-strong);
+}
+.itemUnread:hover {
+  background: color-mix(in srgb, var(--color-brand) 12%, transparent);
+}
+.itemKind {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-control);
+  background: var(--surface-well);
+}
+.itemText {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.itemTitle {
+  font-size: var(--text-md);
+  line-height: 1.4;
+  font-weight: 700;
+  color: var(--ink);
+}
+.itemMessage {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--ink-11);
+  overflow-wrap: anywhere;
+}
+.itemTime {
+  font-size: var(--text-xs);
+  color: var(--ink-10);
+  font-variant-numeric: tabular-nums;
+}
+.itemDot {
+  position: absolute;
+  top: var(--space-sm);
+  right: var(--space-sm);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent-text);
+}
+.itemDelete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  border: 0;
+  border-left: 0.5px solid var(--hairline);
+  background: transparent;
+  color: var(--ink-10);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-short) var(--ease-out),
+    color var(--dur-short) var(--ease-out);
+}
+.itemDelete:hover {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-ink);
+}
+.itemDelete:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-offset));
+}
+
+/* ── Счётчик показанного + дозагрузка ─────────────────────────────── */
+.shownLine {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--ink-10);
+  font-variant-numeric: tabular-nums;
+}
+.loadMoreBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 auto;
+  padding: 10px 18px;
+  border-radius: var(--r-tight);
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-short) var(--ease-out),
+    color var(--dur-short) var(--ease-out);
+}
+.loadMoreBtn:hover:not(:disabled) {
+  border-color: var(--brand-ink);
+  color: var(--brand-ink);
+}
+.loadMoreBtn:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+.loadMoreBtn:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--hairline-strong);
+  border-top-color: var(--color-brand);
+  animation: notifSpinner 700ms linear infinite;
+}
+@keyframes notifSpinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── Пустое состояние и ошибка ──────────────────────────────────────── */
+.emptyPanel,
+.errorPanel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 24px 20px;
+  background: var(--surface);
+  border: 0.5px solid var(--hairline);
+  border-radius: var(--r-card);
+}
+.emptyTitle,
+.errorTitle {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 700;
+  color: var(--ink);
+}
+.emptyText,
+.errorText {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--muted);
+  max-width: 52ch;
+}
+.retryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: var(--r-tight);
+  background: var(--color-brand);
+  color: var(--on-navy-ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color var(--dur-short) var(--ease-out);
+}
+.retryBtn:hover {
+  background: var(--color-brand-hover);
+}
+.retryBtn:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* ── Скелетоны ─────────────────────────────────────────────────────── */
+.headSkeleton {
+  height: 40px;
+  border-radius: var(--r-control);
+  background: var(--skeleton-from, var(--surface-well));
+  animation: notifShimmer 1.4s ease-in-out infinite alternate;
+}
+.rowSkeleton {
+  height: 64px;
+  border-radius: var(--r-control);
+  background: var(--skeleton-from, var(--surface-well));
+  animation: notifShimmer 1.4s ease-in-out infinite alternate;
+}
+@keyframes notifShimmer {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.55;
+  }
+}
+
+/* ── Адаптив ──────────────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .filterGroup {
+    align-self: flex-start;
+  }
+  .toolbarRight {
+    margin-left: 0;
+  }
+  .itemMain {
+    padding: 10px 10px;
+    gap: 10px;
+  }
+  .itemKind {
+    width: 32px;
+    height: 32px;
+  }
+  .itemDelete {
+    width: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  .headSkeleton,
+  .rowSkeleton {
+    animation: none;
+  }
+}

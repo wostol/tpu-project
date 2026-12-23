@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import styles from "./PointsHistory.module.css";
 import { apiRequest } from "../../auth/apiClient";
 import { useProfileData } from "../ProfileDataContext";
+import Modal from "../../components/ui/Modal";
 import {
   classifyEntry,
   formatDayLabel,
@@ -18,7 +19,6 @@ import {
 import {
   Activity,
   ArrowRight,
-  ArrowUpRight,
   Cart,
   Cap,
   ChevronDown,
@@ -36,34 +36,31 @@ import {
  * История операций — финансовый журнал по аудиту вкладки «Баллы» (§4).
  *
  * Уровень 2 — ленджер, группированный по дням:
- *   - три тона поверхности: полоса дня (ground) / строка (panel) /
- *     вложение раскрытия (well) — §3.1;
+ *   - три тона поверхности: полоса дня (ground) / строка (panel);
  *   - фиксированные правые колонки (баланс 120px / дельта 96px / хвост
  *     24px) + tabular-nums — числа стоят по колонкам;
- *   - дата группы с годом + относительный чип («сегодня», «вчера») —
- *     §3.2; разделитель месяцев при смене месяца;
- *   - дельта строки: green-11/red-11, знак всегда явный, минус U+2212 —
- *     §3.3/P0; глиф типа нейтральный (ink-10) — оттенок несёт только
- *     направление потока;
+ *   - дата группы с годом + относительный чип («сегодня», «вчера»);
+ *     разделитель месяцев при смене месяца;
+ *   - дельта строки: green-11/red-11, знак всегда явный, минус U+2212;
  *   - титул = ОБЪЕКТ («Футболка „Сибирские львы“»), контекст — в
- *     подзаголовке; тавтологии «Покупка: Покупка…» больше нет.
+ *     подзаголовке.
  *
- * Уровень 3 — раскрытие (§5, матрица типов):
- *   - правило-предохранитель: шеврон рисуем только когда раскрытие
- *     даёт ≥2 новых фактов (заказ/событие/breakdown); иначе — прямая
- *     ссылка вместо шеврона, либо статичная строка;
- *   - состав: время · тип и № · кошелёк · источник → причина →
- *     breakdown + баланс «до → после» + ссылки-чипы; у покупок —
- *     состав заказа (ленивый GET /profile/orders/:id); у физ-ры —
- *     коэффициент, база и родительская операция.
+ * Уровень 3 — модалка «Детали операции» (аудит профиля, пожелание
+ * владельца): ЛЮБАЯ строка ленджера открывает окно с полным контекстом
+ * операции. Раньше у призовых/наградных начислений («Приз: «Кубок» (2
+ * место)», «Победа: …») не было ни раскрытия, ни окна — они не
+ * распознавались парсером reason и падали в «generic». Теперь:
+ *   - событие, результат/место и формат участия (команда «…» /
+ *     индивидуально / болельщик / сборная) — из контекста регистрации,
+ *     который бэкенд прикладывает к строке журнала;
+ *   - разбивка (база + бонусы) — из reason живого скоринга;
+ *   - у покупок — состав заказа (ленивый GET /profile/orders/:id);
+ *   - у физ-ры — расчёт: база × коэффициент → +N в зачёт;
+ *   - поле «Источник» УДАЛЕНО по решению владельца: источник
+ *     начисления/списания пользователю знать не нужно.
  *
  * Прочее:
- *   - бегущий баланс по ДВУМ кошелькам (withRunningBalances) — записи
- *     физ-ры больше не сдвигают клубный баланс;
- *   - многострочное раскрытие + «Открыто деталей: N из M» / «Открыть
- *     все» (live-регион), раскрытия анимируются grid-rows;
- *   - список открытых строк приходит из URL (?open=) и переживает
- *     reload/«назад»/шаринг — состоянием владеет PointsTab;
+ *   - бегущий баланс по ДВУМ кошелькам (withRunningBalances);
  *   - итоги диапазона считаются по ТЕКУЩЕМУ ФИЛЬТРУ (§4 Уровень 4);
  *   - pager «Показать ещё N» + skeleton-строки при подгрузке;
  *   - пустые состояния: нет истории / пусто по фильтру / ошибка сети.
@@ -101,18 +98,6 @@ const pluralizeRu = (n, one, few, many) => {
 const operationsWord = (n) =>
   pluralizeRu(n, "операция", "операции", "операций");
 
-/* Правило-предохранитель (§3.4): считаем «богатые» факты раскрытия —
- * заказ найден (статус + состав), breakdown события, разбор физ-ры.
- * Базовые мета-поля (время, №, баланс до) новыми фактами не считаем. */
-const rowMode = (item) => {
-  const c = item.cls;
-  if (c.order || c.kind === "physed" || (c.kind === "event" && c.breakdown)) {
-    return "expand";
-  }
-  if (c.orderLink || c.eventId) return "link";
-  return "static";
-};
-
 const DetailCell = ({ label, children }) => (
   <div className={styles.opDetailCell}>
     <span className={styles.opDetailLabel}>{label}</span>
@@ -120,14 +105,17 @@ const DetailCell = ({ label, children }) => (
   </div>
 );
 
-const OperationRow = ({ item, mode, isOpen, onToggle, orderDetail }) => {
+/* ── Модалка «Детали операции» ─────────────────────────────────────── */
+const OperationDetailModal = ({ item, orderDetail, onClose }) => {
   const points = Number(item.points) || 0;
   const c = item.cls;
   const Glyph = GLYPHS[c.icon] || Star;
   const d = new Date(item.createdAt);
-  const time = Number.isNaN(d.getTime())
-    ? "—"
-    : d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const validDate = !Number.isNaN(d.getTime());
+  const dateLabel = validDate ? formatDayLabel(d) : "—";
+  const time = validDate
+    ? d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+    : "—";
   const balanceBefore = item.balanceAfter - points;
   const signClass =
     points > 0
@@ -135,46 +123,229 @@ const OperationRow = ({ item, mode, isOpen, onToggle, orderDetail }) => {
       : points < 0
         ? styles.opAmountNegative
         : styles.opAmountZero;
-  const expandable = mode === "expand";
-  const linkTo = c.orderLink
-    ? `/profile/orders/${c.orderLink}`
-    : c.eventId
-      ? `/event/${c.eventId}`
-      : null;
-  const linkLabel = c.orderLink ? "Открыть заказ" : "Открыть событие";
 
+  // Состав заказа подтягивается лениво (см. useEffect в PointsHistory).
   const items =
     orderDetail?.status === "ready" ? orderDetail.data?.items : null;
+
+  // Физ-ра: коэффициент либо из parsePhysEdReason (сид: «дублирование 10%»),
+  // либо доля бонуса от базы родительской операции.
   const physCoef =
     c.kind === "physed" && c.physBase > 0 && c.physBonus != null
       ? Math.round((c.physBonus / c.physBase) * 100)
-      : null;
+      : (c.physCoef ?? null);
+
+  return (
+    <Modal isOpen onClose={onClose} title={c.title} size="default">
+      <div className={styles.modalBody}>
+        {/* Сводка: глиф типа + дельта + кошелёк */}
+        <div className={styles.modalSummary}>
+          <span className={styles.modalGlyph} aria-hidden="true">
+            <Glyph size={20} />
+          </span>
+          <span className={`${styles.modalDelta} ${signClass}`}>
+            {formatDelta(points)}
+          </span>
+          <span className={styles.modalWallet}>
+            {c.wallet === "physed" ? "в зачёт физ-ры" : "баллы клуба"}
+          </span>
+        </div>
+
+        {/* Мета-сетка: время, тип и №, кошелёк. Источника НЕТ — удалён
+            по решению владельца (пользователю не нужно знать, кем
+            начислено/списано). */}
+        <div className={styles.modalGrid}>
+          <DetailCell label="Дата">
+            <Clock size={12} /> {dateLabel}
+          </DetailCell>
+          <DetailCell label="Время">{time}</DetailCell>
+          <DetailCell label="Тип и №">
+            {TYPE_LABELS[c.kind]} · №{`\u00A0`}
+            {item.id}
+          </DetailCell>
+          <DetailCell label="Кошелёк">
+            {c.wallet === "physed" ? "Физ-ра" : "Клуб"}
+          </DetailCell>
+        </div>
+
+        {/* Контекст мероприятия — ключевой блок по пожеланию владельца:
+            что за событие, какой результат, командно или индивидуально. */}
+        {c.kind === "event" && (
+          <section className={styles.modalSection}>
+            <h3 className={styles.modalSectionTitle}>Мероприятие</h3>
+            <div className={styles.modalRows}>
+              <div className={styles.modalRow}>
+                <span className={styles.opDetailLabel}>Событие</span>
+                <span className={styles.modalEventTitle}>
+                  {c.eventTitle || c.title}
+                </span>
+              </div>
+              {c.resultLabel && (
+                <div className={styles.modalRow}>
+                  <span className={styles.opDetailLabel}>Результат</span>
+                  <span className={styles.modalRowValue}>{c.resultLabel}</span>
+                </div>
+              )}
+              {c.participation && (
+                <div className={styles.modalRow}>
+                  <span className={styles.opDetailLabel}>Формат участия</span>
+                  <span className={styles.modalRowValue}>
+                    {c.participation.label}
+                  </span>
+                </div>
+              )}
+              {c.breakdown && (
+                <div className={styles.modalRow}>
+                  <span className={styles.opDetailLabel}>Разбивка</span>
+                  <span className={styles.modalRowValue}>
+                    {c.breakdown
+                      .map((b) => `${b.label} ${formatDelta(b.points)}`)
+                      .join(" · ")}
+                  </span>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Состав заказа — лениво подтягивается при открытии модалки */}
+        {(c.kind === "purchase" || c.kind === "refund") && (
+          <section className={styles.modalSection}>
+            <h3 className={styles.modalSectionTitle}>Заказ</h3>
+            {orderDetail?.status === "loading" ? (
+              <p className={styles.modalHint}>Загружаем состав заказа…</p>
+            ) : orderDetail?.status === "error" ? (
+              <p className={styles.modalHint}>
+                Состав заказа не загрузился — проверьте подключение.
+              </p>
+            ) : items && items.length > 0 ? (
+              <ul className={styles.orderItems}>
+                {items.map((oi) => (
+                  <li key={oi.id} className={styles.orderItem}>
+                    <span className={styles.orderItemName}>
+                      {oi.name}
+                      {oi.sizeLabel ? `, размер ${oi.sizeLabel}` : ""}
+                    </span>
+                    <span className={styles.orderItemSum}>
+                      {oi.quantity} × {formatPoints(oi.points)} ={" "}
+                      {formatPoints(oi.linePoints)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.modalHint}>
+                Состав заказа доступен на странице заказа.
+              </p>
+            )}
+          </section>
+        )}
+
+        {/* Физ-ра: расчёт с коэффициентом — «много доп. информации»,
+            которую владелец просил сохранить. */}
+        {c.kind === "physed" && (
+          <section className={styles.modalSection}>
+            <h3 className={styles.modalSectionTitle}>Расчёт</h3>
+            <div className={styles.modalRows}>
+              <div className={styles.modalRow}>
+                <span className={styles.opDetailLabel}>Операция-источник</span>
+                <span className={styles.modalRowValue}>
+                  {c.physParent || c.eventTitle || "зачёт по физ-ре"}
+                </span>
+              </div>
+              <div className={styles.modalRow}>
+                <span className={styles.opDetailLabel}>Формула</span>
+                <span className={styles.modalRowValue}>
+                  {c.physBase != null && physCoef != null
+                    ? `база ${formatPoints(c.physBase)} × ≈${physCoef}% → +${formatPoints(c.physBonus ?? points)} в зачёт`
+                    : `+${formatPoints(c.physBonus ?? points)} в зачёт по физической культуре`}
+                </span>
+              </div>
+              {c.participation && (
+                <div className={styles.modalRow}>
+                  <span className={styles.opDetailLabel}>Формат участия</span>
+                  <span className={styles.modalRowValue}>
+                    {c.participation.label}
+                  </span>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Причина — полная строка журнала из БД */}
+        <section className={styles.modalSection}>
+          <h3 className={styles.modalSectionTitle}>Запись журнала</h3>
+          <div className={styles.modalRow}>
+            <span className={styles.opDetailLabel}>Причина</span>
+            <span className={styles.opDetailReason}>{item.reason || "—"}</span>
+          </div>
+          <div className={styles.modalRow}>
+            <span className={styles.opDetailLabel}>
+              {c.wallet === "physed" ? "В зачёте после" : "Баланс после"}
+            </span>
+            <span className={styles.balancePair}>
+              {formatPoints(balanceBefore)}
+              <ArrowRight size={12} />
+              {formatPoints(item.balanceAfter)}
+            </span>
+          </div>
+        </section>
+
+        {/* Диплинки: событие/заказ, если связь известна */}
+        {(c.eventId || c.orderLink) && (
+          <div className={styles.modalLinks}>
+            {c.orderLink && (
+              <Link
+                to={`/profile/orders/${c.orderLink}`}
+                className={styles.detailLink}
+                onClick={onClose}
+              >
+                Открыть заказ
+              </Link>
+            )}
+            {c.eventId && (
+              <Link
+                to={`/event/${c.eventId}`}
+                className={styles.detailLink}
+                onClick={onClose}
+              >
+                Открыть событие
+              </Link>
+            )}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+};
+
+/* ── Строка ленджера ───────────────────────────────────────────────── */
+const OperationRow = ({ item, onOpen }) => {
+  const points = Number(item.points) || 0;
+  const c = item.cls;
+  const Glyph = GLYPHS[c.icon] || Star;
+  const signClass =
+    points > 0
+      ? styles.opAmountPositive
+      : points < 0
+        ? styles.opAmountNegative
+        : styles.opAmountZero;
 
   return (
     <li className={styles.opItem}>
       <div
-        className={[
-          styles.opRow,
-          expandable ? styles.opRowClickable : "",
-          isOpen ? styles.opRowOpen : "",
-        ]
-          .filter(Boolean)
-          .join(" ")}
-        role={expandable ? "button" : undefined}
-        tabIndex={expandable ? 0 : -1}
-        aria-expanded={expandable ? isOpen : undefined}
-        aria-controls={expandable ? `op-detail-${item.id}` : undefined}
-        onClick={expandable ? () => onToggle(item.id) : undefined}
-        onKeyDown={
-          expandable
-            ? (e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onToggle(item.id);
-                }
-              }
-            : undefined
-        }
+        className={styles.opRow}
+        role="button"
+        tabIndex={0}
+        aria-haspopup="dialog"
+        onClick={() => onOpen(item.id)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onOpen(item.id);
+          }
+        }}
       >
         <span className={styles.opGlyph} aria-hidden="true">
           <Glyph size={18} />
@@ -217,126 +388,10 @@ const OperationRow = ({ item, mode, isOpen, onToggle, orderDetail }) => {
             → {formatPoints(item.balanceAfter)}
           </span>
         </span>
-        <span className={styles.opTail} aria-hidden={!expandable}>
-          {expandable ? (
-            <ChevronDown
-              size={16}
-              className={isOpen ? styles.opChevronOpen : styles.opChevron}
-            />
-          ) : mode === "link" ? (
-            <Link
-              to={linkTo}
-              className={styles.opDirectLink}
-              aria-label={linkLabel}
-              tabIndex={0}
-            >
-              <ArrowUpRight size={16} />
-            </Link>
-          ) : null}
+        <span className={styles.opTail} aria-hidden="true">
+          <ChevronDown size={16} className={styles.opChevron} />
         </span>
       </div>
-
-      {expandable && (
-        <div
-          id={`op-detail-${item.id}`}
-          className={`${styles.opDetailWrap} ${
-            isOpen ? styles.opDetailWrapOpen : ""
-          }`}
-          aria-hidden={!isOpen}
-        >
-          <div className={styles.opDetailInner}>
-            <div className={styles.opDetail}>
-              <div className={styles.opDetailGrid}>
-                <DetailCell label="Время">
-                  <Clock size={12} /> {time}
-                </DetailCell>
-                <DetailCell label="Тип и №">
-                  {TYPE_LABELS[c.kind]} · № {item.id}
-                </DetailCell>
-                <DetailCell label="Кошелёк">
-                  {c.wallet === "physed" ? "Физ-ра" : "Клуб"}
-                </DetailCell>
-                <DetailCell label="Источник">{c.source}</DetailCell>
-              </div>
-
-              <div className={styles.opDetailRow}>
-                <span className={styles.opDetailLabel}>Причина</span>
-                <span className={styles.opDetailReason}>
-                  {item.reason || "—"}
-                </span>
-              </div>
-
-              {items && items.length > 0 && (
-                <div className={styles.opDetailRow}>
-                  <span className={styles.opDetailLabel}>Состав заказа</span>
-                  <ul className={styles.orderItems}>
-                    {items.map((oi) => (
-                      <li key={oi.id} className={styles.orderItem}>
-                        <span className={styles.orderItemName}>
-                          {oi.name}
-                          {oi.sizeLabel ? `, размер ${oi.sizeLabel}` : ""}
-                        </span>
-                        <span className={styles.orderItemSum}>
-                          {oi.quantity} × {formatPoints(oi.points)} ={" "}
-                          {formatPoints(oi.linePoints)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {c.kind === "physed" && (
-                <div className={styles.opDetailRow}>
-                  <span className={styles.opDetailLabel}>Расчёт</span>
-                  <span className={styles.opDetailText}>
-                    {c.physBase != null && physCoef != null
-                      ? `база ${formatPoints(c.physBase)} × ≈${physCoef}% → +${formatPoints(c.physBonus)} в зачёт физ-ры`
-                      : `+${formatPoints(c.physBonus ?? points)} в зачёт физ-ры`}
-                  </span>
-                </div>
-              )}
-
-              <div className={styles.opDetailBottom}>
-                {c.breakdown && (
-                  <span className={styles.breakdown}>
-                    {c.breakdown
-                      .map((b) => `${b.label} ${formatDelta(b.points)}`)
-                      .join(" · ")}
-                  </span>
-                )}
-                <span className={styles.balancePair}>
-                  {formatPoints(balanceBefore)}
-                  <ArrowRight size={12} />
-                  {formatPoints(item.balanceAfter)}
-                </span>
-                {(c.orderLink || c.eventId) && (
-                  <span className={styles.detailLinks}>
-                    {c.orderLink && (
-                      <Link
-                        to={`/profile/orders/${c.orderLink}`}
-                        className={styles.detailLink}
-                        tabIndex={isOpen ? 0 : -1}
-                      >
-                        Открыть заказ <ArrowUpRight size={12} />
-                      </Link>
-                    )}
-                    {c.eventId && (
-                      <Link
-                        to={`/event/${c.eventId}`}
-                        className={styles.detailLink}
-                        tabIndex={isOpen ? 0 : -1}
-                      >
-                        Открыть событие <ArrowUpRight size={12} />
-                      </Link>
-                    )}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </li>
   );
 };
@@ -347,8 +402,6 @@ const PointsHistory = ({
   month = "all",
   wallet = "all",
   query = "",
-  expandedIds,
-  onSetExpandedIds,
   onResetFilters,
   onStats,
 }) => {
@@ -361,14 +414,7 @@ const PointsHistory = ({
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState(null);
   const [orderDetails, setOrderDetails] = useState({}); // orderId → {status, data}
-
-  const expandedSet = useMemo(
-    () =>
-      expandedIds instanceof Set
-        ? expandedIds
-        : new Set(Array.isArray(expandedIds) ? expandedIds : []),
-    [expandedIds],
-  );
+  const [detailId, setDetailId] = useState(null);
 
   const fetchHistory = useCallback(
     async (currentPage) => {
@@ -423,9 +469,44 @@ const PointsHistory = ({
     [classified, filter, month, wallet, query],
   );
 
+  /* Модалка: выбранная операция + ленивая догрузка состава заказа. */
+  const detailItem = useMemo(
+    () => visible.find((it) => it.id === detailId) || null,
+    [visible, detailId],
+  );
+  const detailOrder = detailItem?.cls.order
+    ? orderDetails[detailItem.cls.order.id]
+    : null;
+
+  useEffect(() => {
+    if (!detailItem) return undefined;
+    const c = detailItem.cls;
+    if (
+      (c.kind === "purchase" || c.kind === "refund") &&
+      c.order &&
+      !orderDetails[c.order.id]
+    ) {
+      const id = c.order.id;
+      setOrderDetails((prev) =>
+        prev[id] ? prev : { ...prev, [id]: { status: "loading" } },
+      );
+      apiRequest(`/profile/orders/${id}`)
+        .then((data) =>
+          setOrderDetails((prev) => ({
+            ...prev,
+            [id]: { status: "ready", data },
+          })),
+        )
+        .catch(() =>
+          setOrderDetails((prev) => ({ ...prev, [id]: { status: "error" } })),
+        );
+    }
+    return undefined;
+  }, [detailItem, orderDetails]);
+
   /* Статистика наверх (тулбар PointsTab): счётчики по зоне
-   * месяц+кошелёк+поиск (без типа), месяцы для селекта (из всех
-   * загруженных), видимая строка live-региона. */
+     месяц+кошелёк+поиск (без типа), месяцы для селекта (из всех
+     загруженных), видимая строка live-региона. */
   useEffect(() => {
     const scoped = classified.filter((item) =>
       matchEntry(item, { filter: "all", month, wallet, query }),
@@ -486,56 +567,6 @@ const PointsHistory = ({
     );
     return { earned, spent, count: visible.length };
   }, [visible]);
-
-  /* Ленивая догрузка состава заказа для раскрытых покупок. */
-  const expandedKey = useMemo(
-    () => [...expandedSet].sort((a, b) => a - b).join(","),
-    [expandedSet],
-  );
-  useEffect(() => {
-    if (!expandedKey) return;
-    const need = visible.filter(
-      (it) =>
-        expandedSet.has(it.id) &&
-        (it.cls.kind === "purchase" || it.cls.kind === "refund") &&
-        it.cls.order &&
-        !orderDetails[it.cls.order.id],
-    );
-    need.forEach(async (it) => {
-      const id = it.cls.order.id;
-      setOrderDetails((prev) =>
-        prev[id] ? prev : { ...prev, [id]: { status: "loading" } },
-      );
-      try {
-        const data = await apiRequest(`/profile/orders/${id}`);
-        setOrderDetails((prev) => ({
-          ...prev,
-          [id]: { status: "ready", data },
-        }));
-      } catch {
-        setOrderDetails((prev) => ({ ...prev, [id]: { status: "error" } }));
-      }
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandedKey, visible, orderDetails]);
-
-  const expandableIds = useMemo(
-    () => visible.filter((it) => rowMode(it) === "expand").map((it) => it.id),
-    [visible],
-  );
-  const openCount = useMemo(
-    () => expandableIds.filter((id) => expandedSet.has(id)).length,
-    [expandableIds, expandedSet],
-  );
-  const allOpen =
-    expandableIds.length > 0 && openCount === expandableIds.length;
-
-  const toggleExpand = (id) => {
-    const next = new Set(expandedSet);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    onSetExpandedIds?.(next);
-  };
 
   const loadMore = () => {
     if (!loading && hasMore) {
@@ -661,24 +692,6 @@ const PointsHistory = ({
 
   return (
     <div className={styles.historyWrap}>
-      {/* Мини-тулбар раскрытия: живой счётчик + «Открыть все» (§6) */}
-      {expandableIds.length > 0 && (
-        <div className={styles.detailsBar}>
-          <span className={styles.detailsCounter} aria-live="polite">
-            Открыто деталей: {openCount} из {expandableIds.length}
-          </span>
-          <button
-            type="button"
-            className={styles.detailsBtn}
-            onClick={() =>
-              onSetExpandedIds?.(allOpen ? new Set() : new Set(expandableIds))
-            }
-          >
-            {allOpen ? "Свернуть все" : "Открыть все"}
-          </button>
-        </div>
-      )}
-
       {dayGroups.map((group, gi) => {
         const groupMonth = group.key.slice(0, 7);
         const prevMonth = gi > 0 ? dayGroups[gi - 1].key.slice(0, 7) : null;
@@ -723,12 +736,7 @@ const PointsHistory = ({
                   <OperationRow
                     key={item.id}
                     item={item}
-                    mode={rowMode(item)}
-                    isOpen={expandedSet.has(item.id)}
-                    onToggle={toggleExpand}
-                    orderDetail={
-                      item.cls.order ? orderDetails[item.cls.order.id] : null
-                    }
+                    onOpen={setDetailId}
                   />
                 ))}
               </ul>
@@ -736,6 +744,15 @@ const PointsHistory = ({
           </React.Fragment>
         );
       })}
+
+      {/* Модалка «Детали операции» */}
+      {detailItem && (
+        <OperationDetailModal
+          item={detailItem}
+          orderDetail={detailOrder}
+          onClose={() => setDetailId(null)}
+        />
+      )}
 
       {/* Pager + skeleton-строки при подгрузке (§6) */}
       {loading && !initialLoad && (

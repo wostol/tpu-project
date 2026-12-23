@@ -1,9 +1,10 @@
-/* PointsTab — саммари баланса (§4 Уровень 0) и тулбар (Уровень 1).
+/* PointsTab — компактная строка производных метрик (P0 аудита профиля)
+ * и тулбар (Уровень 1).
  *
- * Цветовая дисциплина аудита: на поверхности саммари НЕТ цветных
- * заливок — «Доступно» ink-12 (P0: зелёный уходит из вкладки), цвет
- * живёт только у дельт ленджера. Уровень-чип — единственный
- * identity-акцент (brand-tint). */
+ * Дубль-саммари УДАЛЁН (паттерн 4.3 «факт живёт один раз"): пять из
+ * шести его метрик повторяли hero-карточку над таб-баром. Осталась
+ * одна строка метрик, которых в hero нет, — цветовая дисциплина
+ * прежняя: заливок нет, акцентов нет. */
 
 .pointsTab {
   display: flex;
@@ -11,105 +12,21 @@
   gap: 16px;
 }
 
-/* ── Уровень 0: саммари ───────────────────────────────────────────── */
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 16px 24px;
-  padding: 16px 20px;
+/* ── Строка производных метрик (бывший Уровень 0) ──────────────────── */
+.derivedLine {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--r-control);
   background: var(--surface);
   border: 0.5px solid var(--hairline);
-  border-radius: var(--r-card);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--ink-11);
+  font-variant-numeric: tabular-nums;
 }
-.summaryPrimary {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 180px;
-}
-.summaryPrimaryValue {
-  font-size: 2rem; /* 32/40 по аудиту */
-  line-height: 1.25;
+.derivedStrong {
   font-weight: 700;
   color: var(--ink);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: var(--tracking-display);
-}
-.summaryPrimaryUnit {
-  font-size: var(--text-sm);
-  font-weight: 400;
-  color: var(--ink-11);
-  letter-spacing: normal;
-}
-.summaryDivider {
-  width: 0.5px;
-  align-self: stretch;
-  background: var(--hairline);
-}
-.summaryMetrics {
-  flex: 1; /* занимает остаток ширины саммари… */
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between; /* …и распределяет метрики по ней */
-  gap: 12px 20px;
-}
-.metric {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.metricLabel {
-  font-size: var(--text-xs);
-  line-height: 1.5;
-  font-weight: 700;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-  color: var(--ink-10);
-  /* длинные подписи («в зачёте физ-ры · осенний семестр 2026/2027»)
-       переносятся, а не обрезаются на узких экранах */
-  white-space: normal;
-  max-width: 32ch;
-}
-.metricValue {
-  font-size: var(--text-md);
-  line-height: 1.5;
-  font-weight: 700;
-  color: var(--ink-11);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* Уровень-чип: identity-tint + диск-ступень (§2.3: цвет уровня —
-   только заливка диска, не текст) */
-.levelChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  padding: 2px 10px;
-  border-radius: var(--r-pill);
-  background: var(--brand-tint);
-  color: var(--brand-ink);
-  font-size: var(--text-sm);
-  line-height: 20px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.levelDot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--level-color, var(--color-brand));
-  flex-shrink: 0;
-}
-.levelProgress {
-  font-size: var(--text-xs);
-  line-height: 1.4;
-  color: var(--ink-10);
-  white-space: nowrap;
 }
 
 /* ── Уровень 1: тулбар ────────────────────────────────────────────── */
@@ -335,19 +252,9 @@
   }
 }
 @media (max-width: 768px) {
-  .summary {
-    padding: 14px 16px;
-    gap: 12px 20px;
-  }
-  .summaryPrimary {
-    min-width: 0;
-    flex-basis: 100%;
-  }
-  .summaryDivider {
-    display: none;
-  }
-  .summaryMetrics {
-    gap: 10px 20px;
+  .derivedLine {
+    padding: 9px 12px;
+    font-size: var(--text-xs);
   }
   .toolbar {
     flex-direction: column;

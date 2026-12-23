@@ -1,36 +1,48 @@
 @import url("../../fonts.css");
 /* ============================================================================
-Header — редизайн «дышащей» шапки (accessibility-first), DESIGN.md §8.5.
-Все значения — на канонических токенах из src/pages/tokens.css (DESIGN.md §12).
-Шум: 7 иконок + 7 подписей = 14 акцентов. Иконки дублировали текст, поэтому
-из постоянного показа убраны. Остались честные сигналы: счётчик корзины
-(читаемый чип, а не точка) и CTA «Войти». Иконки в DOM живут только у личных
-действий — показываются на 769–1024px, где подписи физически не помещаются.
-Ритм: внутри группы — равный шаг по боксам. Пауза между группами — гибкий
-спейсер .nav-divider с линией строго по центру.
-Состояние vs действие: в шапке ровно ОДНА залитая плашка — CTA «Войти».
-Активный пункт — tinted-плашка (индикатор GSAP) + bold: состояние не
-полагается только на цвет (WCAG 1.4.1) и не спорит с CTA за вес.
-Воздух: панель 80px при целях 44px = по 18px сверху и снизу.
-В покое нет ни рамки, ни тени; линия и тень — только отклик на скролл.
-Модальность drawer: overlay затемняет И размывает фон (blur 12px).
-Фолбэки: @supports (нет blur) и prefers-reduced-transparency — scrim 0.68.
-Брейкпоинты — канон DESIGN.md §4.3: 1920 → 1280 → 1024 → 768 → 480 → 360.
-========================================================================== */
+   Header — «дышащая» шапка (accessibility-first), DESIGN.md v4.0 §8.5.
 
-/* Глобальные токены шапки (канон §12; --header-h читает и CartPage).
-   Значения 80/68 — канон; на мобиле панель 64px — часть паттерна §8.5. */
+   ========================================================================== */
+
+/* Глобальные токены шапки: высота панели + типографическая шкала.
+   На :root — потому что drawer и выпадающие панели живут в portal на body. */
 :root {
   --header-h: 80px;
   --header-h-compact: 68px;
+
+  --h-fs-base: 16px;
+  --h-lh-base: 24px;
+  --h-fs-sm: 14px;
+  --h-lh-sm: 21px;
+  --h-fs-xs: 13px;
+  --h-lh-xs: 20px;
+  --h-fs-brand: 16px;
+  --h-lh-brand: 24px;
+  --h-fs-drawer: 20px;
+  --h-lh-drawer: 28px;
 }
+
+/* Ось «крупный текст» (§7.3): +~18% ко всей шкале. Специфичность выше
+   :root, поэтому перекрывает и брейкпоинтные значения. */
+:root[data-font="large"] {
+  --h-fs-base: 18px;
+  --h-lh-base: 26px;
+  --h-fs-sm: 16px;
+  --h-lh-sm: 24px;
+  --h-fs-xs: 15px;
+  --h-lh-xs: 22px;
+  --h-fs-brand: 18px;
+  --h-lh-brand: 26px;
+  --h-fs-drawer: 22px;
+  --h-lh-drawer: 30px;
+}
+
 html {
   scroll-padding-top: calc(var(--header-h) + var(--space-md));
 }
-/* Компонент самодостаточен: не полагаемся на глобальный
-   `* { box-sizing: border-box }` — иначе max-width + padding
-   дают горизонтальный overflow. .main-nav нужно отдельно: на мобиле
-   он живёт в portal на уровне body, вне .header-скоупа */
+
+/* Компонент самодостаточен: box-sizing не полагаемся на глобальный reset.
+   .main-nav отдельно — на мобиле он в portal на уровне body. */
 .header,
 .header *,
 .header *::before,
@@ -38,10 +50,15 @@ html {
 .main-nav,
 .main-nav *,
 .main-nav *::before,
-.main-nav *::after {
+.main-nav *::after,
+.notifications-panel,
+.notifications-panel *,
+.avatar-menu,
+.avatar-menu * {
   box-sizing: border-box;
 }
-/* ---------- Skip-link (WCAG 2.4.1): первый элемент шапки ---------- */
+
+/* ---------- Skip-link (WCAG 2.4.1) ---------- */
 .skip-link {
   position: absolute;
   top: var(--space-2xs);
@@ -49,12 +66,15 @@ html {
   z-index: var(--z-raised);
   display: inline-flex;
   align-items: center;
-  min-height: 44px; /* тач-цель, §10 */
+  min-height: 44px;
   padding: var(--space-xs) var(--space-md);
   border-radius: var(--r-control);
   background: var(--color-brand);
   color: var(--color-on-brand);
-  font: 700 var(--text-sm)/1.2 var(--font-body);
+  font-family: var(--font-body);
+  font-size: var(--h-fs-base);
+  line-height: var(--h-lh-base);
+  font-weight: var(--weight-bold);
   text-decoration: none;
   white-space: nowrap;
   transform: translateY(calc(-100% - var(--space-md)));
@@ -67,22 +87,21 @@ html {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
+
 /* ---------- Панель ---------- */
 .header {
-  /* Паттерн «дышащей шапки» — §8.5. P0-4: локальные --header-bg удалены —
-     значения (light+dark) живут в tokens.css v3.1.1, иначе шапка
-     оставалась белой в тёмной теме (баг «блуждающая светлая панель»). */
   position: sticky;
   top: 0;
   z-index: var(--z-sticky-nav);
   width: 100%;
   font-family: var(--font-body);
+  /* База интерфейса 16/24 (§3.1). Всё внутри задаёт пары явно. */
+  font-size: var(--h-fs-base);
+  line-height: var(--h-lh-base);
   color: var(--brand-ink);
   background: var(--header-bg);
   -webkit-backdrop-filter: saturate(140%) blur(14px);
   backdrop-filter: saturate(140%) blur(14px);
-  /* В покое — никаких рамок и теней: воздух вместо «рамки».
-     Отклик на скролл появляется только в .is-scrolled. */
   border-bottom: 1px solid transparent;
   box-shadow: none;
   transition:
@@ -99,18 +118,17 @@ html {
   (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
 ) {
   .header {
-    /* Фолбэк без blur — из токена (в dark становится плотным тёмным) */
     background: var(--header-bg-scrolled);
   }
 }
+
 /* ---------- Контейнер ---------- */
 .header__container {
   width: 100%;
   max-width: var(--container-app);
   margin-inline: auto;
-  padding-inline: var(--space-lg); /* 32 — гаттер приложения, §4.1 */
+  padding-inline: var(--space-lg);
 }
-/* 1920+: панели 1280 мало — даём больше воздуха */
 @media (min-width: 1920px) {
   .header__container {
     max-width: var(--container-landing);
@@ -120,14 +138,15 @@ html {
 .header__inner {
   display: flex;
   align-items: center;
+  min-width: 0;
   min-height: var(--header-h);
-  /* min-height — часть канонизированного паттерна §8.5 (высота «дышит») */
   transition: min-height var(--dur-short) var(--ease-out);
 }
 .header.is-scrolled .header__inner {
   min-height: var(--header-h-compact);
 }
-/* ---------- Бренд: одна строка, без микротипографики ---------- */
+
+/* ---------- Бренд ---------- */
 .brand {
   position: relative;
   display: inline-flex;
@@ -137,8 +156,6 @@ html {
   text-decoration: none;
   border-radius: var(--r-control);
 }
-/* Расширение тач-области до 44px в компактных зонах, где лого 34–40px:
-   невидимая полоса-псевдоэлемент (паттерн hit-area, web-design-guidelines) */
 .brand::before {
   content: "";
   position: absolute;
@@ -152,23 +169,11 @@ html {
   width: 44px;
   height: 44px;
   object-fit: contain;
-  /* Сжатие при скролле — через transform (масштаб), не width/height
-     (DESIGN.md §6.2: только transform и opacity). 44 → 40 = scale(.9091). */
   transform-origin: left center;
   transition: transform var(--dur-short) var(--ease-out);
 }
 .header.is-scrolled .brand__logo {
   transform: scale(0.9091);
-}
-.brand__title {
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-label);
-  line-height: 1;
-  /* текст — роль чернил бренда: в dark --color-brand — это заливка #1d5f9a
-     на тёмной шапке (2.5:1). --brand-ink в light = #003466 — без изменений. */
-  color: var(--brand-ink);
-  white-space: nowrap;
 }
 .brand__text {
   display: flex;
@@ -176,16 +181,20 @@ html {
   gap: var(--space-2xs);
   min-width: 0;
 }
-/* Аудит §4.1: подзаголовок «Программа лояльности» — как в drawer,
- теперь и на десктопе. */
+.brand__title {
+  font-size: var(--h-fs-brand);
+  line-height: var(--h-lh-brand);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-label);
+  color: var(--brand-ink);
+  white-space: nowrap;
+}
 .brand__subtitle {
-  font-size: var(--text-xs);
+  font-size: var(--h-fs-xs);
+  line-height: var(--h-lh-xs);
   font-weight: var(--weight-regular);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
-  /* 1.35: при line-height:1 + overflow:hidden глифы Кириллицы с бревисом
-     (Й) подрезались краем строки. */
-  line-height: 1.35;
   color: var(--color-ink-2);
   white-space: nowrap;
   overflow: hidden;
@@ -195,6 +204,7 @@ html {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
+
 /* ---------- Навигация ---------- */
 .main-nav {
   display: flex;
@@ -202,19 +212,20 @@ html {
   flex: 1 1 auto;
   margin-left: var(--space-lg);
   min-width: 0;
+  /* Drawer живёт в portal вне .header — базу задаём и здесь. */
+  font-family: var(--font-body);
+  font-size: var(--h-fs-base);
+  line-height: var(--h-lh-base);
 }
 .nav-group {
-  position: relative !important; /* защита от `position: static !important` в легаси-CSS */
+  position: relative !important; /* защита от легаси position:static !important */
   display: flex;
   align-items: center;
-  gap: var(--space-xs); /* единый шаг внутри группы по боксам .pill */
+  gap: var(--space-xs);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-/* Пауза между группами: гибкий спейсер съедает свободное место,
-   а линия рендерится его ::before строго по центру паузы —
-   равный воздух с обеих сторон вместо прилипшей к кластеру линии */
 .nav-divider {
   flex: 1 1 auto;
   min-width: var(--space-lg);
@@ -234,8 +245,6 @@ html {
 .nav-group__item {
   display: flex;
 }
-/* Плашка-индикатор (GSAP). Tinted, без тени: залитая плашка
-   дублировала CTA «Войти» и собирала близнецов. */
 .nav-indicator {
   position: absolute;
   left: 0;
@@ -251,6 +260,7 @@ html {
   list-style: none;
   display: block;
 }
+
 /* ---------- Pill ---------- */
 .pill {
   position: relative;
@@ -258,7 +268,7 @@ html {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 44px; /* минимальная цель по WCAG 2.5.8 */
+  height: 44px;
   min-width: 44px;
   padding: 0 var(--space-md);
   gap: var(--space-xs);
@@ -266,8 +276,10 @@ html {
   border-radius: var(--r-pill);
   background: transparent;
   color: var(--brand-ink);
-  font: inherit;
-  font-size: var(--text-sm);
+  font-family: inherit;
+  /* 16/24 regular: вес 400 законен только от 16px (§3.1). */
+  font-size: var(--h-fs-base);
+  line-height: var(--h-lh-base);
   font-weight: var(--weight-regular);
   cursor: pointer;
   text-decoration: none;
@@ -281,24 +293,19 @@ html {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
-/* Нажатие (§8.1): лёгкий сдвиг вниз */
 .pill:active {
   transform: translateY(1px);
 }
-/* Активный пункт: tinted-плашка (индикатор) + bold. */
 .pill.is-active {
   color: var(--brand-ink);
   font-weight: var(--weight-bold);
 }
-/* CTA «Войти» — ЕДИНСТВЕННАЯ залитая плашка в шапке */
 .pill--cta {
   background: var(--color-brand);
   color: var(--color-on-brand);
   font-weight: var(--weight-bold);
   text-decoration: none;
 }
-/* Иконки по умолчанию скрыты: подпись всегда с собой.
-   Показываются только у actions на 769–1024px (см. media). */
 .pill__icon {
   display: none;
 }
@@ -312,8 +319,7 @@ html {
   display: inline-block;
   white-space: nowrap;
 }
-/* Счётчик корзины — читаемый чип с реальной цифрой (не микро-точка).
-   Фон --color-accent-text (#0E7A2A): белый текст проходит WCAG AA (§8.4). */
+/* Счётчик — читаемый чип с цифрой; фон --color-accent-text держит белый. */
 .pill__badge {
   display: inline-flex;
   align-items: center;
@@ -321,14 +327,13 @@ html {
   min-width: 20px;
   height: 20px;
   padding: 0 var(--space-2xs);
-  box-sizing: border-box;
   border-radius: var(--r-pill);
   background: var(--color-accent-text);
   color: var(--color-on-brand);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
+  font-size: var(--h-fs-xs);
   line-height: 1;
-  font-variant-numeric: tabular-nums; /* §9: числа — tabular */
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
   pointer-events: none;
   animation: badge-pop var(--dur-short) var(--ease-out);
 }
@@ -342,8 +347,7 @@ html {
     opacity: 1;
   }
 }
-/* Hover только для устройств с курсором: на тач-устройствах
-   :hover «залипает» после тапа */
+
 @media (hover: hover) {
   .pill:hover:not(.is-active):not(.pill--cta) {
     background: var(--color-tint-brand);
@@ -358,9 +362,10 @@ html {
     background: var(--color-tint-brand);
   }
 }
+
 /* ---------- Бургер ---------- */
 .burger {
-  display: none; /* скрыт на десктопе */
+  display: none;
   position: relative;
   width: 44px;
   height: 44px;
@@ -374,7 +379,7 @@ html {
 }
 .burger__line {
   position: absolute;
-  left: 10px; /* (44 − 24) / 2 — геометрическое центрирование линий */
+  left: 10px;
   width: 24px;
   height: 2px;
   border-radius: var(--r-tight);
@@ -406,14 +411,11 @@ html {
   outline-offset: 2px;
   border-radius: var(--r-control);
 }
-/* ---------- Мобильный быстрый кластер: [колокол][корзина] в баре ------
-   Раньше колокол и корзина жили в drawer: бейдж уведомлений был не
-   виден, пока меню закрыто. Теперь — компактные иконки прямо в баре
-   (44px, бейджи на углу), при открытом drawer гасятся через inert. */
+
+/* ---------- Мобильный быстрый кластер ---------- */
 .header-quick {
   display: none;
 }
-
 @media (max-width: 768px) {
   .header-quick {
     display: flex;
@@ -437,18 +439,15 @@ html {
     width: 22px;
     height: 22px;
   }
-  /* Счётчик на углу 44px-цели: у корзины и у колокола бейдж — прямой
-     ребёнок .pill, якорится к углу самой кнопки (единообразно). */
   .header-quick .pill__badge {
     position: absolute;
-    top: 1px;
-    right: 1px;
-    min-width: 18px;
-    height: 18px;
+    top: 0;
+    right: 0;
+    min-width: 20px;
+    height: 20px;
     padding: 0 var(--space-2xs);
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); /* функциональный ореол читаемости */
+    box-shadow: 0 0 0 2px var(--surface-panel);
   }
-  /* Бургер больше не «отталкивается» сам — его отталкивает кластер */
   .burger {
     margin-left: 0;
   }
@@ -458,18 +457,13 @@ html {
 .menu-overlay {
   position: fixed;
   inset: 0;
-  /* Scrim держим достаточно плотным, чтобы при отключённом blur
-     модальность сохранялась одним затемнением (§8.6) */
   background: rgba(0, 22, 46, 0.45);
-  /* Blur — визуальное усиление модальности ПОВЕРХ inert/focus-trap.
-     GSAP анимирует только opacity элемента: blur гаснет вместе с ней. */
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   opacity: 0;
   visibility: hidden;
   z-index: var(--z-modal);
 }
-/* Нет поддержки backdrop-filter — усиливаем scrim */
 @supports not (
   (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
 ) {
@@ -480,8 +474,6 @@ html {
     background: var(--surface-panel);
   }
 }
-/* Пользователь просил меньше прозрачности (macOS/Windows) —
-   убираем blur везде, модальность и читаемость держит плотный фон */
 @media (prefers-reduced-transparency: reduce) {
   .header {
     -webkit-backdrop-filter: none;
@@ -499,7 +491,6 @@ html {
     background: var(--surface-panel);
   }
 }
-/* Шапка drawer (брендблок + крестик) видна только в мобильном меню */
 .drawer-head,
 .drawer-brand {
   display: none;
@@ -510,10 +501,11 @@ html {
   height: 0;
   overflow: hidden;
 }
-/* ---------- ≤1280px: плотнее, но без потери воздуха ---------- */
+
+/* ---------- ≤1280px: плотнее, кегль базы не теряем ---------- */
 @media (max-width: 1280px) {
   .header__container {
-    padding-inline: var(--space-lg); /* 24 — гаттер приложения, §4.1 */
+    padding-inline: var(--space-lg);
   }
   .main-nav {
     margin-left: var(--space-md);
@@ -523,47 +515,36 @@ html {
   }
   .pill {
     padding: 0 var(--space-sm);
-    font-size: var(--text-sm);
-  }
-  .brand__title {
-    font-size: var(--text-sm);
   }
 }
+
 /* ---------- 769–1024px: компактная зона десктопа ----------
-Иконка без дублирующего текста снова несёт смысл; подписи возвращаются
-в tooltip под целью. Бренд компактен (13px + логотип 36px), разделитель
-паузы скрыт — навигация гарантированно помещается даже с широкими
-шрифтами. Раньше это делала отдельная зона 769–900px — сведена сюда,
-чтобы не плодить брейкпоинты вне канона (§4.3). */
+   Правый кластер — иконки 44px с tooltip. Бренд сворачивается до логотипа:
+   при базе 16px строка «лого + имя + подзаголовок + 4 текстовых пункта +
+   4 иконки» физически не помещается в 769px. Полное имя — в drawer. */
 @media (max-width: 1024px) and (min-width: 769px) {
   .header__container {
-    padding-inline: 20px; /* гаттер приложения на планшетах, §4.1 */
+    padding-inline: 20px;
   }
   .main-nav {
     margin-left: var(--space-sm);
   }
   .pill {
     padding: 0 var(--space-sm);
-    font-size: var(--text-sm);
   }
-  .brand__title {
-    font-size: var(--text-xs);
-  }
-  /* Компактная зона: подзаголовок не помещается — он вернётся на мобиле и
-     широком десктопе, полный блок всегда живёт в drawer. */
-  .brand__subtitle {
+  .brand__text {
     display: none;
   }
   .brand__logo {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
   }
   .nav-divider::before {
     display: none;
   }
   .nav-divider {
-    min-width: var(--space-md);
-    margin-inline: var(--space-xs);
+    min-width: var(--space-sm);
+    margin-inline: var(--space-2xs);
   }
   .nav-group--actions .pill {
     width: 44px;
@@ -579,20 +560,18 @@ html {
     width: 22px;
     height: 22px;
   }
-  /* Чип превращается в компактный счётчик на углу цели */
   .nav-group--actions .pill__badge {
     position: absolute;
-    top: 1px;
-    right: 1px;
-    min-width: 18px;
-    height: 18px;
+    top: 0;
+    right: 0;
+    min-width: 20px;
+    height: 20px;
     padding: 0 var(--space-2xs);
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+    box-shadow: 0 0 0 2px var(--surface-panel);
   }
 }
-/* Tooltip только для мыши/клавиатуры — во всём десктопном режиме иконок
-   правого кластера. Открывается ПОД целью (шапка прижата к верху
-   viewport — над целью подсказку обрезало бы экраном). */
+
+/* Tooltip под целью — только мышь/клавиатура, десктопный режим иконок */
 @media (min-width: 769px) and (hover: hover) {
   .nav-group--actions .pill::after {
     content: attr(data-tip);
@@ -602,7 +581,8 @@ html {
     padding: var(--space-xs) var(--space-sm);
     background: var(--color-brand);
     color: var(--color-on-brand);
-    font-size: var(--text-xs);
+    font-size: var(--h-fs-xs);
+    line-height: var(--h-lh-xs);
     font-weight: var(--weight-regular);
     border-radius: var(--r-control);
     white-space: nowrap;
@@ -642,11 +622,14 @@ html {
     visibility: visible;
     transform: translateX(-50%) translateY(0);
   }
+  .nav-group--actions .pill.is-open::after,
+  .nav-group--actions .pill.is-open::before {
+    opacity: 0;
+    visibility: hidden;
+  }
 }
-/* ---------- ≥1025px: правый кластер — ТОЛЬКО иконки (аудит §3) ----------
-   «Мои мероприятия» и «Профиль» свёрнуты в меню аватара, поэтому
-   подписи у колокола/корзины/аватара больше не нужны и на широких
-   экранах: шапка = 4 текстовые страницы + иконки. */
+
+/* ---------- ≥1025px: правый кластер — только иконки ---------- */
 @media (min-width: 1025px) {
   .nav-group--actions .pill {
     width: 44px;
@@ -664,36 +647,43 @@ html {
   }
   .nav-group--actions .pill__badge {
     position: absolute;
-    top: 1px;
-    right: 1px;
-    min-width: 18px;
-    height: 18px;
+    top: 0;
+    right: 0;
+    min-width: 20px;
+    height: 20px;
     padding: 0 var(--space-2xs);
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+    box-shadow: 0 0 0 2px var(--surface-panel);
   }
 }
-/* ---------- ≤768px: бургер + drawer ---------- */
+
+/* ---------- ≤768px: бургер + drawer, пол кегля 15px ---------- */
 @media (max-width: 768px) {
   :root {
     --header-h: 64px;
-    --header-h-compact: 64px; /* на мобиле панель не сжимается при скролле */
+    --header-h-compact: 64px;
+    /* §3.3 phone: secondary и meta поднимаются до пола 15/24.
+       База 16/24 сохраняется — тач-строки и поля не мельчают. */
+    --h-fs-sm: 15px;
+    --h-lh-sm: 24px;
+    --h-fs-xs: 15px;
+    --h-lh-xs: 24px;
+    --h-fs-brand: 16px;
+    --h-lh-brand: 24px;
+    --h-fs-drawer: 20px;
+    --h-lh-drawer: 28px;
   }
   .header__container {
-    padding-inline: var(--space-md); /* 16 — гаттер ≤40rem, §4.1 */
+    padding-inline: var(--space-md);
   }
-  /* Slim-бар (баг-репорт по мобиле): строка шапки гарантированно
-     помещается в экран без горизонтального скролла. Ряд — flex с
-     min-width: 0; бренд садится (flex-shrink), длинная подпись
-     усекается многоточием, иконки фиксированы 44px и не сжимаются.
-     overflow-x: clip — страховка: ничто (в т.ч. бейджи на углах целей)
-     не порождает прокрутку страницы вбок. */
   .header__inner {
-    min-width: 0;
     overflow-x: clip;
   }
   .brand {
     flex: 0 1 auto;
     min-width: 0;
+  }
+  .brand__text {
+    display: flex;
   }
   .brand__title {
     min-width: 0;
@@ -708,9 +698,6 @@ html {
   .brand__logo {
     width: 40px;
     height: 40px;
-  }
-  .brand__title {
-    font-size: var(--text-sm);
   }
   .main-nav {
     position: fixed;
@@ -730,13 +717,10 @@ html {
     backdrop-filter: blur(18px);
     box-shadow: var(--shadow-overlay);
     overflow-y: auto;
-    overscroll-behavior: contain; /* свайп внутри drawer не тянет страницу */
+    overscroll-behavior: contain;
     visibility: hidden;
     z-index: var(--z-modal);
   }
-  /* Шапка drawer: брендблок + крестик. Панель перекрывает бургер в правом
-     верхнем углу, поэтому кнопка закрытия живёт внутри самой панели —
-     ровно на том месте, где был бургер */
   .drawer-head {
     display: flex;
     align-items: center;
@@ -745,7 +729,6 @@ html {
     padding: var(--space-3xs) 0 var(--space-sm);
     margin-bottom: var(--space-xs);
   }
-  /* Полный брендблок — читаемо, на белом, без микрокегля */
   .drawer-brand {
     display: flex;
     align-items: center;
@@ -790,18 +773,18 @@ html {
     min-width: 0;
   }
   .drawer-brand__title {
-    font-size: var(--text-md);
+    font-size: var(--h-fs-drawer);
+    line-height: var(--h-lh-drawer);
     font-weight: var(--weight-bold);
     letter-spacing: var(--tracking-label);
-    line-height: 1;
     color: var(--brand-ink);
   }
   .drawer-brand__subtitle {
-    font-size: var(--text-xs);
+    font-size: var(--h-fs-xs);
+    line-height: var(--h-lh-xs);
     font-weight: var(--weight-regular);
     letter-spacing: var(--tracking-label);
     text-transform: uppercase;
-    line-height: 1;
     color: var(--color-ink-2);
   }
   .nav-group {
@@ -811,59 +794,48 @@ html {
     width: 100%;
   }
   .nav-group--main {
-    margin-bottom: var(--space-xs); /* минимальный зазор перед прижатым низом */
+    margin-bottom: var(--space-xs);
   }
   .nav-divider {
     display: none;
   }
-  /* Личные действия + CTA прижаты к низу панели: пустой хвост
-     превращается в осмысленный воздух между разделами */
   .nav-group--actions {
     order: 2;
     margin-left: 0;
     margin-top: auto;
     padding-top: var(--space-sm);
-    border-top: 1px solid var(--color-rule);
+    border-top: var(--rule-hair) solid var(--color-rule);
   }
-  /* Личное меню (аудит): на десктопе свёрнуто в аватар, в drawer
-     развёрнуто списком над личными действиями. Колокол и корзина
-     переехали в бар шапки — панель короче, скролл не нужен. */
   .nav-group--personal {
     order: 1;
     margin-top: var(--space-xs);
     padding-top: var(--space-sm);
-    border-top: 1px solid var(--color-rule);
+    border-top: var(--rule-hair) solid var(--color-rule);
   }
   .nav-indicator {
     display: none;
   }
-  /* Скоуп .main-nav (drawer): правило выравнивания списков меню НЕ должно
-     задевать пилюли быстрого кластера .header-quick (корзина/колокол).
-     Баг-репорт по мобиле: нескоупленный .pill { justify-content:
-     flex-start } прижимал иконки этих 44px-целей к левому краю —
-     центрирование для bar-пилюль остаётся из базового .pill. */
+  /* Скоуп drawer: выравнивание строк не задевает пилюли header-quick. */
   .main-nav .pill {
     width: 100%;
     height: 44px;
     justify-content: flex-start;
     padding: 0 var(--space-sm);
-    font-size: var(--text-sm);
+    font-size: var(--h-fs-base);
+    line-height: var(--h-lh-base);
   }
-  /* Активный в drawer: тот же язык, что на десктопе — tinted + weight.
-     Залитой плашки нет: CTA «Войти» — единственная заливка. */
   .pill.is-active {
     background: var(--color-tint-brand-strong);
   }
   .nav-group--actions .pill--cta {
     justify-content: center;
   }
-  /* Бейджи-цифры в строках drawer прижимаются вправо (в потоке);
-     у bar-пилюль бейдж абсолютный — правило их не трогает. */
   .main-nav .pill__badge {
     margin-left: auto;
   }
 }
-/* ---------- ≤480px: текстовые подписи в баре убраны — только логотип ---------- */
+
+/* ---------- ≤480px ---------- */
 @media (max-width: 480px) {
   .header__container {
     padding-inline: var(--space-sm);
@@ -871,13 +843,7 @@ html {
   .main-nav {
     width: min(90vw, 380px);
   }
-  /* Полное имя клуба уже не помещается без скролла — оставляем один
-     логотип: слот 40px + три иконки 44px входят даже в 320px. Полное
-     имя по-прежнему живёт в шапке drawer. */
-  .brand__title {
-    display: none;
-  }
-  .brand__subtitle {
+  .brand__text {
     display: none;
   }
   .brand__logo {
@@ -889,12 +855,12 @@ html {
     height: 38px;
   }
 }
+
 /* ---------- ≤360px ---------- */
 @media (max-width: 360px) {
   .header__container {
     padding-inline: var(--space-sm);
   }
-  /* На самых узких экранах drawer занимает всю ширину */
   .main-nav {
     width: 100%;
   }
@@ -909,6 +875,7 @@ html {
     gap: var(--space-3xs);
   }
 }
+
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   .header,
@@ -923,44 +890,40 @@ html {
   .pill__badge {
     animation: none;
   }
+  .notifications-panel,
+  .avatar-menu {
+    animation: none;
+  }
 }
 
-/* ─── Р3 (F-132): колокольчик уведомлений ──────────────────────────── */
-
-/* Кнопка наследует pill: единственное отличие — колокол всегда с иконкой
-   (без неё бейдж непрочитанных «висит в воздухе»).
-   Бейдж — ПРЯМОЙ ребёнок .pill (как у корзины): якорится к 44px-цели
-   (position: relative у .pill), а не к 22px-иконке. Раньше бейдж лежал
-   внутри position:relative-иконки — на мобиле он позиционировался от
-   её угла и перекрывал собой колокол. Позицию угла дают скоуп-правила
-   .nav-group--actions (769+/1025+) и .header-quick (≤768) ниже. */
+/* ─── Колокольчик уведомлений ───────────────────────────────────────── */
 .notifications-bell .pill__icon {
   display: inline-flex;
 }
-
 .notifications-bell.is-open,
 .avatar-btn.is-open {
   background: var(--color-tint-brand-strong);
   border-radius: var(--r-pill);
 }
 
-/* Панель — portal в body, позицию задаёт JS по кнопке.
-   Панель живёт выше sticky-шапки, поэтому --z-modal (лестница §7). */
+/* Панель — portal в body: базу кегля задаём на самом узле. */
 .notifications-panel {
   position: fixed;
   width: min(360px, calc(100vw - 24px));
   max-height: min(520px, calc(100vh - 90px));
   display: flex;
   flex-direction: column;
+  font-family: var(--font-body);
+  font-size: var(--h-fs-base);
+  line-height: var(--h-lh-base);
   background: var(--color-paper);
   border-radius: var(--r-panel);
-  border: 1px solid var(--color-rule);
+  border: var(--rule-hair) solid var(--color-rule);
   box-shadow: var(--shadow-raised);
   z-index: var(--z-modal);
   overflow: hidden;
   animation: notifications-panel-in var(--dur-short) var(--ease-out);
 }
-
 @keyframes notifications-panel-in {
   from {
     opacity: 0;
@@ -971,27 +934,27 @@ html {
     transform: translateY(0);
   }
 }
-
 .notifications-panel__head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: var(--space-sm) var(--space-md);
-  border-bottom: 1px solid var(--color-rule);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
 }
-
 .notifications-panel__title {
+  font-size: var(--h-fs-base);
+  line-height: var(--h-lh-base);
   font-weight: var(--weight-bold);
-  font-size: var(--text-md);
   color: var(--brand-ink);
 }
-
 .notifications-panel__read-all {
   border: 0;
   background: transparent;
   color: var(--brand-ink);
-  font: inherit;
-  font-size: var(--text-xs);
+  font-family: inherit;
+  font-size: var(--h-fs-xs);
+  line-height: var(--h-lh-xs);
   font-weight: var(--weight-bold);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1000,31 +963,39 @@ html {
   border-radius: var(--r-control);
   transition: background-color var(--dur-short) var(--ease-out);
 }
-
-.notifications-panel__read-all:hover {
-  background: var(--color-tint-brand);
-}
-
 .notifications-panel__read-all:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
-
 .notifications-panel__list {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-xs);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-rule-strong) transparent;
 }
-
+.notifications-panel__list::-webkit-scrollbar {
+  width: 8px;
+}
+.notifications-panel__list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.notifications-panel__list::-webkit-scrollbar-thumb {
+  background: var(--color-rule-strong);
+  border-radius: var(--r-pill);
+}
 .notifications-panel__hint {
   margin: 0;
   padding: var(--space-lg) var(--space-md);
   color: var(--color-ink-2);
-  font-size: var(--text-sm);
-  line-height: 1.5;
+  font-size: var(--h-fs-sm);
+  line-height: var(--h-lh-sm);
   text-align: center;
 }
-
 .notifications-panel__item {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--space-sm);
@@ -1032,184 +1003,35 @@ html {
   text-align: left;
   border: 0;
   background: transparent;
-  font: inherit;
+  font-family: inherit;
   padding: var(--space-sm);
-  /* концентрический радиус: панель --r-panel 16 − паддинг списка 8 = 8 */
   border-radius: var(--r-control);
   cursor: pointer;
   transition: background-color var(--dur-short) var(--ease-out);
 }
-
 .notifications-panel__item:active {
   background: var(--color-tint-brand-strong);
 }
-
-.notifications-panel__item:hover {
-  background: var(--color-tint-brand);
-}
-
 .notifications-panel__item.is-unread {
   background: var(--color-tint-brand-strong);
 }
-
-.notifications-panel__item.is-unread:hover {
-  background: color-mix(in srgb, var(--color-brand) 14%, transparent);
-}
-
-.notifications-panel__dot {
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  margin-top: var(--space-xs);
-  border-radius: 50%;
-  background: transparent;
-}
-
-.notifications-panel__item.is-unread .notifications-panel__dot {
-  background: var(--color-accent-text);
-}
-
-.notifications-panel__text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3xs);
-  min-width: 0;
-}
-
-.notifications-panel__item-title {
-  font-weight: var(--weight-bold);
-  font-size: var(--text-sm);
-  color: var(--color-ink);
-}
-
-.notifications-panel__message {
-  font-size: var(--text-xs);
-  color: var(--color-ink-2);
-  line-height: 1.45;
-}
-
-.notifications-panel__time {
-  font-size: var(--text-xs);
-  color: var(--color-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ─── Аудит §3: меню аватара (правый кластер шапки) ───────────────────── */
-
-/* Кнопка-аватар: круг с инициалами внутри pill-цели 44×44. */
-.avatar-btn .avatar-btn__circle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: var(--color-brand);
-  color: var(--color-on-brand);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-  user-select: none;
-}
-
-.avatar-btn .avatar-btn__circle svg {
-  width: 18px;
-  height: 18px;
-}
-
-/* Панель меню — portal в body, позицию задаёт JS по кнопке. */
-.avatar-menu {
-  position: fixed;
-  width: min(224px, calc(100vw - 24px));
-  display: flex;
-  flex-direction: column;
-  background: var(--color-paper);
-  border-radius: var(--r-panel);
-  border: 1px solid var(--color-rule);
-  box-shadow: var(--shadow-raised);
-  z-index: var(--z-modal);
-  overflow: hidden;
-  animation: notifications-panel-in var(--dur-short) var(--ease-out);
-}
-
-.avatar-menu__head {
-  padding: var(--space-sm) var(--space-md) var(--space-xs);
-  border-bottom: 1px solid var(--color-rule);
-}
-
-.avatar-menu__name {
-  display: block;
-  font-weight: var(--weight-bold);
-  font-size: var(--text-sm);
-  color: var(--color-ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.avatar-menu__list {
-  padding: var(--space-xs);
-}
-
-.avatar-menu__item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  width: 100%;
-  text-align: left;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
-  color: var(--color-ink);
-  padding: var(--space-sm); /* строка меню = тач-цель 44px */
-  border-radius: var(--r-control);
-  cursor: pointer;
-  transition: background-color var(--dur-short) var(--ease-out);
-}
-
-.avatar-menu__item:hover {
-  background: var(--color-tint-brand);
-}
-
-.avatar-menu__item:focus-visible {
+.notifications-panel__item:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
-
-.avatar-menu__icon {
-  width: 20px;
-  height: 20px;
-  color: var(--color-ink-2);
+.notifications-panel__dot {
+  position: absolute;
+  top: var(--space-sm);
+  right: var(--space-sm);
   flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: transparent;
 }
-
-.avatar-menu__divider {
-  height: 1px;
-  margin: var(--space-xs) var(--space-sm);
-  background: var(--color-rule);
+.notifications-panel__item.is-unread .notifications-panel__dot {
+  background: var(--color-accent-text);
 }
-
-.avatar-menu__item--danger {
-  color: var(--color-danger);
-}
-
-.avatar-menu__item--danger .avatar-menu__icon {
-  color: var(--color-danger);
-}
-
-.avatar-menu__item--danger:hover {
-  background: var(--color-danger-bg);
-}
-
-/* «Выйти» в мобильном drawer — тот же pill, спокойный красный. */
-.pill--logout:hover {
-  background: var(--color-danger-bg);
-  color: var(--color-danger);
-}
-
-/* ─── Аудит §3: панель уведомлений — иконки типов, футер, пустое состояние ── */
-
 .notifications-panel__kind {
   flex-shrink: 0;
   display: flex;
@@ -1220,15 +1042,29 @@ html {
   border-radius: var(--r-control);
   background: var(--color-paper-2);
 }
-
-.notifications-panel__chevron {
-  flex-shrink: 0;
-  align-self: center;
-  margin-left: auto;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
+.notifications-panel__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  min-width: 0;
 }
-
+.notifications-panel__item-title {
+  font-size: var(--h-fs-sm);
+  line-height: var(--h-lh-sm);
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+.notifications-panel__message {
+  font-size: var(--h-fs-xs);
+  line-height: var(--h-lh-xs);
+  color: var(--color-ink-2);
+}
+.notifications-panel__time {
+  font-size: var(--h-fs-xs);
+  line-height: var(--h-lh-xs);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
 .notifications-panel__empty {
   display: flex;
   flex-direction: column;
@@ -1237,55 +1073,200 @@ html {
   padding: var(--space-lg) var(--space-md);
   text-align: center;
 }
-
 .notifications-panel__empty-title {
+  font-size: var(--h-fs-sm);
+  line-height: var(--h-lh-sm);
   font-weight: var(--weight-bold);
-  font-size: var(--text-sm);
   color: var(--color-ink);
 }
-
 .notifications-panel__empty-hint {
-  font-size: var(--text-xs);
-  line-height: 1.45;
+  font-size: var(--h-fs-xs);
+  line-height: var(--h-lh-xs);
   color: var(--color-ink-2);
 }
-
 .notifications-panel__footer {
+  flex: none;
   padding: var(--space-sm) var(--space-md);
-  border-top: 1px solid var(--color-rule);
+  border-top: var(--rule-hair) solid var(--color-rule);
   text-align: right;
 }
-
 .notifications-panel__footer .notifications-panel__read-all {
   padding: var(--space-2xs) var(--space-sm);
 }
 
-/* Точка непрочитанности — в правом верхнем углу строки (аудит §3). */
-.notifications-panel__item {
-  position: relative;
+/* ─── Меню аватара ──────────────────────────────────────────────────── */
+.avatar-btn .avatar-btn__circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font-size: var(--h-fs-xs);
+  line-height: 1;
+  font-weight: var(--weight-bold);
+  user-select: none;
 }
-
-.notifications-panel__item .notifications-panel__dot {
-  position: absolute;
-  top: var(--space-sm);
-  right: var(--space-sm);
-  margin: 0;
+.avatar-btn .avatar-btn__circle svg {
+  width: 18px;
+  height: 18px;
 }
-
-/* Видимый фокус строк уведомлений (клавиатура, аудит §3). */
-.notifications-panel__item:focus-visible {
+.avatar-menu {
+  position: fixed;
+  width: min(248px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-body);
+  font-size: var(--h-fs-base);
+  line-height: var(--h-lh-base);
+  background: var(--color-paper);
+  border-radius: var(--r-panel);
+  border: var(--rule-hair) solid var(--color-rule);
+  box-shadow: var(--shadow-raised);
+  z-index: var(--z-modal);
+  overflow: hidden;
+  animation: notifications-panel-in var(--dur-short) var(--ease-out);
+}
+.avatar-menu__head {
+  flex: none;
+  padding: var(--space-sm) var(--space-md) var(--space-xs);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+.avatar-menu__name {
+  display: block;
+  font-size: var(--h-fs-base);
+  line-height: var(--h-lh-base);
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.avatar-menu__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-xs);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-rule-strong) transparent;
+}
+.avatar-menu__list::-webkit-scrollbar {
+  width: 8px;
+}
+.avatar-menu__list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.avatar-menu__list::-webkit-scrollbar-thumb {
+  background: var(--color-rule-strong);
+  border-radius: var(--r-pill);
+}
+.avatar-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--h-fs-base);
+  line-height: var(--h-lh-base);
+  font-weight: var(--weight-regular);
+  color: var(--color-ink);
+  padding: var(--space-sm);
+  border-radius: var(--r-control);
+  cursor: pointer;
+  transition: background-color var(--dur-short) var(--ease-out);
+}
+.avatar-menu__item:active {
+  background: var(--color-tint-brand-strong);
+}
+.avatar-menu__item:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
+.avatar-menu__icon {
+  width: 20px;
+  height: 20px;
+  color: var(--color-ink-2);
+  flex-shrink: 0;
+}
+.avatar-menu__divider {
+  height: var(--rule-hair);
+  margin: var(--space-xs) var(--space-sm);
+  background: var(--color-rule);
+}
+.avatar-menu__item--danger {
+  color: var(--color-danger);
+}
+.avatar-menu__item--danger .avatar-menu__icon {
+  color: var(--color-danger);
+}
 
-/* ─── Мобильная ревизия: панель уведомлений ПОД ШАПКОЙ ──────────────────
-   Раньше dropdown позиционировался JS-инлайном под кнопкой, которая на
-   мобиле лежала ВНУТРИ drawer: панель обрезалась и толкала список.
-   Решение (баг-репорт по мобиле): на ≤768px панель — полноширинная
-   «шторка», прижатая к НИЖНЕЙ кромке шапки (top: --header-h, левый и
-   правый край в 0), max-height ~70vh; прокрутка — ВНУТРИ списка
-   (.notifications-panel__list). Класс ставит NotificationsBell,
-   инлайн-позиция на мобиле не задаётся. */
+/* Аудит профиля (P1): футер «Смотреть все» — путь из колокольчика
+   в центр уведомлений на вкладке профиля. */
+.notifications-panel__footer-hint {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.notifications-panel__view-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--brand-ink);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+  padding: var(--space-2xs) var(--space-xs);
+  border-radius: var(--r-control);
+  text-decoration: none;
+  transition: background-color var(--dur-short) var(--ease-out);
+}
+
+.notifications-panel__view-all:hover {
+  background: var(--color-tint-brand);
+}
+
+.notifications-panel__view-all:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .notifications-panel__item:hover {
+    background: var(--color-tint-brand);
+  }
+  .notifications-panel__item.is-unread:hover {
+    background: color-mix(in srgb, var(--color-brand) 14%, transparent);
+  }
+  .notifications-panel__read-all:hover {
+    background: var(--color-tint-brand);
+  }
+  .avatar-menu__item:hover {
+    background: var(--color-tint-brand);
+  }
+  .avatar-menu__item--danger:hover {
+    background: var(--color-danger-bg);
+  }
+  .pill--logout:hover {
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+  }
+  .notifications-panel__list::-webkit-scrollbar-thumb:hover,
+  .avatar-menu__list::-webkit-scrollbar-thumb:hover {
+    background: var(--color-muted);
+  }
+}
+
+/* ─── Мобильная ревизия: панели ПОД ШАПКОЙ ─────────────────────────── */
 @media (max-width: 768px) {
   .notifications-panel--mobile {
     position: fixed;
@@ -1296,27 +1277,14 @@ html {
     width: auto;
     max-width: none;
     max-height: min(70vh, calc(100vh - var(--header-h)));
+    max-height: min(70dvh, calc(100dvh - var(--header-h)));
     border-radius: 0 0 var(--r-panel) var(--r-panel);
-    border-top: 1px solid var(--color-rule);
+    border-top: var(--rule-hair) solid var(--color-rule);
     animation: notifications-panel-in var(--dur-short) var(--ease-out);
   }
-
-  /* Список — единственный скроллер панели: голова и футер («Прочитать
-     все») всегда на виду. */
-  .notifications-panel__list {
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: none;
-  }
-
-  .notifications-panel__item {
+  .notifications-panel--mobile .notifications-panel__item {
     padding: var(--space-sm) var(--space-xs);
   }
-
-  /* Меню аватара на мобиле (если когда-нибудь отрендерится в баре):
-     тот же паттерн — полноширинная панель под шапкой с внутренней
-     прокруткой. Десктоп (≥1025px) не задет: класс ставит AvatarMenu
-     только по matchMedia ≤768px. */
   .avatar-menu--mobile {
     position: fixed;
     left: 0;
@@ -1326,13 +1294,9 @@ html {
     width: auto;
     max-width: none;
     max-height: min(70vh, calc(100vh - var(--header-h)));
+    max-height: min(70dvh, calc(100dvh - var(--header-h)));
     border-radius: 0 0 var(--r-panel) var(--r-panel);
-    border-top: 1px solid var(--color-rule);
+    border-top: var(--rule-hair) solid var(--color-rule);
     animation: notifications-panel-in var(--dur-short) var(--ease-out);
-  }
-
-  .avatar-menu--mobile .avatar-menu__list {
-    overflow-y: auto;
-    min-height: 0;
   }
 }

@@ -41,8 +41,12 @@
   --space-2xl: 64px;
   --space-3xl: 96px;
   --space-4xl: 144px;
-  --text-xs: 0.8125rem;
-  --text-sm: 0.875rem;
+  /* Кегль поднят к «стандарту крупных сайтов» (пожелание владельца,
+     аудит профиля, адаптивность/шрифт): базовый текст интерфейса —
+     14–16px вместо прежних 13–14. xs 13→14, sm 14→15; md остаётся 16
+     (= 1rem, база браузера). */
+  --text-xs: 0.875rem;
+  --text-sm: 0.9375rem;
   --text-md: 1rem;
   --text-lg: 1.25rem;
   --text-xl: 1.5625rem;
@@ -610,21 +614,23 @@
    токены — это следующая итерация миграции (DESIGN.md §11).
    ───────────────────────────────────────────────────────────────────── */
 :root[data-font="large"] {
-  --font-size-xs: 14px;
-  --font-size-sm: 15px;
+  /* Крупный текст: +2px к поднятой базовой шкале (см. :root) —
+     xs 16 / sm 17 / md 19, база body 18px. */
+  --font-size-xs: 15px;
+  --font-size-sm: 16px;
   --font-size-base: 17px;
   --font-size-md: 18px;
   --font-size-lg: 21px;
   --font-size-xl: 28px;
   --font-size-xxl: 42px;
-  --text-xs: 0.9375rem;
-  --text-sm: 1rem;
-  --text-md: 1.125rem;
-  --text-lg: 1.375rem;
-  --text-xl: 1.6875rem;
+  --text-xs: 1rem;
+  --text-sm: 1.0625rem;
+  --text-md: 1.1875rem;
+  --text-lg: 1.4375rem;
+  --text-xl: 1.75rem;
 }
 :root[data-font="large"] body {
-  font-size: 17px;
+  font-size: 18px;
 }
 
 /* Системные предпочтения: усиленный контраст и отказ от прозрачности

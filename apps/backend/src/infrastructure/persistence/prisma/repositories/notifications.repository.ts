@@ -61,6 +61,38 @@ export class PrismaNotificationsRepository implements NotificationsRepositoryPor
     return rows.map((r) => this.toRow(r));
   }
 
+  /**
+   * Постраничная выдача (центр уведомлений, аудит профиля P0): skip/take
+   * + count — ровно как findByUserPaged истории баллов. unreadOnly —
+   * фильтр «Непрочитанные» (where isRead: false).
+   */
+  async findByUserPaged(
+    userId: string,
+    page: number,
+    limit: number,
+    unreadOnly: boolean = false,
+  ): Promise<{ items: NotificationRow[]; total: number }> {
+    const where = { userId, ...(unreadOnly ? { isRead: false } : {}) };
+    const skip = Math.max(0, (page - 1) * limit);
+    const [rows, total] = await Promise.all([
+      this.db.notification.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
+      this.db.notification.count({ where }),
+    ]);
+    return { items: rows.map((r) => this.toRow(r)), total };
+  }
+
+  /** Честный бейдж: непрочитанные по всей истории, не по срезу панели. */
+  async countUnread(userId: string): Promise<number> {
+    return this.db.notification.count({
+      where: { userId, isRead: false },
+    });
+  }
+
   async markAsRead(userId: string, id: number): Promise<void> {
     const notif = await this.db.notification.findFirst({
       where: { id, userId },

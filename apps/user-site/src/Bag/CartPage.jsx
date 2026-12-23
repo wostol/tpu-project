@@ -6,7 +6,8 @@
      снова align-items:start, сводка естественной высоты и sticky на
      десктопе (пустого «хвоста» под итогами нет);
    • блок «Ещё в каталоге» удалён полностью — корзина не витрина.
-   Сохранено: карта на странице (PickupMap) + список точек с выбором,
+   Сохранено: карта на странице (PickupMap) + список точек с выбором
+   радио-кнопками без нумерации (цифры 1 и 2 убраны по требованию владельца),
    пилюля баланса в шапке страницы, выбор позиций и массовое удаление,
    ввод количества, имя пункта без адреса, адрес один раз в мета-строке,
    часы приглушены, контакты — в подробностях. */
@@ -935,11 +936,18 @@ function CartPage() {
                     />
                   </div>
                   <div
-                    role="list"
+                    role="radiogroup"
                     aria-label="Список точек выдачи"
                     className={`${styles.pointList}${pickupInvalid ? ` ${styles.pointListInvalid}` : ""}`}
                   >
-                    {pickupPoints.map((p, i) => {
+                    {/* Список точек: радио-кнопки без нумерации (цифры 1 и 2
+                        убраны по требованию владельца) — идентичность строки
+                        задают имя и адрес, выбор читается по кольцу с точкой.
+                        Нативный input[type=radio] в label-строке: стрелки
+                        клавиатуры переключают точку, скринридер слышит
+                        «выбрана»; hover/фокус строки подсвечивает пин на
+                        карте. */}
+                    {pickupPoints.map((p) => {
                       const isSelected = p.id === pickupPointId;
                       const hot = p.id === hotPointId;
                       const cls = [
@@ -950,27 +958,25 @@ function CartPage() {
                         .filter(Boolean)
                         .join(" ");
                       return (
-                        <div
-                          role="listitem"
-                          key={p.id}
-                          className={styles.pointItem}
-                        >
-                          <button
-                            type="button"
+                        <div key={p.id} className={styles.pointItem}>
+                          <label
                             className={cls}
-                            onClick={() => handlePickupSelect(p.id)}
                             onMouseEnter={() => setHotPointId(p.id)}
                             onMouseLeave={() => setHotPointId(null)}
-                            onFocus={() => setHotPointId(p.id)}
-                            onBlur={() => setHotPointId(null)}
-                            aria-pressed={isSelected}
                           >
+                            <input
+                              type="radio"
+                              name="pickup-point"
+                              className={styles.pointInput}
+                              checked={isSelected}
+                              onChange={() => handlePickupSelect(p.id)}
+                              onFocus={() => setHotPointId(p.id)}
+                              onBlur={() => setHotPointId(null)}
+                            />
                             <span
-                              className={styles.pointIndex}
+                              className={styles.pointRadio}
                               aria-hidden="true"
-                            >
-                              {i + 1}
-                            </span>
+                            />
                             <span className={styles.pointBody}>
                               <span className={styles.pointName}>
                                 {pointName(p)}
@@ -988,7 +994,7 @@ function CartPage() {
                             {isSelected && (
                               <span className={styles.pointNow}>Выбрана</span>
                             )}
-                          </button>
+                          </label>
                           {(p.contact || p.responsible) && (
                             <details className={styles.pointMore}>
                               <summary>Контакты</summary>

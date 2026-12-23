@@ -1,6 +1,3 @@
-/* Header.jsx — переписан (поведение сохранено: GSAP-шапка, drawer, inert,
-   быстрый кластер, skip-link, спрайт). Панели колокола/аватара позиционируются
-   собственным хуком useAnchoredPanel и живут в portal на body. */
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -32,7 +29,6 @@ const NAV_ITEMS = [
 const MOBILE_QUERY = "(max-width: 768px)";
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-/* ---------- утилиты ---------- */
 function useMediaQuery(query) {
   const [matches, setMatches] = useState(
     () => typeof window !== "undefined" && window.matchMedia(query).matches,
@@ -139,13 +135,9 @@ const Header = () => {
     setIsMenuOpen(false);
   }, [location.pathname]);
 
-  /* ---------- блокировка скролла при открытом drawer ----------
-     Блокируем корневой скроллер (html): overflow:hidden на body не
-     распространяется на viewport из-за overflow-x:clip. Шапка на время
-     блокировки фиксируется position:fixed, место в потоке компенсируется
-     padding-top у body — контент не дёргается. */
+  /* ---------- блокировка скролла при открытом drawer ---------- */
   useEffect(() => {
-    if (!(isMobile && isMenuOpen)) return;
+    if (!(isMobile && isMenuOpen)) return undefined;
     const root = document.documentElement;
     const body = document.body;
     const header = headerRef.current;
@@ -173,7 +165,7 @@ const Header = () => {
 
   /* ---------- Esc + ловушка фокуса в открытом drawer ---------- */
   useEffect(() => {
-    if (!(isMobile && isMenuOpen)) return;
+    if (!(isMobile && isMenuOpen)) return undefined;
     const burger = burgerRef.current;
     const nav = navRef.current;
     const onKeyDown = (e) => {
@@ -207,7 +199,7 @@ const Header = () => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isMobile, isMenuOpen]);
 
-  /* ---------- inert: drawer вне a11y-дерева, когда закрыт ---------- */
+  /* ---------- inert ---------- */
   useEffect(() => {
     const nav = navRef.current;
     const brand = brandRef.current;
@@ -320,11 +312,12 @@ const Header = () => {
     sync();
   }, [location.pathname, isMobile, loading, isAuthenticated, reducedMotion]);
 
-  /* ---------- ресайз: мгновенная переброска индикатора ---------- */
+  /* ---------- ресайз и смена кегля: переброска индикатора ----------
+     Ось data-font="large" меняет ширину пилюль — наблюдаем и за ней. */
   useEffect(() => {
-    if (isMobile || loading) return;
+    if (isMobile || loading) return undefined;
     const nav = navRef.current;
-    if (!nav) return;
+    if (!nav) return undefined;
     let raf = 0;
     let lastW = window.innerWidth;
     const onResize = () => {
@@ -338,10 +331,16 @@ const Header = () => {
     };
     const ro = new ResizeObserver(onResize);
     ro.observe(nav);
+    const mo = new MutationObserver(onResize);
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-font", "data-theme", "data-contrast"],
+    });
     window.addEventListener("resize", onResize);
     document.fonts?.ready.then(onResize).catch(() => undefined);
     return () => {
       ro.disconnect();
+      mo.disconnect();
       window.removeEventListener("resize", onResize);
       if (raf) cancelAnimationFrame(raf);
     };
@@ -351,20 +350,20 @@ const Header = () => {
   useLayoutEffect(() => {
     const nav = navRef.current;
     const overlay = overlayRef.current;
-    if (!nav || !overlay) return;
+    if (!nav || !overlay) return undefined;
     if (!isMobile) {
       gsap.set([nav, overlay], { clearProps: "all" });
       gsap.set(nav.querySelectorAll("[data-pill]"), {
         clearProps: "transform,opacity,visibility",
       });
       drawerTouched.current = false;
-      return;
+      return undefined;
     }
     const k = reducedMotion ? 0 : 1;
     if (!isMenuOpen && !drawerTouched.current) {
       gsap.set(nav, { xPercent: 100, visibility: "hidden" });
       gsap.set(overlay, { opacity: 0, visibility: "hidden" });
-      return;
+      return undefined;
     }
     const items = nav.querySelectorAll("[data-pill]");
     if (isMenuOpen) {
@@ -438,8 +437,7 @@ const Header = () => {
   );
 
   /* Drawer + overlay на мобиле — portal в body: backdrop-filter шапки
-     создаёт containing block для fixed-потомков, портал выносит drawer
-     из контекста шапки. На десктопе навигация — inline в шапке. */
+     создаёт containing block для fixed-потомков. */
   const navNode = (
     <nav
       className="main-nav"
@@ -449,7 +447,6 @@ const Header = () => {
       role={isMobile ? "dialog" : undefined}
       aria-modal={isMobile && isMenuOpen ? "true" : undefined}
     >
-      {/* Шапка drawer: брендблок + кнопка закрытия */}
       <div className="drawer-head">
         <div className="drawer-brand">
           <img
@@ -488,7 +485,6 @@ const Header = () => {
         </button>
       </div>
 
-      {/* Разделы сайта */}
       <ul className="nav-group nav-group--main" ref={mainGroupRef}>
         <li
           className="nav-indicator"
@@ -509,7 +505,6 @@ const Header = () => {
 
       <span className="nav-divider" aria-hidden="true" />
 
-      {/* Личные действия — только десктоп */}
       {!isMobile && (
         <ul className="nav-group nav-group--actions" ref={actionsGroupRef}>
           <li
@@ -564,7 +559,6 @@ const Header = () => {
         </ul>
       )}
 
-      {/* Гость на мобиле: CTA внизу панели */}
       {isMobile && !isAuthenticated && (
         <ul className="nav-group nav-group--actions">
           <li className="nav-group__item">
@@ -592,7 +586,6 @@ const Header = () => {
         </ul>
       )}
 
-      {/* Личное меню в drawer (мобильный) */}
       {isMobile && isAuthenticated && (
         <ul className="nav-group nav-group--personal">
           <li className="nav-group__item">
@@ -703,7 +696,6 @@ const Header = () => {
         <div className="header__inner">
           {brand}
 
-          {/* Мобильный быстрый кластер: колокол и корзина в баре шапки */}
           {isMobile && (
             <div className="header-quick" ref={quickRef}>
               <ThemeToggle />

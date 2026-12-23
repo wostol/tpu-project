@@ -21,6 +21,10 @@ html {
 body {
   position: relative;
   font-family: "Kontora", sans-serif;
+  /* Базовый кегль — стандарт крупных сайтов (пожелание владельца):
+     16px явно, а не «по умолчанию браузера». data-font=large поднимет
+     до 18px (tokens.css). */
+  font-size: 1rem;
   line-height: 1.6;
   /* Цвет базового текста — только токен (DESIGN.md §2.8.1: хардкод hex
      вне tokens.css — ошибка ревью). Хардкод #333 не переключался в

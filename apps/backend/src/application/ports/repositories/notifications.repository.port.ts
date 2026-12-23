@@ -40,6 +40,22 @@ export interface NotificationRow {
 export interface NotificationsRepositoryPort {
   create(data: CreateNotificationData): Promise<void>;
   findByUser(userId: string, limit?: number): Promise<NotificationRow[]>;
+  /**
+   * Центр уведомлений (аудит профиля, P0): постраничная выдача полной
+   * истории — контракт зеркалит findByUserPaged истории баллов
+   * ({items, total}); семантика «unreadOnly» — where isRead: false.
+   */
+  findByUserPaged(
+    userId: string,
+    page: number,
+    limit: number,
+    unreadOnly?: boolean,
+  ): Promise<{ items: NotificationRow[]; total: number }>;
+  /**
+   * Честный бейдж непрочитанных (аудит, паттерн 4.2): счётчик считается
+   * по ВСЕЙ истории, а не по видимой части колокольчика.
+   */
+  countUnread(userId: string): Promise<number>;
   /** Э7: отметка прочтения — isRead + readAt (момент факта). */
   markAsRead(userId: string, id: number): Promise<void>;
   markAllAsRead(userId: string): Promise<void>;

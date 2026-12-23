@@ -446,6 +446,7 @@
   border-bottom: 0;
 }
 .point {
+  position: relative; /* внутри — визуально скрытый radio */
   display: flex;
   align-items: center;
   gap: var(--space-sm, 12px);
@@ -455,28 +456,55 @@
   border: 0;
   background: transparent;
   cursor: pointer;
+  user-select: none; /* клики по label-radio не выделяют текст */
   transition:
     background-color var(--dur-hover, 150ms) var(--ease-out-quart),
     color var(--dur-hover, 150ms) var(--ease-out-quart);
 }
-.point:focus-visible {
+/* Клавиатурный фокус едет на скрытое радио — кольцо рисуем на строке. */
+.point:has(.pointInput:focus-visible) {
   outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
   outline-offset: calc(-1 * var(--focus-ring-offset, 2px));
 }
-.pointIndex {
-  width: 26px;
-  height: 26px;
+/* Радио-инпут визуально скрыт (клики ловит label-строка целиком),
+   но остаётся в layout и в tree доступности. */
+.pointInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Кружок радио вместо номерного бейджа (нумерация «1/2» убрана по
+   требованию владельца): кольцо + точка при checked. Состояние
+   дублируется не только цветом: точка-фигура, бейдж «Выбрана» и
+   фон строки. */
+.pointRadio {
+  width: 20px;
+  height: 20px;
   flex: none;
   border-radius: var(--radius-pill, 999px);
-  background: var(--brand-fill);
-  color: var(--color-on-brand);
+  border: 1.5px solid var(--line-strong);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--c-fs-xs);
-  line-height: var(--c-lh-xs);
-  font-weight: var(--weight-bold, 700);
-  font-variant-numeric: tabular-nums;
+  transition: border-color 150ms var(--ease);
+}
+
+.pointInput:checked + .pointRadio {
+  border-color: var(--brand-fill);
+}
+
+.pointInput:checked + .pointRadio::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--brand-fill);
 }
 .pointBody {
   min-width: 0;
@@ -512,15 +540,24 @@
 .pointSelected {
   background: var(--brand-tint);
 }
-.pointSelected .pointIndex {
-  background: var(--color-navy-deep, #00162e);
+/* Старые движки без :has/:checked-селекторов: дубль через класс строки. */
+.pointSelected .pointRadio {
+  border-color: var(--brand-fill);
+}
+
+.pointSelected .pointRadio::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--brand-fill);
 }
 .pointHot {
   background: var(--surface-well);
 }
 
 .pointMore {
-  padding: 0 4px 10px 42px;
+  padding: 0 4px 10px 36px;
 }
 .pointMore summary {
   display: inline-flex;
@@ -930,7 +967,7 @@
     padding: 12px 0;
   }
   .pointMore {
-    padding-left: 38px;
+    padding-left: 32px;
   }
 }
 @media (pointer: coarse) {

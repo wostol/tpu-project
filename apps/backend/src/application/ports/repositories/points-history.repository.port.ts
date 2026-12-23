@@ -29,6 +29,18 @@ export interface PointsHistoryRow extends PointsHistoryEntry {
   relatedOrderId?: number | null;
   relatedRegistrationId?: number | null;
   relatedEventId?: number | null;
+  /**
+   * Модалка «Детали операции» (аудит профиля, пожелание владельца):
+   * контекст участия из связанной регистрации — результат, капитанство,
+   * сборная, тип записи (участник/болельщик) и название команды, в
+   * которой пользователь играл на событии (TeamMember approved).
+   * null/undefined — контекст неизвестен (легаси-записи без связи).
+   */
+  relatedResult?: string | null;
+  relatedIsCaptain?: boolean;
+  relatedIsUniversityTeam?: boolean;
+  relatedRegistrationType?: string | null;
+  relatedTeamName?: string | null;
 }
 
 export interface PointsHistoryRepositoryPort {

@@ -193,7 +193,10 @@ function mockApiPlugin() {
             }
           } else if (resource === "teams" && id) {
             // Мутации состава: join/approve/reject/leave — мок подтверждает.
-            if (req.method === "POST" && segments[2] === "members") {
+            if (id === "my") {
+              // «Мои команды» (ProfilePage): капитанские + членства.
+              data = readFile("teams.json");
+            } else if (req.method === "POST" && segments[2] === "members") {
               data = { ok: true };
             } else if (req.method === "POST") {
               const teams = readFile("teams.json");
@@ -240,7 +243,14 @@ function mockApiPlugin() {
                   parseInt(url.searchParams.get("limit") || "10", 10),
                 ),
               );
-              const all = readFile("points.json");
+              // Как живой NestJS-репозиторий: свежие сверху.
+              const all = readFile("points.json")
+                .slice()
+                .sort(
+                  (a, b) =>
+                    new Date(b.createdAt).getTime() -
+                    new Date(a.createdAt).getTime(),
+                );
               const start = (page - 1) * limit;
               data = {
                 items: all.slice(start, start + limit),
@@ -299,6 +309,12 @@ function mockApiPlugin() {
             // Mock-ответы для auth-эндпоинтов, чтобы UI не падал
             if (segments[1] === "login") {
               data = { user: readFile("user.json"), token: "mock-jwt-token" };
+            } else if (segments[1] === "test-login") {
+              // DevLoginPage: { user } в формате AuthUser.
+              data = {
+                user: readFile("user.json"),
+                token: "mock-jwt-token",
+              };
             } else if (segments[1] === "logout") {
               data = { ok: true };
             } else if (segments[1] === "refresh") {
@@ -312,8 +328,40 @@ function mockApiPlugin() {
           } else if (resource === "notifications") {
             // Колокольчик шапки: список + отметки о прочтении
             // (read-all и :id/read) — мок подтверждает успех.
+            // Центр уведомлений (аудит профиля, P0): page-форма —
+            // постраничный контракт {items, total, totalUnread}
+            // + GET /unread-count; DELETE /:id — успех.
             if (req.method === "PUT") {
               data = { success: true };
+            } else if (req.method === "DELETE") {
+              data = { success: true };
+            } else if (segments[1] === "unread-count") {
+              const all = readFile("notifications.json");
+              data = { totalUnread: all.filter((n) => !n.isRead).length };
+            } else if (url.searchParams.get("page")) {
+              const all = readFile("notifications.json");
+              const page = Math.max(
+                1,
+                parseInt(url.searchParams.get("page") || "1", 10),
+              );
+              const limit = Math.min(
+                50,
+                Math.max(
+                  1,
+                  parseInt(url.searchParams.get("limit") || "20", 10),
+                ),
+              );
+              const unreadOnly = url.searchParams.get("unread") === "true";
+              const filtered = unreadOnly ? all.filter((n) => !n.isRead) : all;
+              const start = (page - 1) * limit;
+              data = {
+                items: filtered.slice(start, start + limit),
+                total: filtered.length,
+                page,
+                limit,
+                totalPages: Math.ceil(filtered.length / limit),
+                totalUnread: all.filter((n) => !n.isRead).length,
+              };
             } else {
               const limit = Math.min(
                 50,

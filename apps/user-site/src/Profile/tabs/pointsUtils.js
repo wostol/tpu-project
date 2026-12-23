@@ -179,6 +179,43 @@ export const getLevelTier = (level, allLevels) => {
    reason-строк бэкенда, классификация строк ленджера и CSV-экспорт.
    ══════════════════════════════════════════════════════════════════ */
 
+/* --- Формат участия для модалки «Детали операции» --------------------
+ * Приоритет — точный контекст из связанной регистрации (живые
+ * начисления после правки бэкенда): команда из TeamMember, капитанство,
+ * сборная, болельщик. Для легаси-записей без связи — маркеры текста
+ * reason; если и они не сработали — null (честно «неизвестно», без
+ * выдумывания индивидуального участия). */
+export const deriveParticipation = (item) => {
+  if (item.relatedRegistrationId != null) {
+    if (item.relatedRegistrationType === "fan") {
+      return { label: "Болельщик", kind: "fan" };
+    }
+    if (item.relatedTeamName) {
+      return item.relatedIsCaptain
+        ? {
+            label: `Команда «${item.relatedTeamName}» · вы капитан`,
+            kind: "team",
+          }
+        : { label: `Команда «${item.relatedTeamName}»`, kind: "team" };
+    }
+    if (item.relatedIsUniversityTeam) {
+      return { label: "Сборная ТПУ", kind: "team" };
+    }
+    if (item.relatedIsCaptain) {
+      return { label: "Индивидуальное участие · капитан", kind: "solo" };
+    }
+    return { label: "Индивидуальное участие", kind: "solo" };
+  }
+  const r = (item.reason || "").toLowerCase();
+  if (/болельщик/.test(r)) return { label: "Болельщик", kind: "fan" };
+  if (/капитан/.test(r))
+    return { label: "Командное участие · капитан", kind: "team" };
+  if (/сборн/.test(r)) return { label: "Сборная ТПУ", kind: "team" };
+  if (/команд|кубок|лиг[аи]|эстафет/.test(r))
+    return { label: "Командное участие", kind: "team" };
+  return null;
+};
+
 /* --- §3.3/P0: явный знак у дельты, минус — U+2212 (не дефис) -------- */
 export const MINUS_SIGN = "\u2212";
 
@@ -307,13 +344,86 @@ export const parseEventReason = (reason) => {
   };
 };
 
+/* Модалка «Детали операции» (аудит профиля): легаси/сид-форматы начислений,
+ * которые раньше попадали в «generic» и не раскрывались вовсе —
+ *   «Приз: «Кубок» (2 место)» · «Победа: лига общежития» ·
+ *   «Участие: «Зарядка со львом»» · «Болельщик: «Лига»» ·
+ *   «Капитанский бонус: 3 события с командой» · «Сезон …».
+ * Возвращает eventTitle/result/mark, если формат опознан, иначе null. */
+const AWARD_LABELS =
+  /^(приз|победа|участие|болельщик|капитанский бонус|сезон|номинация)/i;
+
+export const parseAwardReason = (reason) => {
+  const raw = (reason || "").trim();
+  if (!raw) return null;
+  // «Сезон «Сибирских львов» — активное участие»: без двоеточия.
+  const season = /^сезон\b(.*)$/i.exec(raw);
+  if (season) {
+    return {
+      eventTitle: raw,
+      mark: null,
+      result: "сезон",
+      place: null,
+      isPlace: false,
+      isCaptainBonus: false,
+      isSeason: true,
+    };
+  }
+  const m = /^([^:]{3,40}?):\s*(.+)$/.exec(raw);
+  if (!m || !AWARD_LABELS.test(m[1].trim())) return null;
+  const label = m[1].trim().toLowerCase();
+  const rest = m[2].trim();
+  // Название события: «в кавычках» или текст до скобки-места/конца.
+  const quoted = /^«(.+?)»/.exec(rest);
+  const paren = /\(([^()]*)\)\s*$/.exec(rest);
+  let eventTitle = null;
+  let mark = null;
+  if (quoted) {
+    eventTitle = quoted[1].trim();
+    // Скобки после названия: «(2 место)», «(top/winner)», «(прошлый сезон)».
+    if (paren && !paren[1].includes(quoted[1])) mark = paren[1].trim();
+  } else {
+    // «Победа: мини-футбольная лига общежития» — событие без кавычек.
+    eventTitle = (paren ? rest.slice(0, paren.index).trim() : rest).trim();
+  }
+  const result =
+    label === "победа"
+      ? "победа"
+      : label === "участие"
+        ? "участие"
+        : label === "болельщик"
+          ? "болельщик"
+          : label;
+  const place = /([123])\s*мест/i.exec(paren?.[1] ?? "");
+  return {
+    eventTitle: eventTitle || null,
+    mark,
+    result,
+    place: place ? Number(place[1]) : null,
+    isPlace:
+      label === "приз" || label === "победа" || /мест/i.test(paren?.[1] ?? ""),
+    isCaptainBonus: label === "капитанский бонус",
+    isSeason: label === "сезон",
+  };
+};
+
 export const parsePhysEdReason = (reason) => {
-  // бонус может быть дробным (округление до 0,5): «… → +13.5 бонус физ-ра»
+  // Live-формат: «… → +13.5 бонус физ-ра» (бонус может быть дробным).
   const m = /^(.*?)\s*→\s*\+([\d.]+)\s*бонус физ-ра$/.exec(
     (reason || "").trim(),
   );
-  if (!m) return null;
-  return { parent: m[1].trim(), bonus: Number(m[2]) };
+  if (m) return { parent: m[1].trim(), bonus: Number(m[2]), coef: null };
+  // Сид/легаси: ««Кубок»: дублирование в физ-ру» — без суммы.
+  const s = /^«(.+?)»:\s*(.+?)$/.exec((reason || "").trim());
+  if (s) {
+    const coefMatch = /(\d+(?:[.,]\d+)?)\s*%/.exec(s[2]);
+    return {
+      parent: s[1],
+      bonus: null,
+      coef: coefMatch ? Number(coefMatch[1].replace(",", ".")) : null,
+    };
+  }
+  return null;
 };
 
 /** result из scoring: «participation» — машинный фолбэк, остальное
@@ -367,7 +477,7 @@ export const classifyEntry = (item, resolveOrder) => {
   const entryType = item.entryType || "points";
   const wallet = entryType === PHYS_ED_ENTRY ? "physed" : "club";
 
-  // Физ-ра: «… → +143 бонус физ-ра»
+  // Физ-ра: «… → +143 бонус физ-ра» (live) или ««Кубок»: дублирование …» (сид)
   if (entryType === PHYS_ED_ENTRY) {
     const parsed = parsePhysEdReason(reason);
     const parentEvent = parsed ? parseEventReason(parsed.parent) : null;
@@ -376,6 +486,7 @@ export const classifyEntry = (item, resolveOrder) => {
     const physBase = parentEvent
       ? (parentEvent.base || 0) + (parentEvent.bonus || 0)
       : null;
+    const bonusValue = parsed?.bonus ?? points;
     return {
       kind: "physed",
       icon: "activity",
@@ -389,13 +500,18 @@ export const classifyEntry = (item, resolveOrder) => {
       chips: [{ label: "Физ-ра", tone: "identity" }],
       order: null,
       orderLink: null,
-      eventId: null,
-      eventTitle: parentEvent ? parentEvent.eventTitle : null,
+      eventId: item.relatedEventId ?? null,
+      eventTitle: parentEvent
+        ? parentEvent.eventTitle
+        : parsed?.parent != null
+          ? parsed.parent
+          : null,
       breakdown: null,
-      physBonus: parsed ? parsed.bonus : null,
+      physBonus: bonusValue,
       physBase,
+      physCoef: parsed?.coef ?? null,
       physParent: parsed ? parsed.parent : null,
-      source: "Система",
+      participation: deriveParticipation(item),
     };
   }
 
@@ -428,11 +544,10 @@ export const classifyEntry = (item, resolveOrder) => {
       eventId: null,
       eventTitle: null,
       breakdown: null,
-      source: "Магазин",
     };
   }
 
-  // Начисление за мероприятие: ««Событие»: 1000 за 1 место + бонусы 130»
+  // Начисление за мероприятие (live-скоринг): ««Событие»: 1000 за 1 место + бонусы 130»
   const ev = parseEventReason(reason);
   if (ev) {
     const resultLabel = resultToLabel(ev.result);
@@ -456,7 +571,48 @@ export const classifyEntry = (item, resolveOrder) => {
       eventTitle: ev.eventTitle,
       breakdown: breakdown.length > 0 ? breakdown : null,
       resultLabel,
-      source: "Клуб",
+      participation: deriveParticipation(item),
+    };
+  }
+
+  // Легаси/сид-начисления: «Приз: «Кубок» (2 место)», «Победа: …», «Участие: …» —
+  // раньше падали в «generic» и не раскрывались вовсе (пожелание владельца).
+  const award = parseAwardReason(reason);
+  if (award && points > 0) {
+    const resultLabel = resultToLabel(
+      award.mark && /мест/i.test(award.mark)
+        ? `${award.place} место`
+        : award.result,
+    );
+    return {
+      kind: "event",
+      icon: award.isCaptainBonus
+        ? "cap"
+        : award.isPlace
+          ? "trophy"
+          : award.result === "болельщик"
+            ? "whistle"
+            : "medal",
+      wallet,
+      title: award.eventTitle || reason,
+      subtitle: `мероприятие · ${resultLabel}`,
+      chips: [
+        {
+          label: award.isPlace
+            ? "Награда"
+            : award.result === "болельщик"
+              ? "Болельщик"
+              : "Мероприятие",
+          tone: "well",
+        },
+      ],
+      order: null,
+      orderLink: null,
+      eventId: item.relatedEventId ?? null,
+      eventTitle: award.eventTitle,
+      breakdown: null,
+      resultLabel,
+      participation: deriveParticipation(item),
     };
   }
 
@@ -483,7 +639,7 @@ export const classifyEntry = (item, resolveOrder) => {
     eventId: item.relatedEventId ?? null,
     eventTitle: null,
     breakdown: null,
-    source: "Клуб",
+    participation: deriveParticipation(item),
   };
 };
 

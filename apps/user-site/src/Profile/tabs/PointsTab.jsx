@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import styles from "./PointsTab.module.css";
 import PointsHistory from "./PointsHistory";
@@ -17,7 +17,6 @@ import {
   monthKey,
   monthKeyToLabel,
   pluralizePoints,
-  pointsToLevelText,
   withRunningBalances,
 } from "./pointsUtils";
 import { Download, Search } from "./icons";
@@ -49,25 +48,22 @@ const operationsWord = (n) =>
 const MONTH_VALUE_RE = /^\d{4}-\d{2}$/;
 
 /*
- * Вкладка «Баллы» — финансовый журнал по аудиту (декабрь 2026).
+ * Вкладка «Баллы» — финансовый журнал по аудиту (декабрь 2026)
+ * + аудит профиля (P0): дубль-саммари УДАЛЁН — пять из шести его метрик
+ * повторяли hero-карточку над таб-баром («факт живёт один раз», паттерн
+ * 4.3). Вместо карточного блока — одна компактная строка производных
+ * метрик, которых в hero нет: потрачено за всё время и бонус физ-ры
+ * за семестр. Журнал и фильтры — с первого экрана вкладки.
  *
- * Уровень 0 — саммари баланса (§4): первичное «Доступно» 32/40 ink-12
- * tabular + вторичные метрики (заработано/потрачено за всё время,
- * уровень-чип identity + прогресс до следующей ступени, бонус физ-ры %,
- * в зачёте физ-ры за семестр). Цветных заливок на поверхности нет —
- * цвет живёт только у дельт ленджера (P0: зелёный уходит из вкладки
- * в ink-12/navy).
- *
- * Уровень 1 — тулбар: radiogroup типов со счётчиками (клавиатура
+ * Уровень 0 — тулбар: radiogroup типов со счётчиками (клавиатура
  * ←/→/Home/End), пресеты периода «Семестр / Месяц / Всё время», селект
  * месяца с видимым label, фильтр кошелька (Клуб / Физ-ра — два потока
  * одной ленты), поиск и «Экспорт CSV». Под тулбаром — live-строка
  * «Показано N операций за M» role=status.
  *
- * URL-состояние (§6): ?tab=points&type=&month=&wallet=&open= — фильтры
- * и раскрытые строки переживают reload, работают «назад» и шаринг.
- * Смена фильтров — push (история), раскрытие строк — replace (без
- * спама в истории).
+ * URL-состояние (§6): ?tab=points&type=&month=&wallet= — фильтры
+ * переживают reload, работают «назад» и шаринг. Смена фильтров — push
+ * (история). Детали операции — модалка (см. PointsHistory.jsx).
  */
 
 const PointsTab = () => {
@@ -77,9 +73,6 @@ const PointsTab = () => {
     physEdBonus,
     physEdBonusSemester,
     semesterLabel,
-    currentLevel,
-    nextLevel,
-    user,
     orders,
   } = useProfileData();
 
@@ -109,16 +102,6 @@ const PointsTab = () => {
   const wallet = WALLET_OPTIONS.some((w) => w.key === rawWallet)
     ? rawWallet
     : "all";
-  const expandedIds = useMemo(() => {
-    const raw = searchParams.get("open");
-    if (!raw) return new Set();
-    return new Set(
-      raw
-        .split(",")
-        .map((s) => Number(s))
-        .filter((n) => Number.isFinite(n) && n > 0),
-    );
-  }, [searchParams]);
 
   const updateParams = useCallback(
     (patch, { replace = false } = {}) => {
@@ -153,34 +136,17 @@ const PointsTab = () => {
     (value) => updateParams({ wallet: value === "all" ? null : value }),
     [updateParams],
   );
-  const setExpandedIds = useCallback(
-    (ids) =>
-      updateParams(
-        { open: ids && ids.size > 0 ? [...ids].join(",") : null },
-        { replace: true },
-      ),
-    [updateParams],
-  );
   const resetFilters = useCallback(() => {
     updateParams({ type: null, month: null, wallet: null });
     setQuery("");
   }, [updateParams]);
 
-  /* --- Саммари (§4 Уровень 0) ---------------------------------------- */
-  // Потрачено за всё время: lifetimePoints не тратится (уровень), а
-  // totalPoints = заработано − потрачено — значит разность и есть
-  // суммарные списания магазина.
+  /* --- Производные метрики (P0 аудита профиля): только те, которых
+   * нет в hero-карточке. Потрачено за всё время = lifetimePoints
+   * (не тратится, уровень) − totalPoints (баланс). Семестровый бонус
+   * физ-ры — отдельным срезом. Одна строка вместо карточного блока. */
   const spentTotal = Math.max(lifetimePoints - totalPoints, 0);
-  // B-016: приоритет — личный снимок процента из /profile/me.
-  const bonusPercent =
-    Number(user?.physEdBonusPercent) || Number(currentLevel?.bonusPercent) || 0;
-  const levelColor = currentLevel?.color || "#003466";
-  const levelProgress = nextLevel
-    ? pointsToLevelText(
-        Math.max(Number(nextLevel.minPoints) - lifetimePoints, 0),
-        nextLevel.name,
-      )
-    : "Максимальный уровень";
+  const showSemesterBonus = physEdBonusSemester > 0;
 
   const handleStats = useCallback((next) => {
     setStats((prev) =>
@@ -288,57 +254,23 @@ const PointsTab = () => {
 
   return (
     <div className={styles.pointsTab}>
-      {/* Уровень 0: саммари баланса */}
-      <section className={styles.summary} aria-label="Сводка баланса">
-        <div className={styles.summaryPrimary}>
-          <span className={styles.metricLabel}>Доступно</span>
-          <span className={styles.summaryPrimaryValue}>
-            {formatPoints(totalPoints)}{" "}
-            <span className={styles.summaryPrimaryUnit}>
-              {pluralizePoints(totalPoints)}
-            </span>
-          </span>
-        </div>
-        <div className={styles.summaryDivider} aria-hidden="true" />
-        <div className={styles.summaryMetrics}>
-          <div className={styles.metric}>
-            <span className={styles.metricLabel}>Заработано за всё время</span>
-            <span className={styles.metricValue}>
-              {formatPoints(lifetimePoints)}
-            </span>
-          </div>
-          <div className={styles.metric}>
-            <span className={styles.metricLabel}>Потрачено за всё время</span>
-            <span className={styles.metricValue}>
-              {formatPoints(spentTotal)}
-            </span>
-          </div>
-          <div className={styles.metric}>
-            <span className={styles.metricLabel}>Уровень</span>
-            <span
-              className={styles.levelChip}
-              style={{ "--level-color": levelColor }}
-            >
-              <span className={styles.levelDot} aria-hidden="true" />
-              {currentLevel?.name || "—"}
-            </span>
-            <span className={styles.levelProgress}>{levelProgress}</span>
-          </div>
-          <div className={styles.metric}>
-            <span className={styles.metricLabel}>Бонус к зачёту физ-ры</span>
-            <span className={styles.metricValue}>+{bonusPercent}%</span>
-          </div>
-          <div className={styles.metric}>
-            <span className={styles.metricLabel}>
-              В зачёте физ-ры
-              {semesterLabel ? ` · ${semesterLabel.toLowerCase()}` : ""}
-            </span>
-            <span className={styles.metricValue}>
-              {formatPoints(physEdBonusSemester)}
-            </span>
-          </div>
-        </div>
-      </section>
+      {/* Компактная строка производных метрик (P0 аудита профиля):
+          всё остальное состояние уже показано в hero над таб-баром. */}
+      <p className={styles.derivedLine}>
+        Потрачено за всё время:{" "}
+        <span className={styles.derivedStrong}>{formatPoints(spentTotal)}</span>{" "}
+        {pluralizePoints(spentTotal)}
+        {showSemesterBonus && (
+          <>
+            {" · "}Бонус физ-ры за семестр
+            {semesterLabel ? ` (${semesterLabel.toLowerCase()})` : ""}:{" "}
+            <span className={styles.derivedStrong}>
+              +{formatPoints(physEdBonusSemester)}
+            </span>{" "}
+            в зачёте
+          </>
+        )}
+      </p>
 
       {/* Уровень 1: тулбар */}
       <div className={styles.toolbar}>
@@ -487,8 +419,6 @@ const PointsTab = () => {
         month={month}
         wallet={wallet}
         query={query}
-        expandedIds={expandedIds}
-        onSetExpandedIds={setExpandedIds}
         onResetFilters={resetFilters}
         onStats={handleStats}
       />

@@ -92,8 +92,9 @@ export const routeForNotification = (n) => {
   return "/profile";
 };
 
-/* ─── Иконки типов: заказ / событие / уровень / достижение / команда ──── */
-const TypeIcon = ({ kind }) => {
+/* ─── Иконки типов: заказ / событие / уровень / достижение / команда ────
+   Экспортируется: переиспользуется центром уведомлений (NotificationsTab). */
+export const TypeIcon = ({ kind }) => {
   const common = {
     width: 18,
     height: 18,
@@ -159,7 +160,9 @@ const TypeIcon = ({ kind }) => {
   }
 };
 
-const kindFor = (n) => {
+/* ─── Определение типа уведомления по полям ────────────────────
+   Экспортируется: переиспользуется центром уведомлений (NotificationsTab). */
+export const kindFor = (n) => {
   if (n.linkType) return n.linkType;
   const t = String(n.title || "").toLowerCase();
   if (t.includes("уровен")) return "level";
@@ -171,8 +174,9 @@ const kindFor = (n) => {
   return "info";
 };
 
-/* Оттенки типов — только канонические токены (инлайн-hex в JSX запрещён). */
-const KIND_TINT = {
+/* Оттенки типов — только канонические токены (инлайн-hex в JSX запрещён).
+   Экспортируется: переиспользуется центром уведомлений (NotificationsTab). */
+export const KIND_TINT = {
   order: "var(--color-info-ink)",
   event: "var(--color-warning-ink)",
   level: "var(--color-brand)",
@@ -207,12 +211,23 @@ const NotificationsBell = ({ showLabel = false }) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await apiRequest(`/notifications?limit=${PANEL_ITEMS}`, {
-        method: "GET",
-      });
-      const list = Array.isArray(data) ? data : [];
-      setItems(list);
-      setUnread(list.filter((n) => !n.isRead).length);
+      // Постраничный контракт (аудит профиля, P0): totalUnread — честный
+      // бейдж по ВСЕЙ истории, а не по 7 видимым строкам. Фолбэк на голый
+      // массив — старый бэкенд без page-параметра.
+      const data = await apiRequest(
+        `/notifications?page=1&limit=${PANEL_ITEMS}`,
+        { method: "GET" },
+      );
+      if (Array.isArray(data)) {
+        setItems(data);
+        setUnread(data.filter((n) => !n.isRead).length);
+      } else {
+        const list = Array.isArray(data?.items) ? data.items : [];
+        setItems(list);
+        setUnread(
+          Number(data?.totalUnread) || list.filter((n) => !n.isRead).length,
+        );
+      }
     } catch (e) {
       logError("Не удалось загрузить уведомления:", e?.message);
       setError("Не удалось загрузить уведомления");
@@ -371,6 +386,13 @@ const NotificationsBell = ({ showLabel = false }) => {
     navigate(routeForNotification(n));
   };
 
+  // Футер «Смотреть все» — путь из колокольчика в центр уведомлений
+  // (аудит, паттерн 4.2): полная история живёт на вкладке профиля.
+  const openCenter = () => {
+    setOpen(false);
+    navigate("/profile?tab=notifications");
+  };
+
   return (
     <>
       <button
@@ -476,8 +498,8 @@ const NotificationsBell = ({ showLabel = false }) => {
                 })
               )}
             </div>
-            {unread > 0 && (
-              <div className="notifications-panel__footer">
+            <div className="notifications-panel__footer">
+              {unread > 0 ? (
                 <button
                   type="button"
                   className="notifications-panel__read-all"
@@ -485,8 +507,33 @@ const NotificationsBell = ({ showLabel = false }) => {
                 >
                   Прочитать все
                 </button>
-              </div>
-            )}
+              ) : (
+                <span className="notifications-panel__footer-hint">
+                  {items.length > 0 ? `${items.length} последних` : ""}
+                </span>
+              )}
+              <button
+                type="button"
+                className="notifications-panel__view-all"
+                onClick={openCenter}
+              >
+                Смотреть все
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M4 12h15M13 6l6 6-6 6" />
+                </svg>
+              </button>
+            </div>
           </div>,
           document.body,
         )}

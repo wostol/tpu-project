@@ -34,14 +34,65 @@ export class PrismaPointsHistoryRepository implements PointsHistoryRepositoryPor
         take: limit,
         // Аудит вкладки «Баллы»: отдаём связи операции-источника —
         // заказ и событие связанной регистрации (для ссылок «Открыть
-        // заказ» / «Открыть событие» в раскрытии строки ленджера).
+        // заказ» / «Открыть событие» в модалке «Детали операции»).
+        // Модалка (аудит профиля): контекст участия — результат,
+        // капитанство, сборная и тип записи из регистрации.
         include: {
-          relatedRegistration: { select: { eventId: true } },
+          relatedRegistration: {
+            select: {
+              eventId: true,
+              result: true,
+              isCaptain: true,
+              isInUniversityTeam: true,
+              registrationType: true,
+            },
+          },
         },
       }),
       this.db.pointsHistory.count({ where: { userId } }),
     ]);
-    return { items: items.map(this.toRow), total };
+
+    // Название команды, в которой пользователь играл на событии
+    // (TeamMember approved; «один пользователь — одна команда на
+    // событие», D5) — для строки «Команда «…»» в модалке. Один
+    // доп. запрос на страницу вместо N+1 по строкам.
+    const rows = items as Array<
+      PointsHistoryModel & {
+        relatedRegistration?: {
+          eventId: number;
+          result: string | null;
+          isCaptain: boolean;
+          isInUniversityTeam: boolean;
+          registrationType: string;
+        } | null;
+      }
+    >;
+    const eventIds = [
+      ...new Set(
+        rows
+          .map((r) => r.relatedRegistration?.eventId)
+          .filter((id): id is number => id != null),
+      ),
+    ];
+    const teamByEvent = new Map<number, string>();
+    if (eventIds.length > 0) {
+      const memberships = await this.db.teamMember.findMany({
+        where: {
+          userId,
+          eventId: { in: eventIds },
+          status: "approved",
+        },
+        select: { eventId: true, team: { select: { name: true } } },
+      });
+      for (const m of memberships) {
+        teamByEvent.set(m.eventId, m.team.name);
+      }
+    }
+
+    return {
+      items: rows.map((row) => this.toRow(row, teamByEvent)),
+      total,
+    };
   }
 
   async sumPhysEdBonusByUser(
@@ -83,9 +134,17 @@ export class PrismaPointsHistoryRepository implements PointsHistoryRepositoryPor
    *  create() отдаёт row без include — поля связей будут null. */
   private toRow(
     row: PointsHistoryModel & {
-      relatedRegistration?: { eventId: number } | null;
+      relatedRegistration?: {
+        eventId: number;
+        result: string | null;
+        isCaptain: boolean;
+        isInUniversityTeam: boolean;
+        registrationType: string;
+      } | null;
     },
+    teamByEvent?: Map<number, string>,
   ): PointsHistoryRow {
+    const reg = row.relatedRegistration ?? null;
     return {
       id: row.id,
       userId: row.userId,
@@ -94,7 +153,15 @@ export class PrismaPointsHistoryRepository implements PointsHistoryRepositoryPor
       entryType: row.entryType as PointsHistoryRow["entryType"],
       relatedOrderId: row.relatedOrderId ?? null,
       relatedRegistrationId: row.relatedRegistrationId ?? null,
-      relatedEventId: row.relatedRegistration?.eventId ?? null,
+      relatedEventId: reg?.eventId ?? null,
+      relatedResult: reg?.result ?? null,
+      relatedIsCaptain: reg?.isCaptain ?? false,
+      relatedIsUniversityTeam: reg?.isInUniversityTeam ?? false,
+      relatedRegistrationType: reg?.registrationType ?? null,
+      relatedTeamName:
+        reg?.eventId != null && teamByEvent
+          ? (teamByEvent.get(reg.eventId) ?? null)
+          : null,
       createdAt: row.createdAt,
     };
   }

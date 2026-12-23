@@ -10,27 +10,27 @@ import {
   pluralizePoints,
   isPhysEdEntry,
 } from "./pointsUtils";
-// Иконки — только функциональные (стрелки ссылок, Retry): декоративные
-// глифы у фактов/операций/ссылок убраны вместе с SVG-избытком (ревью).
-import { ArrowRight, Retry } from "./icons";
+// Иконки — только функциональные: стрелки ссылок, Retry и знаки зоны
+// «Требует внимания» (аудит профиля: обзор строится вокруг того, что
+// ждёт реакции, а не вокруг витрины ссылок — паттерн 4.1).
+import { ArrowRight, Bell, Retry, Users, Package } from "./icons";
 import useTabEntrance from "./useTabEntrance";
 
 /*
- * Вкладка «Обзор» — лист фактов, а не приветствие.
+ * Вкладка «Обзор» — дашборд «требует внимания» (аудит профиля, P1,
+ * паттерн 4.1).
  *
- * Сверху — узкая лента с тремя производными от данных фактами:
- *   - баллов на этой неделе (по последним операциям);
- *   - событий впереди (записан и startDate > сейчас);
- *   - заказов готово к выдаче.
- * Если фактов нет — честная пустая строка вместо «загрузки…».
+ * Сверху — зона «Требует внимания»: заявки в команды, ждущие моего
+ * решения капитана; заказы, готовые к выдаче; непрочитанные уведомления.
+ * Каждая строка — переход прямо в нужную вкладку; строка исчезает,
+ * когда требование снято. Требований нет — честная строка «Всё спокойно»:
+ * это тоже ответ на вопрос «что мне сделать сегодня».
  *
- * Ниже — билет на ближайшее мероприятие (дата-блок, роль-чип, обратный
- * отсчёт «через N дней», место, CTA) и лента последних операций
- * (со скелетонами и retry на ошибку сети). В конце — ряд быстрых ссылок
- * (НЕ три одинаковые карточки) и тихий намёк «до следующего уровня N».
- *
- * Данные берутся из ProfileDataContext (useProfileData) + локальные
- * fetch-эффекты для операций и записей.
+ * Ниже — лента фактов недели, билет на ближайшее мероприятие и лента
+ * пяти последних операций со ссылкой «Вся история». Быстрые ссылки и
+ * тихий намёк «до следующего уровня» УДАЛЕНЫ (аудит 5.2): ряд из четырёх
+ * ссылок дублировал навигацию сайта — до семи переходов на другие
+ * страницы, а намёк дублировал кольцо уровня в hero-карточке.
  */
 
 const RECENT_LIMIT = 5;
@@ -68,18 +68,7 @@ const countdownText = (iso) => {
 
 const OverviewTab = () => {
   const entranceRef = useTabEntrance();
-  const {
-    user,
-    userFullName,
-    userGroup,
-    userFaculty,
-    totalPoints,
-    lifetimePoints,
-    currentLevel,
-    nextLevel,
-    allLevels,
-    orders,
-  } = useProfileData();
+  const { orders, teams, notificationsUnread } = useProfileData();
 
   /* --- последние операции: загрузка / ошибка / данные --- */
   const [recent, setRecent] = useState(null); // null = loading, [] = empty
@@ -171,23 +160,74 @@ const OverviewTab = () => {
   const hasFacts =
     facts.weekPoints !== 0 || facts.eventsAhead > 0 || facts.ordersReady > 0;
 
-  /* --- «до следующего уровня N» — выводим только если выводимо --- */
-  const nextLevelHint = useMemo(() => {
-    if (!nextLevel || !allLevels?.length) return null;
-    const need = Math.max(
-      0,
-      Number(nextLevel.minPoints) - Number(lifetimePoints),
-    );
-    if (need <= 0) return null;
-    return { need, name: nextLevel.name };
-  }, [nextLevel, allLevels, lifetimePoints]);
-
-  const firstName =
-    user?.firstName || (userFullName || "").split(" ")[0] || "спортсмен";
+  /* --- Зона «Требует внимания» (аудит профиля, P1, паттерн 4.1) ---
+   * Данные уже есть в системе: заявки считаются для счётчика «Команд»,
+   * готовые заказы — в фактах недели, непрочитанные — в колокольчике.
+   * Обзор собирает их в одно место и отвечает на вопрос «что мне
+   * сделать сегодня». */
+  const attention = useMemo(() => {
+    const teamPending = (teams || [])
+      .filter((t) => t?.myMembership?.isCaptain)
+      .reduce((sum, t) => sum + (Number(t?.pendingCount) || 0), 0);
+    const list = [];
+    if (teamPending > 0) {
+      list.push({
+        key: "teams",
+        to: "/profile?tab=teams",
+        icon: Users,
+        text: `${teamPending} ${pluralizeRu(teamPending, "заявка", "заявки", "заявок")} в ${pluralizeRu(teamPending, "команду", "команды", "команд")} ждёт решения`,
+      });
+    }
+    if (facts.ordersReady > 0) {
+      list.push({
+        key: "orders",
+        to: "/profile?tab=orders",
+        icon: Package,
+        text: `${facts.ordersReady} ${pluralizeRu(facts.ordersReady, "заказ", "заказа", "заказов")} ${pluralizeRu(facts.ordersReady, "готов", "готова", "готовы")} к выдаче — заберите в клубе`,
+      });
+    }
+    if (notificationsUnread > 0) {
+      list.push({
+        key: "notifications",
+        to: "/profile?tab=notifications",
+        icon: Bell,
+        text: `${notificationsUnread} ${pluralizeRu(notificationsUnread, "непрочитанное", "непрочитанных", "непрочитанных")} ${pluralizeRu(notificationsUnread, "уведомление", "уведомления", "уведомлений")}`,
+      });
+    }
+    return list;
+  }, [teams, facts.ordersReady, notificationsUnread]);
 
   return (
     <div className={styles.overviewTab} ref={entranceRef}>
-      {/* 1. ЛЕНТА ФАКТОВ */}
+      {/* 1. ТРЕБУЕТ ВНИМАНИЯ — дашборд действий (аудит профиля, P1) */}
+      <section className={styles.attentionPanel} aria-label="Требует внимания">
+        <h2 className={styles.attentionTitle}>Требует внимания</h2>
+        {attention.length > 0 ? (
+          <ul className={styles.attentionList} role="list">
+            {attention.map((row) => {
+              const Icon = row.icon;
+              return (
+                <li key={row.key}>
+                  <Link to={row.to} className={styles.attentionRow}>
+                    <span className={styles.attentionIcon} aria-hidden="true">
+                      <Icon size={18} />
+                    </span>
+                    <span className={styles.attentionText}>{row.text}</span>
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className={styles.attentionCalm}>
+            Всё спокойно: нет заявок в команды, готовых заказов и новых
+            уведомлений.
+          </p>
+        )}
+      </section>
+
+      {/* 2. ЛЕНТА ФАКТОВ */}
       <section
         className={styles.factsRibbon}
         aria-label="Сводка за неделю"
@@ -249,7 +289,7 @@ const OverviewTab = () => {
         )}
       </section>
 
-      {/* 2. БЛИЖАЙШЕЕ МЕРОПРИЯТИЕ — БИЛЕТ */}
+      {/* 3. БЛИЖАЙШЕЕ МЕРОПРИЯТИЕ — БИЛЕТ */}
       {events === null ? (
         <div className={styles.panelCard} aria-busy="true" aria-live="polite">
           <div className={styles.panelHead}>
@@ -346,7 +386,7 @@ const OverviewTab = () => {
         </div>
       )}
 
-      {/* 3. ЛЕНТА ПОСЛЕДНИХ ОПЕРАЦИЙ */}
+      {/* 4. ЛЕНТА ПОСЛЕДНИХ ОПЕРАЦИЙ */}
       <section className={styles.panelCard} aria-label="Последние операции">
         <div className={styles.panelHead}>
           <h2 className={styles.panelTitle}>Последние операции</h2>
@@ -437,42 +477,6 @@ const OverviewTab = () => {
           </ul>
         )}
       </section>
-
-      {/* 4. БЫСТРЫЕ ССЫЛКИ — ОДНА СТРОКА КОМПАКТНЫХ ДЕЙСТВИЙ */}
-      <nav className={styles.quickLinks} aria-label="Быстрые действия">
-        <Link to="/events" className={styles.quickLink}>
-          Мероприятия
-          <span className={styles.quickLinkSub}>записаться</span>
-        </Link>
-        <Link to="/shop" className={styles.quickLink}>
-          Магазин
-          <span className={styles.quickLinkSub}>обменять баллы</span>
-        </Link>
-        <Link to="/profile?tab=points" className={styles.quickLink}>
-          История операций
-          <span className={styles.quickLinkSub}>
-            {formatPoints(totalPoints)} {pluralizePoints(totalPoints)}
-          </span>
-        </Link>
-        <Link to="/levels" className={styles.quickLink}>
-          Правила программы
-          <span className={styles.quickLinkSub}>как начисляются баллы</span>
-        </Link>
-      </nav>
-
-      {/* 5. ТИХИЙ НАМЁК «ДО СЛЕДУЮЩЕГО УРОВНЯ N» */}
-      {nextLevelHint && (
-        <div className={styles.nextLevelHint}>
-          <span>
-            До «{nextLevelHint.name}» —{" "}
-            <span className={styles.nextLevelHintStrong}>
-              {formatPoints(nextLevelHint.need)}{" "}
-              {pluralizePoints(nextLevelHint.need)}
-            </span>
-            . Уровень определяется заработанными за всё время баллами.
-          </span>
-        </div>
-      )}
     </div>
   );
 };

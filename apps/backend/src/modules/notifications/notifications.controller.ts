@@ -25,9 +25,36 @@ export class NotificationsController {
   constructor(private notifService: NotificationsService) {}
 
   @Get()
-  @ApiOperation({ summary: "Мои уведомления (B-024, диплинки Э7)" })
-  getAll(@CurrentUser() user: AuthUser, @Query("limit") limit?: string) {
-    return this.notifService.getAll(user.id, limit ? parseInt(limit) : 50);
+  @ApiOperation({
+    summary:
+      "Мои уведомления: без page — легаси-срез для колокольчика; с page — постраничный центр уведомлений (B-024, аудит профиля P0)",
+  })
+  getAll(
+    @CurrentUser() user: AuthUser,
+    @Query("limit") limit?: string,
+    @Query("page") page?: string,
+    @Query("unread") unread?: string,
+  ) {
+    if (page === undefined) {
+      // Обратная совместимость: колокольчик старой версии вызывает
+      // /notifications?limit=7 и ждёт голый массив (аудит, «Риски»).
+      return this.notifService.getAll(user.id, limit ? parseInt(limit) : 50);
+    }
+    const unreadOnly = unread === "true" || unread === "1";
+    return this.notifService.getPaged(
+      user.id,
+      Math.max(1, parseInt(page) || 1),
+      Math.min(50, Math.max(1, parseInt(limit ?? "") || 20)),
+      unreadOnly,
+    );
+  }
+
+  @Get("unread-count")
+  @ApiOperation({
+    summary: "Число непрочитанных по всей истории (честный бейдж, 4.2)",
+  })
+  getUnreadCount(@CurrentUser() user: AuthUser) {
+    return this.notifService.getUnreadCount(user.id);
   }
 
   @Put("read-all")

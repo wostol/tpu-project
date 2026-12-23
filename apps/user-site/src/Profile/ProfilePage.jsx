@@ -10,6 +10,7 @@ import {
   PointsTab,
   TeamsTab,
   OrdersTab,
+  NotificationsTab,
   SettingsTab,
 } from "./tabs";
 import { TabList, TabPanel } from "./TabsPanel.jsx";
@@ -20,6 +21,15 @@ import { error as logError } from "../lib/logger";
 import { Retry } from "./tabs/icons";
 import ProfileHero from "./ProfileHero";
 import styles from "./ProfileShell.module.css";
+
+/* Активные статусы заказа — семантика счётчика «требует внимания»
+   (аудит профиля, 5.6): полученные и отменённые заказы не считаем. */
+const ACTIVE_ORDER_STATUSES = new Set([
+  "pending",
+  "processing",
+  "preparing",
+  "ready",
+]);
 
 /*
   Личный кабинет «Сибирских Львов» — цифровая клубная карта спортсмена.
@@ -50,20 +60,26 @@ import styles from "./ProfileShell.module.css";
 
 /* Таб-меню — только текст (редизайн): иконка дублировала подпись и
    съедала ширину полосы. Счётчик достижений убран (ревью табов):
-   число на меню носят только «Заказы» и заявки «Команд». */
+   число на меню носят только «требует внимания» вкладки: активные
+   заказы, заявки «Команд» и непрочитанные «Уведомлений» (аудит
+   профиля: счётчик-константа — шум). Итого семь вкладок — верхняя
+   граница нормы 5±2 (§4.4), поэтому «Обзор» одновременно превращён
+   в дашборд «требует внимания» без витрины ссылок (см. OverviewTab). */
 const TABS = [
   { key: "overview", label: "Обзор" },
   { key: "points", label: "Баллы" },
   { key: "achievements", label: "Достижения" },
   { key: "teams", label: "Команды" },
   { key: "orders", label: "Заказы" },
+  { key: "notifications", label: "Уведомления" },
   { key: "settings", label: "Настройки" },
 ];
 
-// Маппинг старых значений ?tab= на новые вкладки
+// Маппинг старых значений ?tab= на новые вкладки. Ключ notifications
+// УДАЛЁН (аудит профиля, P2): раньше он перехватывался «Настройками» и
+// перехватывал адрес настоящей вкладки «Уведомления».
 const LEGACY_TAB_MAP = {
   statictick: "points",
-  notifications: "settings",
   mypoints: "points",
 };
 
@@ -88,6 +104,9 @@ function ProfilePage() {
   const [levelsError, setLevelsError] = useState(null);
   const [teams, setTeams] = useState(null); // null = не загружено
   const [teamsError, setTeamsError] = useState(null);
+  // Непрочитанные уведомления — для счётчика вкладки и зоны «Требует
+  // внимания» обзора. Честный счётчик по всей истории (аудит, 4.2).
+  const [notificationsUnread, setNotificationsUnread] = useState(0);
 
   const { user, loading, logout } = useAuth();
   const {
@@ -163,6 +182,21 @@ function ProfilePage() {
 
   useEffect(() => {
     fetchTeams();
+  }, []);
+
+  const fetchNotificationsUnread = async () => {
+    try {
+      const data = await apiRequest("/notifications/unread-count");
+      setNotificationsUnread(Number(data?.totalUnread) || 0);
+    } catch (err) {
+      // Счётчик не критичен: вкладка сама считает totalUnread из своего
+      // ответа; тихо логируем.
+      logError("Ошибка загрузки счётчика уведомлений:", err?.message);
+    }
+  };
+
+  useEffect(() => {
+    fetchNotificationsUnread();
   }, []);
 
   useEffect(() => {
@@ -298,18 +332,23 @@ function ProfilePage() {
   );
 
   // Счётчики на табах — из уже загруженных данных, без повторных запросов
-  // (спека профиля, правило 9). «Команды» — число заявок, ждущих решения
-  // капитана (pendingCount моих команд, где я капитан). Достижения без
-  // счётчика (решение ревью): список и так открывается одним кликом.
+  // (спека профиля, правило 9). Семантика единая — «требует моей реакции»
+  // (аудит профиля, паттерн 4.4): «Команды» — заявки, ждущие решения
+  // капитана; «Заказы» — только активные заказы (раньше общее число
+  // никогда не гасло и было шумом); «Уведомления» — непрочитанные.
   const counters = useMemo(() => {
     const teamPending = (teams || [])
       .filter((t) => t?.myMembership?.isCaptain)
       .reduce((sum, t) => sum + (Number(t?.pendingCount) || 0), 0);
+    const activeOrders = (orders || []).filter((o) =>
+      ACTIVE_ORDER_STATUSES.has(o?.status),
+    ).length;
     return {
-      orders: (orders || []).length,
+      orders: activeOrders > 0 ? activeOrders : null,
       teams: teamPending > 0 ? teamPending : null,
+      notifications: notificationsUnread > 0 ? notificationsUnread : null,
     };
-  }, [orders, teams]);
+  }, [orders, teams, notificationsUnread]);
 
   // Контекст профиля — единый объект для всех вкладок.
   const profileData = useMemo(
@@ -334,6 +373,8 @@ function ProfilePage() {
       teamsError,
       refreshTeams: fetchTeams,
       achievements: achievementsData,
+      notificationsUnread,
+      refreshNotificationsUnread: fetchNotificationsUnread,
       logout: handleLogout,
       refreshProfile,
     }),
@@ -356,6 +397,7 @@ function ProfilePage() {
       teams,
       teamsError,
       achievementsData,
+      notificationsUnread,
       refreshProfile,
     ],
   );
@@ -405,7 +447,9 @@ function ProfilePage() {
         ? counters.orders
         : tab.key === "teams"
           ? counters.teams
-          : null,
+          : tab.key === "notifications"
+            ? counters.notifications
+            : null,
   }));
 
   return (
@@ -453,6 +497,7 @@ function ProfilePage() {
           {activeTab === "achievements" && <AchievementsTab />}
           {activeTab === "teams" && <TeamsTab />}
           {activeTab === "orders" && <OrdersTab />}
+          {activeTab === "notifications" && <NotificationsTab />}
           {activeTab === "settings" && <SettingsTab />}
         </ProfileDataProvider>
       </TabPanel>
