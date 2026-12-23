@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import fs from "node:fs";
+import { Agent } from "node:https";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,11 +14,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
  * мета-тег в готовый index.html при `vite build`.
  *
  * Требования ТЗ: IS.01.03, IS.04.01.
- * - script-src 'self' — без 'unsafe-inline' и 'unsafe-eval';
- * - style-src 'unsafe-inline' — CSS-in-JS/инлайн-стили компонентов;
- * - img-src 'self' data: https: — постеры/аватары могут приходить с CDN;
- * - connect-src 'self' — API ходит через прокси того же origin
- *   (обмен code↔token с oauth.tpu.ru выполняет бэкенд, а не фронт);
+ * - script-src — 'self' + домены API Яндекс.Карт (реальная карта точек
+ *   выдачи на странице корзины: api-maps.yandex.ru — скрипт карты и её
+ *   модули, yastatic.net — статика API);
+ * - style-src 'unsafe-inline' — CSS-in-JS/инлайн-стили компонентов
+ *   (и style-атрибуты меток карты);
+ * - img-src 'self' data: https: — постеры/аватары с CDN + тайлы карты;
+ * - connect-src — 'self' + геокодер Яндекс.Карт (адрес → координаты
+ *   пина) api-maps.yandex.ru / geocode-maps.yandex.ru;
  * - font-src 'self' data: — локальные шрифты Kontora.
  *
  * Если фронт раздаётся через Nginx — продублируйте политику заголовком:
@@ -26,10 +30,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
  */
 const CSP_POLICY = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' https://api-maps.yandex.ru https://yastatic.net",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https:",
-  "connect-src 'self'",
+  "connect-src 'self' https://api-maps.yandex.ru https://geocode-maps.yandex.ru",
   "font-src 'self' data:",
   "object-src 'none'",
   "base-uri 'self'",
@@ -97,7 +101,84 @@ function mockApiPlugin() {
               }
             } else if (id === "my") {
               const user = readFile("user.json");
-              data = events.filter((e) => user.registeredEvents.includes(e.id));
+              // «Мои мероприятия»: в живом API каждая строка несёт
+              // userRegistration (Г-1/Г-2 закрыты) + myTeam + season —
+              // мок обогащается тем же контрактом, чтобы страница
+              // отрабатывала все девять состояний §4.
+              const REGS = {
+                1: {
+                  id: 11,
+                  role: "participant",
+                  status: "registered",
+                  isCaptain: false,
+                },
+                2: {
+                  id: 12,
+                  role: "participant",
+                  status: "attended",
+                  isCaptain: true,
+                  result: "winner",
+                  pointsAwarded: 95,
+                  isInUniversityTeam: true,
+                },
+                3: {
+                  id: 13,
+                  role: "fan",
+                  status: "registered",
+                  isCaptain: false,
+                },
+                4: {
+                  id: 14,
+                  role: "participant",
+                  status: "attended",
+                  isCaptain: false,
+                  result: "prize",
+                  pointsAwarded: 65,
+                  hasNomination: true,
+                },
+                5: {
+                  id: 15,
+                  role: "participant",
+                  status: "cancelled",
+                  isCaptain: false,
+                  cancelledAt: "2026-11-25T10:00:00.000Z",
+                  cancelReason: "Травма",
+                },
+                6: {
+                  id: 16,
+                  role: "participant",
+                  status: "attended",
+                  isCaptain: false,
+                  result: "participation",
+                  pointsAwarded: 45,
+                },
+              };
+              data = events
+                .filter((e) => user.registeredEvents.includes(e.id))
+                .map((e) => ({
+                  ...e,
+                  userRegistration: REGS[e.id] ?? null,
+                  myTeam:
+                    e.id === 1
+                      ? {
+                          id: 10,
+                          name: "Топаз",
+                          status: "approved",
+                          isCaptain: false,
+                        }
+                      : null,
+                  season: {
+                    // Код семестра — как в shared/semester.ts: 'autumn_2026'.
+                    code:
+                      e.startDate >= "2026-09-01"
+                        ? "autumn_2026"
+                        : "spring_2026",
+                    label:
+                      e.startDate >= "2026-09-01"
+                        ? "Осенний сезон 2026/27"
+                        : "Весенний сезон 2026",
+                  },
+                }));
             } else if (
               id &&
               (segments[2] === "register" || segments[2] === "unregister")
@@ -133,23 +214,20 @@ function mockApiPlugin() {
                 (t) => t.id === parseInt(id, 10),
               );
             }
-          } else if (resource === "shop") {
-            // Магазин (Э3/Э5): каталог товаров с вариантами + остатками,
-            // точки выдачи (D17) и checkout — мок возвращает готовый заказ.
-            if (segments[1] === "pickup-points") {
-              data = readFile("shop-pickup-points.json");
-            } else if (segments[1] === "checkout" && req.method === "POST") {
-              status = 201;
-              const created = readFile("orders.json")[0];
-              data = { ...created, ...created.detail, status: "pending" };
-            } else {
-              data = readFile("shop.json");
-            }
           } else if (resource === "profile") {
             // Личный кабинет (аудит вкладки «Баллы»): /me, /points
             // (с пагинацией, как NestJS-контроллер), /orders, /orders/:id.
             if (segments[1] === "me") {
               data = readFile("profile-me.json");
+            } else if (segments[1] === "pd-consent" && req.method === "PUT") {
+              // Р3 (D10): мок фиксирует согласие фактом (версия+источник),
+              // контракт повторяет ProfileService.acceptPdConsent.
+              const now = new Date();
+              data = {
+                at: now.toISOString(),
+                version: "1.0",
+                source: "banner",
+              };
             } else if (segments[1] === "points") {
               const page = Math.max(
                 1,
@@ -191,6 +269,28 @@ function mockApiPlugin() {
               status = 404;
               data = { error: "Mock not found", path: pathname };
             }
+          } else if (resource === "shop") {
+            // Магазин (корзина по cart_redesign): каталог с вариантами и
+            // остатками, точки выдачи для карты, checkout — мок-заказ.
+            if (segments[1] === "pickup-points") {
+              data = readFile("pickup-points.json");
+            } else if (segments[1] === "checkout" && req.method === "POST") {
+              status = 201;
+              data = {
+                id: 1001,
+                number: "TPU-2026-0101",
+                status: "pending",
+                totalPoints: 0,
+                createdAt: new Date().toISOString(),
+              };
+            } else if (segments[1] && /^\d+$/.test(segments[1])) {
+              data = readFile("shop.json").find(
+                (p) => p.id === parseInt(segments[1], 10),
+              );
+              if (!data) status = 404;
+            } else {
+              data = readFile("shop.json");
+            }
           } else if (resource === "levels") {
             data = readFile("levels.json");
           } else if (resource === "user" && segments[1] === "me") {
@@ -209,6 +309,21 @@ function mockApiPlugin() {
             }
           } else if (resource === "users") {
             data = readFile("user.json");
+          } else if (resource === "notifications") {
+            // Колокольчик шапки: список + отметки о прочтении
+            // (read-all и :id/read) — мок подтверждает успех.
+            if (req.method === "PUT") {
+              data = { success: true };
+            } else {
+              const limit = Math.min(
+                50,
+                Math.max(
+                  1,
+                  parseInt(url.searchParams.get("limit") || "50", 10),
+                ),
+              );
+              data = readFile("notifications.json").slice(0, limit);
+            }
           } else {
             status = 404;
             data = { error: "Mock not found", path: pathname };
@@ -232,28 +347,61 @@ function mockApiPlugin() {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const useMocks = env.VITE_USE_MOCKS === "true";
-  const backendUrl = env.VITE_API_URL ?? "http://localhost:3000";
+
+  // ── Общая БД на ВМ (декабрь 2026) ───────────────────────────────────────
+  // Оба бэкенда задеплоены на 153.51.167.171 (Docker + общая PostgreSQL).
+  // Наружу ВМ отдаёт только HTTPS 443: /api, /admin-api, /uploads; порты
+  // 3000/3001 — loopback, БД — внутри Docker-сети. Поэтому прокси Vite
+  // теперь умеет ходить и на удалённую ВМ, и на локальный бэкенд:
+  //
+  //   VITE_API_URL      — путь ДЛЯ БРАУЗЕРА: всегда '/api' (относительный,
+  //                       запросы идут через прокси → никаких CORS).
+  //   VITE_PROXY_TARGET — реальный upstream:
+  //     сценарий A: https://153.51.167.171 — задеплоенный backend на ВМ
+  //                 (общая БД; локально поднимать ничего не надо);
+  //     сценарий B: http://localhost:3000 — свой бэкенд + SSH-туннель
+  //                 к общей БД (tunnel.ps1 + apps/backend/.env).
+  const rawTarget = env.VITE_PROXY_TARGET || env.VITE_API_URL || "";
+  const upstream = /^https?:\/\//.test(rawTarget)
+    ? rawTarget
+    : "http://localhost:3000";
+
+  // TLS к ВМ: сервер проверяется публичным сертификатом tpu-api.crt
+  // (лежит рядом с vite.config.js; копия из репозитория siblions) при
+  // постоянном имени tpu-api.internal — не зависит от IP, как у админки.
+  // VITE_PROXY_TLS=false — временный аварийный обход, не оставляй включённым.
+  const remoteTls = upstream.startsWith("https://");
+  const verifyTls = env.VITE_PROXY_TLS !== "false";
+  const tlsAgent =
+    remoteTls && verifyTls
+      ? new Agent({
+          ca: fs.readFileSync(path.resolve(__dirname, "tpu-api.crt")),
+          servername: "tpu-api.internal",
+        })
+      : null;
+  const makeProxy = () => {
+    const entry = { target: upstream, changeOrigin: true };
+    if (tlsAgent) entry.agent = tlsAgent;
+    else if (remoteTls) entry.secure = false; // VITE_PROXY_TLS=false
+    return entry;
+  };
 
   return {
     plugins: [react(), ...(useMocks ? [mockApiPlugin()] : [])],
 
-    // Когда бэкенд живой — VITE_USE_MOCKS=false, прокси направляет /api на бэк.
-    // Когда бэкенд мёртв — VITE_USE_MOCKS=true, моки отдаются middleware'ем.
+    // Когда бэкенд живой — VITE_USE_MOCKS=false, прокси направляет /api и
+    // /uploads на upstream (ВМ или localhost:3000). Когда бэкенд мёртв —
+    // VITE_USE_MOCKS=true, моки отдаются middleware'ем.
     server: {
       port: 5173,
+      strictPort: true,
       host: true,
       ...(useMocks
         ? {}
         : {
             proxy: {
-              "/api": {
-                target: backendUrl,
-                changeOrigin: true,
-              },
-              "/uploads": {
-                target: backendUrl,
-                changeOrigin: true,
-              },
+              "/api": makeProxy(),
+              "/uploads": makeProxy(),
             },
           }),
     },

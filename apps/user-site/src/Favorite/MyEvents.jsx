@@ -17,8 +17,6 @@ import { showToast } from "../components/ui/Toast";
 import { useTabList } from "../lib/useTabList";
 import { seasonOfDate } from "../Profile/tabs/trophySeasons";
 import MyEventRow from "./MyEventRow";
-// Общий концепт заголовка страницы: H1 + краткое описание (PageHead).
-import PageHead from "../components/layout/PageHead";
 import {
   CARD_STATES,
   deriveCard,
@@ -32,19 +30,23 @@ import {
 import styles from "./MyEvents.module.css";
 
 /**
- * «Мои мероприятия» — личный раздел управления обязательствами и история
- * участия. Источник списка — регистрации пользователя (EventRegistration),
- * а не каталог афиши (см. myRegistrations.js: контракт; гэпы Г-1…Г-4
- * закрыты бэкендом — история отмен, «квитанции» и сезон приходят в API).
+ * «Мои мероприятия» по референсу my_events_cards.html (DESIGN v4.0).
  *
- * Структура (ТЗ §5): шапка → полоса «Ближайшее участие» (только при
- * активной записи) → табы «Активные N»/«Прошедшие N» → лёгкая панель
- * фильтров (состояние в URL) → список-строки с датой-рейкой слева и
- * статусом/действиями справа. Прошедшие группируются по сезонам, старые
- * сезоны свёрнуты. Новостей здесь НЕТ (D1 — они живут в афише).
+ * Структура: заголовок страницы (H1 24/32 + короткое описание + сводка
+ * сезона) → полоса «Ближайшее участие» → табы-пилюли «Активные N /
+ * Прошедшие N» → лёгкая панель фильтров (чипы + применённые + поиск) →
+ * список карточек (дата-рейка + свотч + тело + статус/действия).
+ * Прошедшие группируются по сезонам: свёрнутый сезон — кнопка
+ * «Показать сезон · N · +X баллов», раскрытый — 3 карточки и «Показать
+ * ещё». Активные: основной список + группа «Отменённые записи» внизу.
  *
- * Сортировка фиксирована, без контрола: активные «сначала ближайшие»,
- * прошедшие «сначала недавние». Переключателя сетка/список нет.
+ * Ховер карточек — гейт §8: только цвет, только (hover:hover)+
+ * (pointer:fine), 150ms cubic-bezier(.23,1,.32,1).
+ *
+ * Источник данных — регистрации пользователя (myRegistrations.js;
+ * гэпы Г-1…Г-4 закрыты бэкендом). Новости здесь НЕТ (D1 — афиша).
+ * Сортировка фиксирована: активные «сначала ближайшие», прошедшие
+ * «сначала недавние». Переключателя сетка/список нет.
  */
 
 const TABS = [
@@ -52,8 +54,8 @@ const TABS = [
   { key: "past", label: "Прошедшие" },
 ];
 
-/** Начальный размер списка и шаг «Показать ещё» (§8: 5–6 строк). */
-const PAGE_SIZE = 6;
+/** Карточек в раскрытом сезоне + шаг «Показать ещё» (§8: 3 + ещё). */
+const PER_PAGE = 3;
 
 const ROLES = [
   { key: "participant", label: "Участник" },
@@ -78,13 +80,24 @@ const seasonTitle = (season) =>
 
 const sr = (n) => n.toLocaleString("ru-RU");
 
+/** Обратный отсчёт до старта (референс): «Через 2 дн.» / «Через 5 ч. 20 мин.». */
+const countDownText = (startMs) => {
+  const diff = startMs - Date.now();
+  if (diff <= 0) return "Идёт сейчас";
+  const h = Math.floor(diff / 3_600_000);
+  const m = Math.floor((diff % 3_600_000) / 60_000);
+  if (h >= 48) return `Через ${Math.floor(h / 24)} дн.`;
+  if (h >= 1) return `Через ${h} ч. ${String(m).padStart(2, "0")} мин.`;
+  return `Через ${m} мин.`;
+};
+
 function MyEvents() {
   const navigate = useNavigate();
   const h1Id = useId();
   const nearestId = useId();
   const listRef = useRef(null);
 
-  /* ── Данные ─────────────────────────────────────────────────────────── */
+  /* ── Данные ─────────────────────────────────────────────────────── */
   const [data, setData] = useState({ loading: true, error: null, cards: [] });
   const [now, setNow] = useState(() => Date.now());
 
@@ -117,7 +130,7 @@ function MyEvents() {
     load();
   }, [load]);
 
-  /* ── Состояние в URL (§5.4) ─────────────────────────────────────────── */
+  /* ── Состояние в URL (§5.4) ─────────────────────────────────────── */
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = searchParams.get("tab") === "past" ? "past" : "active";
   const sport = searchParams.get("sport");
@@ -254,20 +267,14 @@ function MyEvents() {
     return Array.from(set, ([key, title]) => ({ key, title }));
   }, [tabRows]);
 
-  /* ── Пейджер «Показать ещё» (§5.5) ──────────────────────────────────── */
-  const [visible, setVisible] = useState(PAGE_SIZE);
-  useEffect(() => setVisible(PAGE_SIZE), [tab, sport, role, result, season, q]);
-
-  /* ── Сезонная группировка прошедших (§5.5) ───────────────────────────── */
-  // Старые сезоны свёрнуты по умолчанию в строку-заголовок со счётчиком;
-  // текущий раскрыт. Явное действие пользователя («Развернуть») хранится
-  // в toggled и переворачивает дефолт — синхронизировать с приходом данных
-  // не нужно (данные грузятся после первого рендера).
+  /* ── Раскрытие сезонов (§5.5): текущий открыт, старые свёрнуты ────── */
   const currentSeasonKey = useMemo(
     () => seasonOfDate(new Date(now))?.key,
     [now],
   );
   const [toggled, setToggled] = useState(() => new Set());
+  const [shown, setShown] = useState({});
+  useEffect(() => setShown({}), [tab, sport, role, result, season, q]);
   const isSeasonCollapsed = useCallback(
     (key) =>
       toggled.has(key) ? key === currentSeasonKey : key !== currentSeasonKey,
@@ -282,33 +289,38 @@ function MyEvents() {
     });
   }, []);
 
-  const groups = useMemo(() => {
-    if (tab !== "past") return null;
-    const visibleRows = filtered.slice(0, visible);
+  const seasonGroups = useMemo(() => {
+    if (tab !== "past") return [];
     const bySeason = new Map();
-    for (const r of visibleRows) {
+    for (const r of filtered) {
       const key = r.card.seasonKey ?? "none";
       if (!bySeason.has(key)) bySeason.set(key, []);
       bySeason.get(key).push(r);
     }
     return Array.from(bySeason.entries());
-  }, [filtered, visible, tab]);
+  }, [filtered, tab]);
 
-  const totalInSeason = useCallback(
+  /** Сумма начисленных баллов сезона — для кнопки свёрнутого сезона. */
+  const seasonPoints = useCallback(
     (key) =>
-      filtered.filter((r) => (r.card.seasonKey ?? "none") === key).length,
+      filtered
+        .filter(
+          (r) =>
+            (r.card.seasonKey ?? "none") === key &&
+            r.card.registration?.pointsAwarded != null,
+        )
+        .reduce((sum, r) => sum + (r.card.registration?.pointsAwarded ?? 0), 0),
     [filtered],
   );
 
-  /* ── Полоса «Ближайшее участие» (§5.2) ──────────────────────────────── */
-  // Элемент шапки страницы: показывается на обеих вкладках, пока есть
-  // активная запись (пустого героя без записей не рисуем).
+  /* ── Полоса «Ближайшее участие» (§5.2) ────────────────────────────── */
   const nearest = useMemo(() => {
     const candidates = rows
       .filter(
         (r) =>
           r.d.tab === "active" &&
           (r.d.state === CARD_STATES.REGISTERED ||
+            r.d.state === CARD_STATES.ONGOING ||
             r.d.state === CARD_STATES.TEAM_PENDING),
       )
       .sort(
@@ -317,16 +329,13 @@ function MyEvents() {
     return candidates[0] ?? null;
   }, [rows]);
 
-  /* ── Сезонная сводка в шапке (§5.1, опционально) ─────────────────────── */
+  /* ── Сезонная сводка в шапке (§5.1, опционально) ──────────────────── */
   const seasonSummary = useMemo(() => {
     const current = seasonOfDate(new Date(now));
     const inSeason = rows.filter((r) => r.card.seasonKey === current.key);
     const starts = inSeason.filter((r) =>
       ["registered", "attended"].includes(r.card.registration?.status),
     ).length;
-    // Г-2 закрыт: pointsAwarded приходит из /events/my; «+X баллов»
-    // показываем только когда данные есть — без отметки присутствия
-    // начисления ещё нет (баллы — после attendance).
     const awarded = inSeason
       .map((r) => r.card.registration?.pointsAwarded)
       .filter((n) => n != null);
@@ -335,7 +344,7 @@ function MyEvents() {
     return { title: seasonTitle(current), starts, points };
   }, [rows, now]);
 
-  /* ── Действия (§7) и диалоги ────────────────────────────────────────── */
+  /* ── Действия (§7) и диалоги ─────────────────────────────────────── */
   const [busyEventId, setBusyEventId] = useState(null);
   const [confirmState, setConfirmState] = useState(null); // { card, mode, reason }
   const [captainCard, setCaptainCard] = useState(null);
@@ -406,9 +415,6 @@ function MyEvents() {
             }
           },
         });
-        // Г-1 закрыт: после отписки строка остаётся историей — карточка
-        // переезжает в группу «Отменённые записи» (низ «Активных»);
-        // тост «Вернуть» и афиша — альтернативные пути повторной записи.
         await refreshQuiet(card);
       } catch (e) {
         showToast({
@@ -577,7 +583,7 @@ function MyEvents() {
     [refreshQuiet],
   );
 
-  /* ── Табы (WAI-ARIA Tabs, хук общий с афишей/профилем) ───────────────── */
+  /* ── Табы (WAI-ARIA Tabs, хук общий с афишей/профилем) ───────────── */
   const activateTab = useCallback(
     (key) => {
       setSearchParams(
@@ -600,53 +606,34 @@ function MyEvents() {
     label: "Списки моих мероприятий",
   });
 
-  /* ── Рендер состояний (§11) ─────────────────────────────────────────── */
+  /* ── Рендер состояний (§11) ──────────────────────────────────────── */
   const showSkeleton = data.loading && data.cards.length === 0;
   const hasAny = rows.length > 0;
   const hasFilters = Boolean(sport || role || result || season || q);
   const emptyFiltered = hasAny && filtered.length === 0;
 
-  const renderEmpty = (which) => {
-    if (which === "filtered") {
-      return (
-        <div className={styles.statePanel}>
-          <h3 className={styles.stateTitle}>Ничего не найдено</h3>
-          <p className={styles.stateText}>
-            Ни одно мероприятие не подходит под выбранные фильтры.
-          </p>
-          <button
-            type="button"
-            className={`${styles.btn} ${styles.btnSecondary}`}
-            onClick={resetFilters}
-          >
-            Сбросить фильтры
-          </button>
-        </div>
-      );
-    }
-    const isPast = which === "past";
-    return (
-      <div className={styles.statePanel}>
-        <h3 className={styles.stateTitle}>
-          {isPast
-            ? "Здесь появится история участия"
-            : "Вы пока никуда не записаны"}
-        </h3>
-        <p className={styles.stateText}>
-          {isPast
-            ? "Завершённые мероприятия, результаты и начисленные баллы соберутся здесь."
-            : "Выберите мероприятие в афише — запись появится в этом разделе."}
-        </p>
-        <button
-          type="button"
-          className={`${styles.btn} ${styles.btnSecondary}`}
-          onClick={() => navigate("/events")}
-        >
-          Смотреть афишу
-        </button>
-      </div>
-    );
-  };
+  /* Пустое состояние вкладки: без фильтров «сбрасывать» нечего. */
+  const renderTabEmpty = () => (
+    <div className={styles.statePanel}>
+      <h3 className={styles.stateTitle}>
+        {tab === "past"
+          ? "Здесь появится история участия"
+          : "Вы пока никуда не записаны"}
+      </h3>
+      <p className={styles.stateText}>
+        {tab === "past"
+          ? "Завершённые мероприятия, результаты и начисленные баллы соберутся здесь."
+          : "Выберите мероприятие в афише — запись появится в этом разделе."}
+      </p>
+      <button
+        type="button"
+        className={`${styles.btn} ${styles.btnSecondary}`}
+        onClick={() => navigate("/events")}
+      >
+        Смотреть афишу
+      </button>
+    </div>
+  );
 
   const renderRow = (r, i) => (
     <MyEventRow
@@ -669,182 +656,239 @@ function MyEvents() {
       const cancelled = filtered.filter(
         (r) => r.d.state === CARD_STATES.USER_CANCELLED_FUTURE,
       );
-      const visibleMain = main.slice(0, visible);
       return (
         <>
           <ul className={styles.list} role="list">
-            {visibleMain.map(renderRow)}
+            {main.map(renderRow)}
           </ul>
-          {main.length > visibleMain.length && (
-            <button
-              type="button"
-              className={`${styles.btn} ${styles.btnSecondary} ${styles.moreBtn}`}
-              onClick={() => setVisible((v) => v + PAGE_SIZE)}
-            >
-              Показать ещё · {sr(main.length - visibleMain.length)}
-            </button>
-          )}
           {cancelled.length > 0 && (
-            <section
-              className={styles.cancelledGroup}
-              aria-labelledby="cancelled-heading"
-            >
-              <h2 className={styles.groupTitle} id="cancelled-heading">
-                Отменённые записи
-              </h2>
+            <>
+              <div className={styles.dividerGroup}>
+                <span>Отменённые записи</span>
+                <span className={styles.num}>
+                  {sr(cancelled.length)}{" "}
+                  {pluralizeRu(
+                    cancelled.length,
+                    "событие",
+                    "события",
+                    "событий",
+                  )}
+                </span>
+              </div>
               <ul className={styles.list} role="list">
                 {cancelled.map(renderRow)}
               </ul>
-            </section>
+            </>
           )}
         </>
       );
     }
 
-    // Прошедшие: группировка по сезонам, старые свёрнуты (§5.5).
+    // Прошедшие: группировка по сезонам, старые свёрнуты (§5.5);
+    // раскрытый сезон — 3 карточки и «Показать ещё R» (§8).
     return (
       <div className={styles.seasonsWrap}>
-        {groups.map(([key, groupRows]) => {
-          const isCollapsed = isSeasonCollapsed(key);
+        {seasonGroups.map(([key, groupRows]) => {
+          const collapsed = isSeasonCollapsed(key);
+          const title = seasonTitle(
+            seasonOfDate(groupRows[0].card.event.startDate),
+          );
+          const visibleCount = shown[key] ?? PER_PAGE;
+          const visibleRows = groupRows.slice(0, visibleCount);
+          const rest = groupRows.length - visibleRows.length;
+          const points = seasonPoints(key);
           return (
             <section
               key={key}
-              className={styles.seasonGroup}
+              className={styles.group}
               aria-labelledby={`season-${key}`}
             >
-              <div className={styles.seasonHead}>
+              <div className={styles.groupHead}>
                 <h2 className={styles.groupTitle} id={`season-${key}`}>
-                  {seasonTitle(seasonOfDate(groupRows[0].card.event.startDate))}
+                  {title}
                 </h2>
                 <span className={styles.groupCount}>
-                  {sr(totalInSeason(key))}
+                  {sr(groupRows.length)}{" "}
+                  {pluralizeRu(
+                    groupRows.length,
+                    "событие",
+                    "события",
+                    "событий",
+                  )}
                 </span>
                 <button
                   type="button"
-                  className={`${styles.btn} ${styles.btnGhost}`}
-                  aria-expanded={!isCollapsed}
+                  className={`${styles.btn} ${styles.btnGhost} ${styles.btnSm}`}
+                  aria-expanded={!collapsed}
                   aria-controls={`season-panel-${key}`}
                   onClick={() => toggleSeason(key)}
                 >
-                  {isCollapsed ? "Развернуть" : "Свернуть"}
+                  {collapsed ? "Показать сезон" : "Свернуть"}
                 </button>
               </div>
-              {!isCollapsed && (
-                <ul
-                  className={styles.list}
-                  role="list"
-                  id={`season-panel-${key}`}
+              {collapsed ? (
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.btnSecondary}`}
+                  onClick={() => toggleSeason(key)}
                 >
-                  {groupRows.map(renderRow)}
-                </ul>
+                  Показать сезон · {sr(groupRows.length)}{" "}
+                  {pluralizeRu(
+                    groupRows.length,
+                    "событие",
+                    "события",
+                    "событий",
+                  )}
+                  {points > 0 && ` · +${sr(points)} ${pluralizePoints(points)}`}
+                </button>
+              ) : (
+                <>
+                  <ul
+                    className={styles.list}
+                    role="list"
+                    id={`season-panel-${key}`}
+                  >
+                    {visibleRows.map(renderRow)}
+                  </ul>
+                  {rest > 0 && (
+                    <div className={styles.showMore}>
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnSecondary}`}
+                        onClick={() =>
+                          setShown((s) => ({
+                            ...s,
+                            [key]: (s[key] ?? PER_PAGE) + PER_PAGE,
+                          }))
+                        }
+                      >
+                        Показать ещё {sr(rest)}
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </section>
           );
         })}
-        {filtered.length > visible && (
-          <button
-            type="button"
-            className={`${styles.btn} ${styles.btnSecondary} ${styles.moreBtn}`}
-            onClick={() => setVisible((v) => v + PAGE_SIZE)}
-          >
-            Показать ещё · {sr(filtered.length - visible)}
-          </button>
-        )}
       </div>
     );
   };
 
-  /* ── Рендер ─────────────────────────────────────────────────────────── */
+  /* ── Рендер ───────────────────────────────────────────────────────── */
   const confirmCard = confirmState?.card;
   const confirmMode = confirmState?.mode;
 
+  const nearestStart = nearest ? new Date(nearest.card.event.startDate) : null;
+
   return (
     <section className={styles.page} aria-labelledby={h1Id}>
-      {/* Заголовок страницы — общий концепт PageHead: «Мои мероприятия» +
-          краткое описание; id — цель aria-labelledby. */}
-      <PageHead
-        title="Мои мероприятия"
-        lead="Ваши записи, команды и история участия"
-        id={h1Id}
-      />
+      <div className={styles.pageHead}>
+        <h1 className={styles.h1} id={h1Id}>
+          Мои мероприятия
+        </h1>
+        <p className={styles.lead}>Ваши записи, команды и история участия</p>
+        {seasonSummary && (
+          <p className={styles.seasonSummary}>
+            {`${seasonSummary.title}: ${sr(seasonSummary.starts)} ${pluralizeRu(
+              seasonSummary.starts,
+              "старт",
+              "старта",
+              "стартов",
+            )}`}
+            {seasonSummary.points != null &&
+              ` · +${sr(seasonSummary.points)} ${pluralizePoints(seasonSummary.points)}`}
+            {" · "}
+            <Link to="/profile?tab=points" className={styles.inlineLink}>
+              история баллов
+            </Link>
+          </p>
+        )}
+      </div>
 
       {/* Live-регион счётчиков (§9): полный контекстный текст. */}
       <span role="status" aria-live="polite" className={styles.srOnly}>
         {`В списке ${sr(counts.active)} активных и ${sr(counts.past)} прошедших мероприятий`}
       </span>
 
-      {seasonSummary && (
-        <p className={styles.seasonSummary}>
-          {`${seasonSummary.title}: ${sr(seasonSummary.starts)} ${pluralizeRu(
-            seasonSummary.starts,
-            "старт",
-            "старта",
-            "стартов",
-          )}`}
-          {seasonSummary.points != null &&
-            ` · +${sr(seasonSummary.points)} ${pluralizePoints(seasonSummary.points)}`}
-          {" · "}
-          <Link to="/profile?tab=points" className={styles.inlineLink}>
-            история баллов
-          </Link>
-        </p>
-      )}
-
       {/* Полоса «Ближайшее участие» — только при активной записи (§5.2). */}
       {nearest && (
         <section className={styles.nearest} aria-labelledby={nearestId}>
-          <p className={styles.nearestLabel} id={nearestId}>
-            Ближайшее участие
-          </p>
-          <div className={styles.nearestBody}>
-            <Link
-              to={`/event/${nearest.card.eventId}`}
-              className={styles.nearestTitle}
-            >
-              {nearest.card.event.title}
-            </Link>
-            <p className={styles.nearestMeta}>
-              {new Date(nearest.card.event.startDate).toLocaleDateString(
-                "ru-RU",
-                {
+          <div className={styles.nearestCard}>
+            <div className={styles.nearestMain}>
+              <p className={styles.nearestLabel} id={nearestId}>
+                Ближайшее участие
+              </p>
+              <h2 className={styles.nearestTitle}>
+                <Link
+                  to={`/event/${nearest.card.eventId}`}
+                  className={styles.nearestTitleLink}
+                >
+                  {nearest.card.event.title}
+                </Link>
+              </h2>
+              <p className={styles.nearestMeta}>
+                {nearestStart.toLocaleDateString("ru-RU", {
+                  weekday: "long",
                   day: "numeric",
                   month: "long",
-                },
-              )}
-              {", "}
-              {new Date(nearest.card.event.startDate).toLocaleTimeString(
-                "ru-RU",
-                {
+                })}
+                {", "}
+                {nearestStart.toLocaleTimeString("ru-RU", {
                   hour: "2-digit",
                   minute: "2-digit",
-                },
+                })}
+                {" · "}
+                {nearest.card.event.location}
+              </p>
+            </div>
+            <div className={styles.nearestRight}>
+              <p className={styles.nearestCount}>
+                {countDownText(+nearestStart)}
+              </p>
+              <p className={styles.nearestRole}>
+                {nearest.card.registration?.registrationType === "fan"
+                  ? "Болельщик"
+                  : "Участник"}
+                {nearest.card.team?.name
+                  ? ` · команда «${nearest.card.team.name}»`
+                  : nearest.d.state === CARD_STATES.TEAM_PENDING
+                    ? " · заявка на рассмотрении"
+                    : ""}
+              </p>
+            </div>
+            <div className={styles.nearestActions}>
+              <Link
+                to={`/event/${nearest.card.eventId}`}
+                className={`${styles.btn} ${styles.btnSecondary}`}
+              >
+                Подробности
+              </Link>
+              {nearest.d.canCancel && (
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.btnDanger}`}
+                  disabled={busyEventId === nearest.card.eventId}
+                  onClick={() => onUnsubscribe(nearest.card)}
+                >
+                  Отписаться
+                </button>
               )}
-              {" · "}
-              {nearest.card.team?.name
-                ? `команда «${nearest.card.team.name}»`
-                : nearest.d.state === CARD_STATES.TEAM_PENDING
-                  ? "заявка на рассмотрении"
-                  : "личная запись"}
-              {" · "}
-              {nearest.card.event.location}
-            </p>
+            </div>
           </div>
-          <Link
-            to={`/event/${nearest.card.eventId}`}
-            className={`${styles.btn} ${styles.btnSecondary}`}
-          >
-            Подробности
-          </Link>
         </section>
       )}
 
-      {/* Табы со счётчиками (tabular-nums) */}
+      {/* Табы со счётчиками (tabular-nums); клик + стрелки клавиатуры
+          (хук даёт roving tabindex/стрелки, клик — здесь: без него
+          активация мышью не работала). */}
       <div {...tabs.tablistProps} className={styles.tabs}>
         {TABS.map((t) => (
           <button
             key={t.key}
             {...tabs.tabProps(t.key)}
-            className={`${styles.tab} ${tab === t.key ? styles.tabActive : ""}`}
+            className={`${styles.tab}${tab === t.key ? ` ${styles.tabActive}` : ""}`}
+            onClick={() => activateTab(t.key)}
           >
             {t.label}
             <span className={styles.tabCount}>{sr(counts[t.key])}</span>
@@ -856,11 +900,8 @@ function MyEvents() {
       {hasAny && !showSkeleton && (
         <div className={styles.filters}>
           {sportOptions.length > 0 && (
-            <div
-              role="group"
-              aria-label="Вид спорта"
-              className={styles.chipRow}
-            >
+            <>
+              <span className={styles.filtersLabel}>Вид спорта:</span>
               {sportOptions.map((s) => (
                 <button
                   key={s.code}
@@ -874,40 +915,23 @@ function MyEvents() {
                   {s.name}
                 </button>
               ))}
-            </div>
+            </>
           )}
-          <div role="group" aria-label="Роль" className={styles.chipRow}>
-            {ROLES.map((r) => (
-              <button
-                key={r.key}
-                type="button"
-                className={`${styles.chip} ${role === r.key ? styles.chipOn : ""}`}
-                aria-pressed={role === r.key}
-                onClick={() => setParam("role", role === r.key ? null : r.key)}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
-          {tab === "past" && seasonOptions.length > 0 && (
-            <div role="group" aria-label="Сезон" className={styles.chipRow}>
-              {seasonOptions.map((s) => (
-                <button
-                  key={s.key}
-                  type="button"
-                  className={`${styles.chip} ${season === s.key ? styles.chipOn : ""}`}
-                  aria-pressed={season === s.key}
-                  onClick={() =>
-                    setParam("season", season === s.key ? null : s.key)
-                  }
-                >
-                  {s.title}
-                </button>
-              ))}
-            </div>
-          )}
+          <span className={styles.filtersLabel}>Роль:</span>
+          {ROLES.map((r) => (
+            <button
+              key={r.key}
+              type="button"
+              className={`${styles.chip} ${role === r.key ? styles.chipOn : ""}`}
+              aria-pressed={role === r.key}
+              onClick={() => setParam("role", role === r.key ? null : r.key)}
+            >
+              {r.label}
+            </button>
+          ))}
           {tab === "past" && (
-            <div role="group" aria-label="Результат" className={styles.chipRow}>
+            <>
+              <span className={styles.filtersLabel}>Результат:</span>
               {RESULTS.map((r) => (
                 <button
                   key={r.key}
@@ -921,94 +945,114 @@ function MyEvents() {
                   {r.label}
                 </button>
               ))}
-            </div>
+            </>
           )}
-          {/* Поиск — только при длинном списке (>10 карточек, §5.4) */}
-          {tabRows.length > 10 && (
-            <div className={styles.search}>
-              <label className={styles.searchLabel} htmlFor="my-events-q">
-                Поиск по названию
-              </label>
-              <input
-                id="my-events-q"
-                type="search"
-                className={styles.searchInput}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Начните вводить название"
-                autoComplete="off"
-              />
-            </div>
+          {tab === "past" && seasonOptions.length > 0 && (
+            <>
+              <span className={styles.filtersLabel}>Сезон:</span>
+              {seasonOptions.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  className={`${styles.chip} ${season === s.key ? styles.chipOn : ""}`}
+                  aria-pressed={season === s.key}
+                  onClick={() =>
+                    setParam("season", season === s.key ? null : s.key)
+                  }
+                >
+                  {s.title}
+                </button>
+              ))}
+            </>
           )}
-          {/* Применённые фильтры — чипы с крестиком + «Сбросить» (§5.4) */}
-          {hasFilters && (
-            <div className={styles.applied} aria-label="Применённые фильтры">
-              {sport && (
-                <button
-                  type="button"
-                  className={styles.appliedChip}
-                  aria-label={`Сбросить фильтр: вид спорта — ${sportOptions.find((s) => s.code === sport)?.name ?? sport}`}
-                  onClick={() => setParam("sport", null)}
-                >
-                  {sportOptions.find((s) => s.code === sport)?.name ?? sport}
-                  <span aria-hidden="true">×</span>
-                </button>
-              )}
-              {role && (
-                <button
-                  type="button"
-                  className={styles.appliedChip}
-                  aria-label={`Сбросить фильтр: роль — ${ROLES.find((r) => r.key === role)?.label}`}
-                  onClick={() => setParam("role", null)}
-                >
-                  {ROLES.find((r) => r.key === role)?.label}
-                  <span aria-hidden="true">×</span>
-                </button>
-              )}
-              {result && (
-                <button
-                  type="button"
-                  className={styles.appliedChip}
-                  aria-label={`Сбросить фильтр: результат — ${RESULTS.find((r) => r.key === result)?.label}`}
-                  onClick={() => setParam("result", null)}
-                >
-                  {RESULTS.find((r) => r.key === result)?.label}
-                  <span aria-hidden="true">×</span>
-                </button>
-              )}
-              {season && (
-                <button
-                  type="button"
-                  className={styles.appliedChip}
-                  aria-label={`Сбросить фильтр: сезон — ${seasonOptions.find((s) => s.key === season)?.title ?? season}`}
-                  onClick={() => setParam("season", null)}
-                >
-                  {seasonOptions.find((s) => s.key === season)?.title ?? season}
-                  <span aria-hidden="true">×</span>
-                </button>
-              )}
-              {q && (
-                <button
-                  type="button"
-                  className={styles.appliedChip}
-                  aria-label={`Сбросить поиск: ${q}`}
-                  onClick={() => {
-                    setQuery("");
-                    setParam("q", null);
-                  }}
-                >
-                  «{q}»<span aria-hidden="true">×</span>
-                </button>
-              )}
-              <button
-                type="button"
-                className={styles.appliedReset}
-                onClick={resetFilters}
-              >
-                Сбросить
-              </button>
-            </div>
+        </div>
+      )}
+
+      {/* Применённые фильтры — чипы с крестиком + «Сбросить» (§5.4) */}
+      {hasAny && !showSkeleton && hasFilters && (
+        <div className={styles.applied} aria-label="Применённые фильтры">
+          {sport && (
+            <button
+              type="button"
+              className={styles.appliedChip}
+              aria-label={`Сбросить фильтр: вид спорта — ${sportOptions.find((s) => s.code === sport)?.name ?? sport}`}
+              onClick={() => setParam("sport", null)}
+            >
+              {sportOptions.find((s) => s.code === sport)?.name ?? sport}
+              <span aria-hidden="true">×</span>
+            </button>
           )}
+          {role && (
+            <button
+              type="button"
+              className={styles.appliedChip}
+              aria-label={`Сбросить фильтр: роль — ${ROLES.find((r) => r.key === role)?.label}`}
+              onClick={() => setParam("role", null)}
+            >
+              {ROLES.find((r) => r.key === role)?.label}
+              <span aria-hidden="true">×</span>
+            </button>
+          )}
+          {result && (
+            <button
+              type="button"
+              className={styles.appliedChip}
+              aria-label={`Сбросить фильтр: результат — ${RESULTS.find((r) => r.key === result)?.label}`}
+              onClick={() => setParam("result", null)}
+            >
+              {RESULTS.find((r) => r.key === result)?.label}
+              <span aria-hidden="true">×</span>
+            </button>
+          )}
+          {season && (
+            <button
+              type="button"
+              className={styles.appliedChip}
+              aria-label={`Сбросить фильтр: сезон — ${seasonOptions.find((s) => s.key === season)?.title ?? season}`}
+              onClick={() => setParam("season", null)}
+            >
+              {seasonOptions.find((s) => s.key === season)?.title ?? season}
+              <span aria-hidden="true">×</span>
+            </button>
+          )}
+          {q && (
+            <button
+              type="button"
+              className={styles.appliedChip}
+              aria-label={`Сбросить поиск: ${q}`}
+              onClick={() => {
+                setQuery("");
+                setParam("q", null);
+              }}
+            >
+              «{q}»<span aria-hidden="true">×</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className={styles.appliedReset}
+            onClick={resetFilters}
+          >
+            Сбросить
+          </button>
+        </div>
+      )}
+
+      {/* Поиск — только при длинном списке (>10 карточек, §5.4) */}
+      {hasAny && !showSkeleton && tabRows.length > 10 && (
+        <div className={styles.search}>
+          <label className={styles.srOnly} htmlFor="my-events-q">
+            Поиск по названию
+          </label>
+          <input
+            id="my-events-q"
+            type="search"
+            className={styles.searchInput}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Поиск по названию, например «баскетбол»"
+            autoComplete="off"
+          />
         </div>
       )}
 
@@ -1016,15 +1060,8 @@ function MyEvents() {
       <div {...tabs.tabpanelProps(tab)} className={styles.panel} ref={listRef}>
         {showSkeleton && (
           <ul className={styles.list} aria-hidden="true">
-            {[...Array(5)].map((_, i) => (
-              <li key={i} className={styles.skelRow}>
-                <span className={`${styles.skel} ${styles.skelRail}`} />
-                <span className={`${styles.skel} ${styles.skelCover}`} />
-                <div className={styles.skelLines}>
-                  <span className={`${styles.skel} ${styles.skelLine}`} />
-                  <span className={`${styles.skel} ${styles.skelLineShort}`} />
-                </div>
-              </li>
+            {[...Array(3)].map((_, i) => (
+              <li key={i} className={styles.skelCard} />
             ))}
           </ul>
         )}
@@ -1043,11 +1080,33 @@ function MyEvents() {
           </div>
         )}
 
-        {!showSkeleton && !data.error && !hasAny && renderEmpty(tab)}
+        {/* Пустая вкладка: нет данных ИЛИ нет строк без фильтров — обычное
+            пустое состояние (не «Ничего не найдено» — сбрасывать нечего). */}
+        {!showSkeleton && !data.error && !hasAny && renderTabEmpty()}
         {!showSkeleton &&
           !data.error &&
-          emptyFiltered &&
-          renderEmpty("filtered")}
+          hasAny &&
+          filtered.length === 0 &&
+          !hasFilters &&
+          renderTabEmpty()}
+
+        {/* Пусто ИЗ-ЗА ФИЛЬТРОВ — «Ничего не найдено» + сброс. */}
+        {!showSkeleton && !data.error && emptyFiltered && hasFilters && (
+          <div className={styles.statePanel}>
+            <h3 className={styles.stateTitle}>Ничего не найдено</h3>
+            <p className={styles.stateText}>
+              Ни одно мероприятие не подходит под выбранные фильтры.
+            </p>
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.btnSecondary}`}
+              onClick={resetFilters}
+            >
+              Сбросить фильтры
+            </button>
+          </div>
+        )}
+
         {!showSkeleton &&
           !data.error &&
           hasAny &&
@@ -1062,33 +1121,39 @@ function MyEvents() {
           setConfirmState(null);
           setConfirmError(null);
         }}
-        title={
-          confirmMode === "team"
-            ? "Вы выходите и из состава команды"
-            : "Место может быть занято"
-        }
+        title="Отписаться"
         size="confirm"
       >
         {confirmCard && (
           <div className={styles.confirmBody}>
-            <p className={styles.confirmText}>
-              {confirmMode === "team"
-                ? `Отписка от «${confirmCard.event.title}» выводит вас и из состава команды «${confirmCard.team?.name}». Вернуться можно будет только через новую заявку.`
-                : `На «${confirmCard.event.title}» осталось мало мест — после отписки ваше место может занять другой участник.`}
-            </p>
+            {confirmMode === "seats" && (
+              <p className={styles.confirmText}>
+                На «{confirmCard.event.title}» осталось мало мест — после
+                отписки ваше место{" "}
+                <b className={styles.strong}>может быть занято</b>, вернуть
+                запись не получится.
+              </p>
+            )}
+            {confirmMode === "team" && (
+              <p className={styles.confirmText}>
+                Отписка от «{confirmCard.event.title}» выводит вас и из состава
+                команды «{confirmCard.team?.name}». Вернуться можно будет только
+                через новую заявку.
+              </p>
+            )}
             <p className={styles.confirmHint}>
               Причина не обязательна, но помогает организаторам:
             </p>
             <div
               role="group"
               aria-label="Причина отмены"
-              className={styles.chipRow}
+              className={styles.reasons}
             >
               {CANCEL_REASONS.map((r) => (
                 <button
                   key={r}
                   type="button"
-                  className={`${styles.chip} ${confirmState?.reason === r ? styles.chipOn : ""}`}
+                  className={`${styles.chip} ${styles.reasonChip} ${confirmState?.reason === r ? styles.chipOn : ""}`}
                   aria-pressed={confirmState?.reason === r}
                   onClick={() =>
                     setConfirmState((s) =>
@@ -1115,7 +1180,7 @@ function MyEvents() {
                   setConfirmError(null);
                 }}
               >
-                Остаться
+                Отмена
               </button>
               <button
                 type="button"
@@ -1146,10 +1211,36 @@ function MyEvents() {
               {`Вы капитан команды «${captainCard.team?.name ?? "события"}» на «${captainCard.event.title}». Молчаливая отписка оставит команду без капитана: переназначение капитана — действие организатора.`}
             </p>
             <p className={styles.confirmHint}>
-              Напишите организатору — он переназначит капитана и снимет вас с
-              события.
+              Передача капитанства — действие организатора. Напишите нам, и
+              заявку на перенос рассмотрят до старта:
             </p>
-            <div className={styles.confirmContacts}>
+            <p className={styles.confirmContacts}>
+              {captainCard.event.contactEmail && (
+                <a
+                  href={`mailto:${captainCard.event.contactEmail}`}
+                  className={styles.contactLink}
+                >
+                  Написать организатору
+                </a>
+              )}
+              {captainCard.event.contactPhone && (
+                <a
+                  href={`tel:${captainCard.event.contactPhone}`}
+                  className={`${styles.contactLink} ${styles.num}`}
+                >
+                  {captainCard.event.contactPhone}
+                </a>
+              )}
+            </p>
+            <div className={styles.confirmActions}>
+              <button
+                type="button"
+                data-autofocus=""
+                className={`${styles.btn} ${styles.btnSecondary}`}
+                onClick={() => setCaptainCard(null)}
+              >
+                Остаться
+              </button>
               {captainCard.event.contactEmail && (
                 <a
                   href={`mailto:${captainCard.event.contactEmail}`}
@@ -1158,24 +1249,6 @@ function MyEvents() {
                   Написать организатору
                 </a>
               )}
-              {captainCard.event.contactPhone && (
-                <a
-                  href={`tel:${captainCard.event.contactPhone}`}
-                  className={`${styles.btn} ${styles.btnSecondary}`}
-                >
-                  {captainCard.event.contactPhone}
-                </a>
-              )}
-            </div>
-            <div className={styles.confirmActions}>
-              <button
-                type="button"
-                data-autofocus=""
-                className={`${styles.btn} ${styles.btnSecondary}`}
-                onClick={() => setCaptainCard(null)}
-              >
-                Остаться капитаном
-              </button>
             </div>
           </div>
         )}

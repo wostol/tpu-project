@@ -1,0 +1,143 @@
+/* PickupMap.module.css — реальная Яндекс-карта точек выдачи (DESIGN v4).
+ *
+ * Карта — поверхность third-party: тайлы и балуны рисует Яндекс, их
+ * вид не токенизируется (как фото/обложки, §2.8.4). Наше — рамка,
+ * радиус, тень, состояния загрузки/ошибки, служебные подписи.
+ */
+
+.wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs, 8px);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Полотно карты: высота фикс, hairline-рамка, карточный радиус.
+   Пока API грузится — скелетон-шиммер на токенах §6.9. */
+.box {
+  position: relative;
+  width: 100%;
+  height: 300px;
+  border-radius: var(--radius-surface, 8px);
+  border: var(--rule-hair, 0.5px) solid var(--line, var(--ink-7));
+  background: var(--surface-well, #ecf0ed);
+  overflow: hidden;
+  z-index: var(--z-base, 1);
+}
+
+.box[data-loading="1"] {
+  background-image: linear-gradient(
+      100deg,
+      transparent 40%,
+      var(--skeleton-from, #fbfcfb) 50%,
+      transparent 60%
+    ),
+    linear-gradient(
+      var(--skeleton-from, #fbfcfb),
+      var(--skeleton-to, #f4f7f5)
+    );
+  background-size: 200% 100%, 100% 100%;
+  animation: shimmer var(--skeleton-duration, 1.4s) ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0, 0 0;
+  }
+  100% {
+    background-position: -200% 0, 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .box[data-loading="1"] {
+    animation: none;
+  }
+}
+
+/* Загрузка/ошибка/предупреждения — контентные строки под картой,
+   НЕ модалки (§6.8): что происходит / что делать. */
+.loading {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-10, #616c68);
+}
+
+.warn {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--warning-ink, #6b4f0e);
+  background: var(--warning-tint, #fdf6e7);
+  border-radius: var(--radius-control, 6px);
+  padding: 8px 12px;
+}
+
+.fail {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm, 12px);
+  text-align: center;
+  padding: var(--space-lg, 24px);
+  background: var(--surface-panel, #fbfcfb);
+  border-radius: var(--radius-surface, 8px);
+}
+
+.failText {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--ink-11, #4a5551);
+}
+
+.failBtn {
+  height: 36px;
+  padding: 0 14px;
+  border: var(--rule-hair, 0.5px) solid var(--line, var(--ink-7));
+  border-radius: var(--radius-control, 6px);
+  background: var(--surface-panel, #fbfcfb);
+  color: var(--brand-ink, #003466);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease, cubic-bezier(0.23, 1, 0.32, 1)),
+    border-color 150ms var(--ease, cubic-bezier(0.23, 1, 0.32, 1)),
+    color 150ms var(--ease, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+.failBtn:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring, var(--ink-10));
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .failBtn:hover {
+    background: var(--brand-tint, #e8f0f7);
+    border-color: var(--ink-7, #bcc6c2);
+    color: var(--brand-ink, #003466);
+  }
+}
+
+/* Телефон: карта ниже, балун Яндекса на месте — контейнер не сужаем. */
+@media (max-width: 768px) {
+  .box {
+    height: 240px;
+  }
+}

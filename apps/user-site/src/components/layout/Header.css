@@ -165,10 +165,31 @@ html {
   font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-label);
   line-height: 1;
-  /* §6.1: текст — brand-ink (dark #93c5ef читается); --color-brand
-     в dark = заливка #1d5f9a — только для заливок, не для текста. */
+  /* текст — роль чернил бренда: в dark --color-brand — это заливка #1d5f9a
+     на тёмной шапке (2.5:1). --brand-ink в light = #003466 — без изменений. */
   color: var(--brand-ink);
   white-space: nowrap;
+}
+.brand__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+/* Аудит §4.1: подзаголовок «Программа лояльности» — как в drawer,
+ теперь и на десктопе. */
+.brand__subtitle {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  /* 1.35: при line-height:1 + overflow:hidden глифы Кириллицы с бревисом
+     (Й) подрезались краем строки. */
+  line-height: 1.35;
+  color: var(--color-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .brand:focus-visible {
   outline: 2px solid var(--color-focus);
@@ -244,8 +265,6 @@ html {
   border: 0;
   border-radius: var(--r-pill);
   background: transparent;
-  /* §6.1: текст навигации — brand-ink (dark: #93c5ef на тёмной шапке,
-     9.6:1); --color-brand в dark — заливочный синий, текстом запрещён. */
   color: var(--brand-ink);
   font: inherit;
   font-size: var(--text-sm);
@@ -359,7 +378,7 @@ html {
   width: 24px;
   height: 2px;
   border-radius: var(--r-tight);
-  background: var(--color-brand);
+  background: var(--brand-ink);
   transition:
     transform var(--dur-short) var(--ease-out),
     opacity var(--dur-short) var(--ease-out);
@@ -529,6 +548,11 @@ html {
   }
   .brand__title {
     font-size: var(--text-xs);
+  }
+  /* Компактная зона: подзаголовок не помещается — он вернётся на мобиле и
+     широком десктопе, полный блок всегда живёт в drawer. */
+  .brand__subtitle {
+    display: none;
   }
   .brand__logo {
     width: 36px;
@@ -739,7 +763,7 @@ html {
     border: 0;
     border-radius: var(--r-pill);
     background: transparent;
-    color: var(--color-brand);
+    color: var(--brand-ink);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     transition:
@@ -770,7 +794,7 @@ html {
     font-weight: var(--weight-bold);
     letter-spacing: var(--tracking-label);
     line-height: 1;
-    color: var(--color-brand);
+    color: var(--brand-ink);
   }
   .drawer-brand__subtitle {
     font-size: var(--text-xs);
@@ -851,6 +875,9 @@ html {
      логотип: слот 40px + три иконки 44px входят даже в 320px. Полное
      имя по-прежнему живёт в шапке drawer. */
   .brand__title {
+    display: none;
+  }
+  .brand__subtitle {
     display: none;
   }
   .brand__logo {
@@ -956,14 +983,12 @@ html {
 .notifications-panel__title {
   font-weight: var(--weight-bold);
   font-size: var(--text-md);
-  color: var(--color-brand);
+  color: var(--brand-ink);
 }
 
 .notifications-panel__read-all {
   border: 0;
   background: transparent;
-  /* §6.1: текст навигации — brand-ink (dark: #93c5ef на тёмной шапке,
-     9.6:1); --color-brand в dark — заливочный синий, текстом запрещён. */
   color: var(--brand-ink);
   font: inherit;
   font-size: var(--text-xs);

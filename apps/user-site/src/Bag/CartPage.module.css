@@ -1,21 +1,9 @@
 /* ═════════════════════════════════════════════════════════════════════
-   CartPage.module.css — корзина по DESIGN.md v4.0 + референс
-   cart_redesign (перенесён на стек: токены tokens.css v4.0, обе темы,
-   ось data-font). Ни одного сырого hex (§11.5) — только семантические
-   токены; флип тем обеспечивают сами токены.
-
-   Структура по референсу:
-   • PageHead (общий концепт h1) + баланс уровня страницы в aside;
-   • сетка «позиции + итоги» 1fr/348px, итоги sticky на desktop;
-   • строка позиции: свотч 84 → инфо → степпер → цена (сумма + за шт.)
-     → иконка-удаление (D2);
-   • «Ещё в каталоге»: карточки well на panel-полосе (banding §2.1);
-   • промокода НЕТ (решение владельца) — скидки только серверные.
+   CartPage.module.css — корзина по DESIGN.md v4.0.
+   Ревизия: сводка естественной высоты (align-items:start + sticky),
+   блок «Точка выдачи» стоит перед CTA; блок «Ещё в каталоге» удалён.
+   Только семантические токены; обе темы + ось data-font.
    ═════════════════════════════════════════════════════════════════════ */
-
-/* ── Кеглевые пары §3 (13/20 · 14/21 · 16/24 · 20/28 · 24/32 · 32/40).
-     Локальные переменные → ось data-font="large" поднимает кегли. ──── */
-
 .cartPage {
   --c-fs-xs: 13px;
   --c-lh-xs: 20px;
@@ -27,10 +15,7 @@
   --c-lh-lg: 28px;
   --c-fs-xl: 24px;
   --c-lh-xl: 32px;
-  --c-fs-2xl: 32px;
-  --c-lh-2xl: 40px;
 }
-
 [data-font="large"] .cartPage {
   --c-fs-xs: 15px;
   --c-lh-xs: 22px;
@@ -42,25 +27,16 @@
   --c-lh-lg: 30px;
   --c-fs-xl: 27px;
   --c-lh-xl: 36px;
-  --c-fs-2xl: 36px;
-  --c-lh-2xl: 44px;
 }
-
-/* ── Корень страницы ────────────────────────────────────────────────── */
-/* Страница прозрачна: канву красит тема, painted-блоки — PageHead и
-   панели (panel на ground = 1.14, гейт v4 §2.1 ✓). */
-
 .cartPage {
   font-family: var(--font-body);
   color: var(--ink-12);
   margin: 0 0 var(--space-xl, 40px);
 }
-
 .cartPage :focus-visible {
   outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
   outline-offset: var(--focus-ring-offset, 2px);
 }
-
 .srOnly {
   position: absolute;
   width: 1px;
@@ -73,8 +49,6 @@
   white-space: nowrap;
   border: 0;
 }
-
-/* ── Офлайн-бейдж (живёт в aside PageHead): warning-пара §2.3 ──────── */
 
 .offline {
   display: inline-flex;
@@ -89,7 +63,6 @@
   line-height: var(--c-lh-xs);
   font-weight: var(--weight-bold, 700);
 }
-
 .offlineDot {
   width: 6px;
   height: 6px;
@@ -97,23 +70,19 @@
   background: var(--warning-ink);
 }
 
-/* ── Сетка страницы (референс): позиции + «ещё» слева, итоги справа ──── */
-
+/* Колонки по своей высоте: сводка не растягивается до конца страницы. */
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 348px;
   gap: var(--space-lg, 24px);
   align-items: start;
 }
-
 .mainCol {
   display: flex;
   flex-direction: column;
   gap: var(--space-lg, 24px);
   min-width: 0;
 }
-
-/* ── Панель (surface-panel + radius-card + elevation-card §4/§5.2) ── */
 
 .panel,
 .summaryPanel {
@@ -123,18 +92,16 @@
   padding: var(--space-md, 16px) var(--space-lg, 24px) var(--space-lg, 24px);
 }
 
-/* ── Шапка панели позиций ──────────────────────────────────────────── */
-
 .panelHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-sm, 12px);
   margin-bottom: var(--space-xs, 8px);
   padding-bottom: var(--space-sm, 12px);
   border-bottom: var(--rule-hair, 0.5px) solid var(--line-soft);
 }
-
 .panelTitle {
   display: flex;
   align-items: center;
@@ -142,13 +109,16 @@
   gap: var(--space-xs, 8px);
   margin: 0;
   font-family: var(--font-body);
-  font-size: var(--c-fs-lg); /* 20/28 — сильный заголовок §2.5 → ink-13 */
+  font-size: var(--c-fs-lg);
   line-height: var(--c-lh-lg);
   font-weight: var(--weight-bold, 700);
   color: var(--ink-13);
 }
-
-/* Счётчик позиций: live-регион (§7), tabular-nums. */
+.panelHint {
+  font-size: var(--c-fs-xs);
+  line-height: var(--c-lh-xs);
+  color: var(--ink-10);
+}
 .count {
   display: inline-flex;
   align-items: center;
@@ -160,22 +130,48 @@
   line-height: var(--c-lh-xs);
   font-weight: var(--weight-bold, 700);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap; /* пилюля не рвётся на 375px */
+  white-space: nowrap;
 }
 
-/* «Очистить корзину» — ghost; hover намекает на деструктивность
-   (danger-пара), само действие подтверждается диалогом. */
-.clearBtn {
+/* ── Выбор позиций ───────────────────────────────────────────────── */
+.bulkBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md, 16px);
+  flex: none;
+}
+.selectAllLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs, 6px);
+  font-size: var(--c-fs-sm);
+  line-height: var(--c-lh-sm);
+  color: var(--ink-11);
+  cursor: pointer;
+  user-select: none;
+}
+.selectBox {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--brand-fill);
+  cursor: pointer;
+}
+.selectBox:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+.bulkDelete {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  flex: none;
   min-height: 32px;
   padding: 4px 12px;
   border: none;
   border-radius: var(--radius-control, 6px);
   background: transparent;
-  color: var(--ink-10);
+  color: var(--danger-ink);
   font-family: var(--font-body);
   font-size: var(--c-fs-xs);
   line-height: var(--c-lh-xs);
@@ -185,8 +181,10 @@
     background-color var(--dur-hover, 150ms) var(--ease-out-quart),
     color var(--dur-hover, 150ms) var(--ease-out-quart);
 }
-
-/* ── Stale-заметка (warning-пара §2.3) ─────────────────────────────── */
+.bulkDelete:disabled {
+  color: var(--ink-10);
+  cursor: not-allowed;
+}
 
 .stale {
   margin-bottom: var(--space-md, 16px);
@@ -197,7 +195,6 @@
   font-size: var(--c-fs-xs);
   line-height: var(--c-lh-xs);
 }
-
 .staleBtn {
   border: none;
   background: transparent;
@@ -211,44 +208,36 @@
   border-radius: var(--radius-control, 6px);
 }
 
-/* ── Строки: enter/exit через grid-template-rows (§5) ──────────────── */
-
 .rowShell {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
     grid-template-rows 150ms var(--ease-out-quart),
-    opacity 150ms var(--ease-out-quart); /* exit 150ms */
+    opacity 150ms var(--ease-out-quart);
 }
-
 .rowShellOpen {
   grid-template-rows: 1fr;
   opacity: 1;
-  transition-duration: 200ms, 200ms; /* enter-undo 200ms */
+  transition-duration: 200ms, 200ms;
 }
-
 .rowClip {
   overflow: hidden;
   min-height: 0;
 }
 
-/* Строка по референсу: свотч → инфо → степпер → цена → удаление. */
 .row {
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr) auto minmax(118px, auto) 36px;
+  grid-template-columns: 20px 84px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-md, 16px);
   padding: var(--space-md, 16px) 0;
   border-bottom: var(--rule-hair, 0.5px) solid var(--line-soft);
 }
-
 .rowShell:last-of-type .row {
   border-bottom: none;
 }
 
-/* Свотч: собственная граница 0.5px var(--line) (§4 — белый товар на
-    светлой панели не исчезает); фон sunken. */
 .swatch {
   width: 84px;
   height: 84px;
@@ -260,39 +249,31 @@
   background: var(--surface-sunken);
   border: var(--rule-hair, 0.5px) solid var(--line);
   border-radius: var(--radius-surface, 8px);
-  color: var(--brand-ink); /* currentColor для ProductGlyph */
+  color: var(--brand-ink);
 }
-
 .swatch img {
   max-width: 86%;
   max-height: 86%;
   object-fit: contain;
 }
-
 .rowInfo {
   min-width: 0;
 }
-
-/* Название товара — ink-13 (§2.5: «названия товаров в карточке»). */
 .rowTitle {
   margin: 0;
   font-family: var(--font-body);
-  font-size: var(--c-fs-md); /* 16/24 700 */
+  font-size: var(--c-fs-md);
   line-height: var(--c-lh-md);
   font-weight: var(--weight-bold, 700);
   color: var(--ink-13);
   overflow-wrap: break-word;
 }
-
 .rowVariant {
   margin: 2px 0 0;
-  font-size: var(--c-fs-xs); /* 13/20 */
+  font-size: var(--c-fs-xs);
   line-height: var(--c-lh-xs);
   color: var(--ink-10);
 }
-
-/* Остаток — статус живого склада (§2.6): success-ink; перегруз —
-   danger-ink + вес 700 (§2.7). */
 .rowStock {
   margin: 2px 0 0;
   font-size: var(--c-fs-xs);
@@ -300,13 +281,10 @@
   color: var(--success-ink);
   font-variant-numeric: tabular-nums;
 }
-
 .stockWarn {
   color: var(--danger-ink);
   font-weight: var(--weight-bold, 700);
 }
-
-/* ── Действия строки: [степпер][цена][удалить] ─────────────────────── */
 
 .rowActions {
   display: flex;
@@ -316,7 +294,6 @@
   flex: none;
 }
 
-/* Степпер: well-капсула; цели 30 web → 44 (pointer: coarse). */
 .stepper {
   display: inline-flex;
   align-items: center;
@@ -325,7 +302,6 @@
   border-radius: var(--radius-pill, 999px);
   background: var(--surface-well);
 }
-
 .stepBtn {
   display: inline-flex;
   align-items: center;
@@ -343,30 +319,33 @@
     color var(--dur-hover, 150ms) var(--ease-out-quart),
     transform var(--dur-press, 150ms) var(--ease-out-quart);
 }
-
 .stepBtn:active:not(:disabled) {
-  transform: scale(0.92); /* мелкая цель §5 */
+  transform: scale(0.92);
 }
-
-/* Disabled без opacity (§6): sunken + ink-10 + not-allowed. */
 .stepBtn:disabled {
   background: var(--surface-sunken);
   box-shadow: none;
   color: var(--ink-10);
   cursor: not-allowed;
 }
-
-.qty {
-  min-width: 34px;
+.stepInput {
+  width: 44px;
+  border: none;
+  background: transparent;
   text-align: center;
+  border-radius: var(--radius-control, 6px);
+  font-family: var(--font-body);
   font-size: var(--c-fs-md);
   line-height: var(--c-lh-md);
   font-weight: var(--weight-bold, 700);
   color: var(--ink-13);
   font-variant-numeric: tabular-nums;
+  caret-color: var(--brand-ink);
 }
-
-/* Услуга: qty = 1 без степпера (аудит §2). */
+.stepInput:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
 .qtyFixed {
   min-width: 64px;
   text-align: center;
@@ -375,14 +354,10 @@
   color: var(--ink-10);
   font-variant-numeric: tabular-nums;
 }
-
-/* Цена строки (§1.2 — цена нейтральная): сумма 16/24 700 ink-12
-   tabular + «баллов/шт.» 13/20 ink-10 (референс). */
 .rowPriceBox {
   min-width: 0;
   text-align: right;
 }
-
 .rowPrice {
   margin: 0;
   font-size: var(--c-fs-md);
@@ -392,7 +367,6 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-
 .rowPer {
   margin: 2px 0 0;
   font-size: var(--c-fs-xs);
@@ -401,9 +375,6 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-
-/* «Удалить» — icon-only D2 (§2.7): прозрачная + ink-9; hover →
-   danger-пара. Полное имя позиции — в aria-label. */
 .remove {
   display: inline-flex;
   align-items: center;
@@ -414,19 +385,16 @@
   border: none;
   border-radius: var(--radius-control, 6px);
   background: transparent;
-  color: var(--ink-9);
+  color: var(--danger-ink);
   cursor: pointer;
   transition:
     background-color var(--dur-hover, 150ms) var(--ease-out-quart),
     color var(--dur-hover, 150ms) var(--ease-out-quart),
     transform var(--dur-press, 150ms) var(--ease-out-quart);
 }
-
 .remove:active {
   transform: scale(0.97);
 }
-
-/* ── Инфо-заметка о фиксации варианта (surface-well + глиф) ────────── */
 
 .note {
   display: flex;
@@ -440,54 +408,156 @@
   font-size: var(--c-fs-sm);
   line-height: var(--c-lh-sm);
 }
-
 .note svg {
   flex: none;
   margin-top: 3px;
   color: var(--ink-9);
 }
 
-/* ── Панель итогов ─────────────────────────────────────────────────── */
-
-/* Плашка баланса: success-пара §2.3 (в dark — success-ink на success-tint);
-   число — --color-accent-text, НЕ нейтраль и НЕ заливка (§2.6). */
-.balance {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-sm, 12px);
-  margin-bottom: var(--space-md, 16px);
-  padding: var(--space-sm, 12px) var(--space-md, 16px);
-  border-radius: var(--radius-surface, 8px);
-  background: var(--success-tint);
+/* ── Точка выдачи: карта + список ────────────────────────────────── */
+.pickupPanel {
+  scroll-margin-top: calc(var(--header-h, 80px) + 16px);
 }
-
-.balanceLabel {
+.mapWrap {
+  border: var(--rule-hair, 0.5px) solid var(--line);
+  border-radius: var(--radius-surface, 8px);
+  overflow: hidden;
+}
+.pickupEmpty {
+  margin: 0;
+  font-size: var(--c-fs-sm);
+  line-height: var(--c-lh-sm);
+  color: var(--warning-ink);
+}
+.pointList {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-md, 16px);
+  border-top: var(--rule-hair, 0.5px) solid var(--line-soft);
+}
+.pointListInvalid {
+  box-shadow: inset 0 0 0 1.5px var(--danger-fill);
+  border-radius: var(--radius-control, 6px);
+}
+.pointItem {
+  border-bottom: var(--rule-hair, 0.5px) solid var(--line-soft);
+}
+.pointList > .pointItem:last-child {
+  border-bottom: 0;
+}
+.point {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm, 12px);
+  width: 100%;
+  text-align: left;
+  padding: 12px 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover, 150ms) var(--ease-out-quart),
+    color var(--dur-hover, 150ms) var(--ease-out-quart);
+}
+.point:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-offset, 2px));
+}
+.pointIndex {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--brand-fill);
+  color: var(--color-on-brand);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: var(--c-fs-xs);
   line-height: var(--c-lh-xs);
   font-weight: var(--weight-bold, 700);
-  color: var(--success-ink);
-}
-
-.balanceValue {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: var(--c-fs-xl); /* 24/32 */
-  line-height: var(--c-lh-xl);
-  font-weight: var(--weight-bold, 700);
-  color: var(--color-accent-text);
   font-variant-numeric: tabular-nums;
 }
-
-.balanceUnit {
+.pointBody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pointName {
+  font-size: var(--c-fs-sm);
+  line-height: var(--c-lh-sm);
+  font-weight: var(--weight-bold, 700);
+  color: var(--ink-12);
+}
+.pointAddr {
+  font-size: var(--c-fs-xs);
+  line-height: var(--c-lh-xs);
+  color: var(--ink-11);
+}
+.pointHours {
+  color: var(--ink-10);
+}
+.pointNow {
+  margin-left: auto;
+  flex: none;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--brand-tint);
+  color: var(--brand-ink);
   font-size: var(--c-fs-xs);
   line-height: var(--c-lh-xs);
   font-weight: var(--weight-bold, 700);
-  color: var(--success-ink);
+}
+.pointSelected {
+  background: var(--brand-tint);
+}
+.pointSelected .pointIndex {
+  background: var(--color-navy-deep, #00162e);
+}
+.pointHot {
+  background: var(--surface-well);
 }
 
-/* Строки расчёта: 14/21 ink-11, tabular-nums, разделители hairline. */
+.pointMore {
+  padding: 0 4px 10px 42px;
+}
+.pointMore summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  font-size: var(--c-fs-xs);
+  line-height: var(--c-lh-xs);
+  color: var(--brand-ink);
+  cursor: pointer;
+  border-radius: var(--radius-control, 6px);
+}
+.pointMore summary::marker {
+  color: var(--ink-9);
+}
+.pointMore summary:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+.pointContacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs, 6px) var(--space-sm, 12px);
+  margin-top: var(--space-2xs, 4px);
+  font-size: var(--c-fs-xs);
+  line-height: var(--c-lh-xs);
+  color: var(--ink-10);
+}
+.pointContactLink {
+  color: var(--brand-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pointResponsible {
+  color: var(--ink-10);
+}
+
+/* ── Панель итогов ───────────────────────────────────────────────── */
 .line {
   display: flex;
   align-items: baseline;
@@ -500,14 +570,11 @@
   color: var(--ink-11);
   font-variant-numeric: tabular-nums;
 }
-
 .lineValue {
   color: var(--ink-12);
   font-weight: var(--weight-bold, 700);
   white-space: nowrap;
 }
-
-/* Итого: 24/32 ink-13 (§2.5 «итог корзины») — число НЕ зелёное (§1.2). */
 .total {
   display: flex;
   align-items: baseline;
@@ -515,14 +582,12 @@
   gap: var(--space-sm, 12px);
   padding-top: var(--space-sm, 12px);
 }
-
 .totalLabel {
   font-size: var(--c-fs-md);
   line-height: var(--c-lh-md);
   font-weight: var(--weight-bold, 700);
   color: var(--ink-13);
 }
-
 .totalValue {
   font-size: var(--c-fs-xl);
   line-height: var(--c-lh-xl);
@@ -531,30 +596,67 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-
 .remaining {
   margin: var(--space-2xs, 4px) 0 0;
-  font-size: var(--c-fs-xs); /* 13/20 */
+  font-size: var(--c-fs-xs);
   line-height: var(--c-lh-xs);
   color: var(--ink-10);
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Error-summary (§6): ring через box-shadow, текст danger-ink ──── */
+/* Точка выдачи в сводке — перед кнопкой оформления. */
+.pickupBlock {
+  margin-top: var(--space-md, 16px);
+  padding-top: var(--space-md, 16px);
+  border-top: var(--rule-hair, 0.5px) solid var(--line-soft);
+  display: grid;
+  gap: var(--space-2xs, 4px);
+}
+.pickupLabel {
+  font-size: var(--c-fs-xs);
+  line-height: var(--c-lh-xs);
+  font-weight: var(--weight-bold, 700);
+  color: var(--ink-10);
+}
+.pickupAddr {
+  margin: 0;
+  font-size: var(--c-fs-sm);
+  line-height: var(--c-lh-sm);
+  color: var(--ink-12);
+}
+.pickupHours {
+  color: var(--ink-10);
+  font-size: var(--c-fs-xs);
+}
+.pickupAddrMuted {
+  margin: 0;
+  font-size: var(--c-fs-sm);
+  line-height: var(--c-lh-sm);
+  color: var(--ink-10);
+}
+.pickupShow {
+  justify-self: start;
+  color: var(--brand-ink);
+  font-family: var(--font-body);
+  font-size: var(--c-fs-sm);
+  line-height: var(--c-lh-sm);
+  font-weight: var(--weight-bold, 700);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color var(--dur-hover, 150ms) var(--ease-out-quart);
+}
 
 .errorSummary {
   margin-top: var(--space-md, 16px);
   padding: 10px 12px;
   border-radius: var(--radius-surface, 8px);
   background: var(--danger-tint);
-  box-shadow: 0 0 0 1px var(--danger-ink); /* red-11 ring */
+  box-shadow: 0 0 0 1px var(--danger-ink);
 }
-
 .errorSummary:focus {
   outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
   outline-offset: var(--focus-ring-offset, 2px);
 }
-
 .errorTitle {
   margin: 0 0 2px;
   font-size: var(--c-fs-xs);
@@ -562,7 +664,6 @@
   font-weight: var(--weight-bold, 700);
   color: var(--danger-ink);
 }
-
 .errorList {
   margin: 0;
   padding-left: 18px;
@@ -570,14 +671,11 @@
   flex-direction: column;
   gap: 2px;
 }
-
 .errorList li {
   font-size: var(--c-fs-xs);
   line-height: var(--c-lh-xs);
   color: var(--danger-ink);
 }
-
-/* ── CTA: единственная primary-заливка (navy, вариант A §2.5) ─────── */
 
 .primaryCta {
   display: inline-flex;
@@ -585,7 +683,7 @@
   justify-content: center;
   gap: var(--space-2xs, 4px);
   width: 100%;
-  min-height: 44px; /* §6: 36 desktop допустимо, но CTA заказа — 44 */
+  min-height: 44px;
   margin-top: var(--space-md, 16px);
   padding: 12px 20px;
   border: none;
@@ -603,19 +701,14 @@
     background-color var(--dur-hover, 150ms) var(--ease-out-quart),
     transform var(--dur-press, 150ms) var(--ease-out-quart);
 }
-
 .primaryCta:active:not(:disabled) {
-  transform: scale(0.97); /* §5: press */
+  transform: scale(0.97);
 }
-
-/* Disabled только в полёте (§6); без opacity — well + ink-10. */
 .primaryCta:disabled {
   background: var(--surface-well);
   color: var(--ink-10);
   cursor: not-allowed;
 }
-
-/* Спиннер в той же кнопке (loading §6); linear разрешён §5. */
 .spinner {
   width: 14px;
   height: 14px;
@@ -625,14 +718,11 @@
   border-radius: var(--radius-pill, 999px);
   animation: ctaSpin 0.8s linear infinite;
 }
-
 @keyframes ctaSpin {
   to {
     transform: rotate(360deg);
   }
 }
-
-/* «Заработать баллы» — кнопка-путь (аудит §2): ghost-ссылка, не заливка. */
 .earnLink {
   display: flex;
   align-items: center;
@@ -649,105 +739,10 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-
-/* ── Точка выдачи: well-селект + secondary «Выбрать на карте» ─────── */
-
-.pickup {
-  display: grid;
-  gap: var(--space-2xs, 4px);
-  margin-top: var(--space-lg, 24px);
-  padding-top: var(--space-md, 16px);
-  border-top: var(--rule-hair, 0.5px) solid var(--line-soft);
-}
-
-.pickupLabel {
-  font-size: var(--c-fs-xs);
-  line-height: var(--c-lh-xs);
-  font-weight: var(--weight-bold, 700);
-  color: var(--ink-10);
-}
-
-.pickupSelect {
-  width: 100%;
-  min-height: 36px;
-  padding: 8px 12px;
-  border: none;
-  border-radius: var(--radius-control, 6px);
-  background: var(--surface-well); /* well: fill, без рамки (§6) */
-  color: var(--ink-12);
-  font-family: var(--font-body);
-  font-size: var(--c-fs-sm);
-  line-height: var(--c-lh-sm);
-  font-weight: var(--weight-bold, 700);
-  cursor: pointer;
-}
-
-/* Focus углубляет well + кольцо --focus-ring (§6). */
-.pickupSelect:focus-visible {
-  background: var(--surface-well-focus);
-  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
-  outline-offset: var(--focus-ring-offset, 2px);
-}
-
-/* Поле-виновник (§6): ring danger-ink, дублирует error-summary. */
-.pickupInvalid {
-  box-shadow: 0 0 0 1px var(--danger-ink);
-}
-
-.pickupAddr {
-  margin: 0;
-  font-size: var(--c-fs-sm); /* 14/21 */
-  line-height: var(--c-lh-sm);
-  color: var(--ink-11);
-}
-
-.pickupMeta {
-  color: var(--ink-10);
-  font-size: var(--c-fs-xs);
-}
-
-.pickupEmpty {
-  margin: 0;
-  font-size: var(--c-fs-sm);
-  line-height: var(--c-lh-sm);
-  color: var(--warning-ink);
-}
-
-.mapBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 6px;
-  min-height: 32px;
-  margin-top: var(--space-2xs, 4px);
-  padding: 6px 12px;
-  border: var(--rule-hair, 0.5px) solid var(--line-strong);
-  border-radius: var(--radius-control, 6px);
-  background: transparent;
-  color: var(--brand-ink);
-  font-family: var(--font-body);
-  font-size: var(--c-fs-sm);
-  line-height: var(--c-lh-sm);
-  font-weight: var(--weight-bold, 700);
-  cursor: pointer;
-  justify-self: start;
-  transition:
-    background-color var(--dur-hover, 150ms) var(--ease-out-quart),
-    color var(--dur-hover, 150ms) var(--ease-out-quart),
-    transform var(--dur-press, 150ms) var(--ease-out-quart);
-}
-
-.mapBtn:active {
-  transform: scale(0.97);
-}
-
-/* ── «Продолжить покупки»: ссылка brand-ink с подчёркиванием ───────── */
-
 .continue {
   margin: var(--space-md, 16px) 0 0;
   text-align: center;
 }
-
 .continueLink {
   color: var(--brand-ink);
   font-family: var(--font-body);
@@ -758,124 +753,6 @@
   text-underline-offset: 3px;
 }
 
-/* ── «Ещё в каталоге»: карточки well на panel-полосе (banding §2.1) ── */
-
-.moreHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-sm, 12px);
-  margin-bottom: var(--space-md, 16px);
-  padding-bottom: var(--space-sm, 12px);
-  border-bottom: var(--rule-hair, 0.5px) solid var(--line-soft);
-}
-
-.moreTitle {
-  margin: 0;
-  font-family: var(--font-body);
-  font-size: var(--c-fs-lg); /* 20/28 ink-13 §2.5 */
-  line-height: var(--c-lh-lg);
-  font-weight: var(--weight-bold, 700);
-  color: var(--ink-13);
-}
-
-.moreLink {
-  color: var(--brand-ink);
-  font-family: var(--font-body);
-  font-size: var(--c-fs-sm);
-  line-height: var(--c-lh-sm);
-  font-weight: var(--weight-bold, 700);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.moreGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  gap: var(--space-md, 16px);
-}
-
-/* Карточка: well на panel — banding-пара §2.1 (panel vs well = 1.12 ✓). */
-.moreCard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2xs, 4px);
-  padding: var(--space-md, 16px);
-  border-radius: var(--radius-card, 12px);
-  background: var(--surface-well);
-}
-
-.morePic {
-  height: 76px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  margin-bottom: var(--space-2xs, 4px);
-  background: var(--surface-panel);
-  border: var(--rule-hair, 0.5px) solid var(--line);
-  border-radius: var(--radius-surface, 8px);
-  color: var(--brand-ink);
-}
-
-.morePic img {
-  max-width: 86%;
-  max-height: 86%;
-  object-fit: contain;
-}
-
-.moreName {
-  margin: 0;
-  font-family: var(--font-body);
-  font-size: var(--c-fs-sm); /* 14/21 */
-  line-height: var(--c-lh-sm);
-  font-weight: var(--weight-bold, 700);
-  color: var(--ink-13);
-  overflow-wrap: break-word;
-}
-
-.morePrice {
-  margin: 0;
-  font-size: var(--c-fs-xs);
-  line-height: var(--c-lh-xs);
-  color: var(--ink-10);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Быстрый «В корзину»: secondary-outline navy (§6.3); выравнивание
-   к низу карточки. */
-.moreAdd {
-  margin-top: var(--space-2xs, 4px);
-  min-height: 36px;
-  padding: 8px 10px;
-  border: var(--rule-hair, 0.5px) solid var(--brand-ink);
-  border-radius: var(--radius-control, 6px);
-  background: transparent;
-  color: var(--brand-ink);
-  font-family: var(--font-body);
-  font-size: var(--c-fs-sm);
-  line-height: var(--c-lh-sm);
-  font-weight: var(--weight-bold, 700);
-  cursor: pointer;
-  transition:
-    background-color var(--dur-hover, 150ms) var(--ease-out-quart),
-    color var(--dur-hover, 150ms) var(--ease-out-quart),
-    transform var(--dur-press, 150ms) var(--ease-out-quart);
-}
-
-.moreAdd:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-/* Disabled без opacity (§6): нейтральный контур + ink-10. */
-.moreAdd:disabled {
-  border-color: var(--line-soft);
-  color: var(--ink-10);
-  cursor: not-allowed;
-}
-
-/* ── Пустое состояние (panel + line-art §7.5 + одна primary) ───────── */
-
 .empty {
   display: grid;
   justify-items: center;
@@ -883,37 +760,30 @@
   padding: var(--space-xl, 40px) var(--space-lg, 24px) var(--space-2xl, 64px);
   text-align: center;
 }
-
-/* Иллюстрация line-art (§7.5): stroke 1.4 ink-9 + один зелёный акцент. */
 .emptyArt {
   display: inline-flex;
   color: var(--ink-9);
 }
-
 .emptyTitle {
   margin: 0;
   font-family: var(--font-body);
-  font-size: var(--c-fs-lg); /* 20/28 */
+  font-size: var(--c-fs-lg);
   line-height: var(--c-lh-lg);
   font-weight: var(--weight-bold, 700);
   color: var(--ink-13);
 }
-
 .emptyText {
   margin: 0;
   max-width: 52ch;
-  font-size: var(--c-fs-md); /* 16/24 */
+  font-size: var(--c-fs-md);
   line-height: var(--c-lh-md);
   color: var(--ink-11);
 }
-
 .empty .primaryCta {
   width: auto;
   min-width: 200px;
   margin-top: var(--space-xs, 8px);
 }
-
-/* ── Error-панель каталога (§6: две строки + одна secondary) ───────── */
 
 .secondaryBtn {
   display: inline-flex;
@@ -936,12 +806,9 @@
     background-color var(--dur-hover, 150ms) var(--ease-out-quart),
     transform var(--dur-press, 150ms) var(--ease-out-quart);
 }
-
 .secondaryBtn:active {
   transform: scale(0.97);
 }
-
-/* ── Скелетон (§6.9: --skeleton-*, авто-флип тем) ──────────────────── */
 
 .skel {
   display: block;
@@ -955,13 +822,16 @@
   background-size: 200% 100%;
   animation: cartShimmer var(--skeleton-duration, 1.4s) ease-in-out infinite;
 }
-
+@keyframes cartShimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
 .skelBlock {
   height: 28px;
   width: 40%;
   margin-bottom: var(--space-md, 16px);
 }
-
 .skelRow {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr) 96px;
@@ -970,103 +840,72 @@
   padding: var(--space-md, 16px) 0;
   border-bottom: var(--rule-hair, 0.5px) solid var(--line-soft);
 }
-
 .skelSwatch {
   width: 84px;
   height: 84px;
   border-radius: var(--radius-surface, 8px);
 }
-
 .skelLines {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs, 8px);
 }
-
 .skelLine {
   height: 14px;
   width: 72%;
 }
-
 .skelLineShort {
   height: 12px;
   width: 40%;
 }
-
 .skelTail {
   height: 20px;
   width: 96px;
   justify-self: end;
 }
-
-.skelPlate {
-  height: 56px;
-  margin-bottom: var(--space-md, 16px);
-  border-radius: var(--radius-surface, 8px);
-}
-
 .skelTotal {
   height: 32px;
   width: 60%;
   margin-top: var(--space-sm, 12px);
 }
-
 .skelCta {
   height: 44px;
   margin-top: var(--space-md, 16px);
   border-radius: var(--radius-control, 6px);
 }
 
-@keyframes cartShimmer {
-  to {
-    background-position: -200% 0;
-  }
-}
-
-/* ── Sticky итоги на desktop (не закрывают фокус: scroll-padding
-     уже задан глобально через --header-h) ───────────────────────────── */
-
+/* Сводка следует за скроллом на десктопе, но не растягивается. */
 @media (min-width: 993px) {
   .summaryPanel {
     position: sticky;
     top: calc(var(--header-h, 80px) + 16px);
   }
 }
-
-/* ── Phone (§8): один столбец, стек строк, floor 15px, цели 44 ────── */
-
 @media (max-width: 992px) {
   .layout {
-    grid-template-columns: minmax(0, 1fr); /* итоги под списком */
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .summaryPanel {
+    position: static;
   }
 }
-
 @media (max-width: 768px) {
   .cartPage {
     margin: 0 0 var(--space-lg, 24px);
+    --c-fs-xs: 15px;
+    --c-lh-xs: 22px;
   }
-
   .panel,
   .summaryPanel {
     padding: var(--space-sm, 12px) var(--space-md, 16px) var(--space-md, 16px);
   }
-
-  /* Phone floor 15px (§8): 13-px текст подрастает. */
-  .cartPage {
-    --c-fs-xs: 15px;
-    --c-lh-xs: 22px;
-  }
-
-  /* Позиции стеком: свотч + инфо сверху, действия полной строкой. */
   .row {
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: 20px 64px minmax(0, 1fr);
   }
-
   .swatch {
     width: 64px;
     height: 64px;
   }
-
   .rowActions {
     grid-column: 1 / -1;
     display: flex;
@@ -1075,147 +914,127 @@
     justify-content: space-between;
     gap: var(--space-sm, 12px);
   }
-
   .rowPriceBox {
     margin-left: auto;
     text-align: right;
   }
-
-  .primaryCta {
-    min-height: 44px; /* §6: 44 phone */
-  }
-
+  .primaryCta,
   .secondaryBtn {
     min-height: 44px;
   }
-
-  .moreGrid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  .bulkBar {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .point {
+    padding: 12px 0;
+  }
+  .pointMore {
+    padding-left: 38px;
   }
 }
-
-/* Тач-цели 44pt (§7/§8): степпер, удаление, карта. */
 @media (pointer: coarse) {
   .stepBtn {
     width: 44px;
     height: 44px;
   }
-
+  .stepInput {
+    height: 44px;
+  }
   .stepper {
     padding: 3px;
     gap: var(--space-2xs, 4px);
   }
-
   .remove,
-  .mapBtn,
-  .clearBtn,
-  .moreAdd {
+  .bulkDelete {
     min-height: 44px;
   }
-
   .remove {
     width: 44px;
     height: 44px;
   }
-
-  /* Поля 16px на touch — iOS не автозумит (§8). */
-  .pickupSelect {
-    font-size: 16px;
+  .selectBox {
+    width: 24px;
+    height: 24px;
+  }
+  .point {
+    min-height: 44px;
+  }
+  .pointMore summary {
+    min-height: 44px;
+  }
+  .pickupShow,
+  .continueLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 }
-
-/* Landscape узких экранов: одна колонка, CTA full-width (уже так). */
 @media (max-width: 992px) and (orientation: landscape) and (max-height: 500px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-
-/* ── Hover: только цветом и только (hover: hover) (§5) ─────────────── */
-
 @media (hover: hover) {
-  .clearBtn:hover {
+  .bulkDelete:hover:not(:disabled) {
     background: var(--danger-tint);
-    color: var(--danger-ink);
   }
-
   .stepBtn:hover:not(:disabled) {
     background: var(--brand-tint);
     color: var(--brand-ink);
   }
-
   .remove:hover {
     background: var(--danger-tint);
-    color: var(--danger-ink);
   }
-
   .primaryCta:hover:not(:disabled) {
     background: var(--brand-fill-hover);
   }
-
   .earnLink:hover {
     color: var(--brand-ink-hover);
   }
-
-  .mapBtn:hover {
-    background: var(--brand-tint);
-  }
-
   .secondaryBtn:hover {
     background: var(--surface-well);
   }
-
   .continueLink:hover,
-  .moreLink:hover {
+  .pickupShow:hover,
+  .pointContactLink:hover {
     color: var(--brand-ink-hover);
   }
-
-  .moreAdd:hover:not(:disabled) {
+  .staleBtn:hover {
+    text-decoration: none;
+  }
+  .point:hover {
+    background: var(--surface-well);
+  }
+  .pointSelected:hover {
     background: var(--brand-tint);
   }
-
-  .staleBtn:hover {
-    text-decoration: none; /* подчёркивание заменяет hover-цвет */
-  }
 }
-
-/* ── High contrast / reduced transparency: без декоративных градиентов ─ */
-
 [data-contrast="high"] .skel {
   background-image: none;
-}
-
-[data-contrast="high"] .skel {
   background: var(--skeleton-to);
 }
-
-/* ── Reduced motion (§5): переходы → crossfade, без перемещений ────── */
-
 @media (prefers-reduced-motion: reduce) {
   .rowShell {
-    transition: opacity 150ms var(--ease-out-quart); /* мгновенный collapse */
+    transition: opacity 150ms var(--ease-out-quart);
   }
-
   .stepBtn,
   .remove,
   .primaryCta,
-  .mapBtn,
-  .clearBtn,
   .secondaryBtn,
-  .moreAdd {
+  .bulkDelete,
+  .point,
+  .pickupShow,
+  .continueLink,
+  .pointContactLink {
     transition-duration: 0.01ms;
   }
-
   .stepBtn:active:not(:disabled),
   .remove:active,
   .primaryCta:active:not(:disabled),
-  .mapBtn:active,
-  .clearBtn:hover,
-  .secondaryBtn:active,
-  .moreAdd:active:not(:disabled) {
+  .secondaryBtn:active {
     transform: none;
   }
-
   .skel {
     animation: none;
     background: var(--skeleton-to);

@@ -22,7 +22,11 @@ const NAV_ITEMS = [
     isActive: (p) => p.startsWith("/events"),
   },
   { to: "/shop", label: "Магазин", isActive: (p) => p.startsWith("/shop") },
-  { to: "/levels", label: "Правила", isActive: (p) => p.startsWith("/levels") },
+  {
+    to: "/levels",
+    label: "Правила и уровни",
+    isActive: (p) => p.startsWith("/levels"),
+  },
 ];
 
 const MOBILE_QUERY = "(max-width: 768px)";
@@ -426,7 +430,10 @@ const Header = () => {
       aria-label="Спортклуб ТПУ — на главную"
     >
       <img src={logo} alt="" className="brand__logo" width={44} height={44} />
-      <span className="brand__title">СПОРТКЛУБ ТПУ</span>
+      <span className="brand__text">
+        <span className="brand__title">СПОРТКЛУБ ТПУ</span>
+        <span className="brand__subtitle">Программа лояльности</span>
+      </span>
     </Link>
   );
 

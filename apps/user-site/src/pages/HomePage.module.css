@@ -2,6 +2,20 @@
  * paper: #fbfcfb (the project's own) · accent: #28be46 · display: Kontora · body: Kontora · hero: Stage (text 5 cols, photo 7) · nav: the app's own header, kept · footer: the app's own footer, kept · signature: лестница уровней от 0 до 5000 баллов · imagery: people.jpg (the project's own photo), shop photos from the API
  * axes: light/roman-serif/cool · posture: committed (navy bands; green is the signal) · surface: absolute (the project's white ink on navy) · contrast: pass · fold: pass
  */
+/* Hallmark · v2.1.0 · редакционный проход P1–P3 (аудит главной, 23.12.2026):
+ *   P1 — первый экран называет программу («Сибирские львы»), лид по формуле
+ *        «что это · для кого · что получу», действий два;
+ *   P2 — восемь секций сжаты до пяти: «Что даёт программа», «Мерч за баллы»
+ *        и FAQ перенесены (магазин и «Правила и уровни»), повторы фактов сняты;
+ *   P3 — уровни подписаны именами из GET /levels, бонус расшифрован,
+ *        служебные строки удалены.
+ *   Тёмная тема: все тексты и иконки бренда читают --brand-ink (текстовая
+ *   роль), а не --color-brand (роль заливки) — в dark они расходятся
+ *   (§2 tokens v3: «заливка» ≠ «чернила»). Подписи-«muted» на синих полях
+ *   переведены на --color-on-brand-2: on-brand-muted на #1d5f9a держит
+ *   лишь 2.7:1. Светлая тема визуально не меняется: light-значения этих
+ *   токенов совпадают со старыми.
+ */
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: E, CSS-modules plus the app shell leave loose detail; the render sweep closes them */
 /* Hallmark · waive 38iii · the green «ТПУ» in the hero head · the club's navy-and-green pair is the page's own brand move, used once, in the hero only */
 /* Hallmark · waive 26b · no form control on the page: the login opens the university SSO, the FAQ is a disclosure · nothing on the landing can be disabled */
@@ -9,7 +23,7 @@
 /* Hallmark · hero-review: fix · 5 findings · 4 resolved 1 partial · gap: a brighter photo of students with faces stays with the owner */
 /* Hallmark · dropped arrowRight, arrowUpRight, trophy · 63 names the glued arrows, the trophy was decoration beside a text line */
 /* Hallmark · waive 59 · the 50px seam is the app footer's own top padding, kept chrome outside the landing · measured between the footer and the page wrapper, same as before */
-/* Hallmark · dismissed 77 · the counter sees the app shell wrapper (main > div.container-page) that holds the landing · the page itself has eight sections */
+/* Hallmark · dismissed 77 · the counter sees the app shell wrapper (main > div.container-page) that holds the landing · the page itself has five sections after the P2 cut */
 /* Hallmark · finish-review: subagent · 5 findings · 5 resolved · gap: none · product photos load from the live API, icons stand in the mocks */
 
 /* ============================================================
@@ -71,6 +85,17 @@
 .heroContent {
   color: var(--color-on-brand);
   min-width: 0;
+}
+/* P1.1: the eyebrow names the program — the same words the Rules
+   page opens with. The page is no longer anonymous. */
+.heroEyebrow {
+  margin: 0 0 var(--space-md);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-label);
+  line-height: 1.35;
+  max-width: 36ch;
+  color: var(--color-on-brand-2);
 }
 .heroTitle {
   font-size: clamp(2.5rem, 3.4vw + 1rem, 4.1rem);
@@ -145,28 +170,6 @@
   transform: translateY(1px);
 }
 
-/* The login control: quiet, but a real 44px target. */
-.heroLogin {
-  margin-top: var(--space-md);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
-  min-height: 44px;
-  padding: 0 var(--space-2xs);
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: var(--text-sm);
-  color: var(--color-on-brand-2);
-  transition: color var(--dur-short) var(--ease-out);
-}
-.heroLogin:hover {
-  color: var(--color-on-brand);
-}
-.heroLoginIcon {
-  color: var(--color-accent-on-brand);
-}
-
 /* The photo: the project's own picture, in a frame, with the
    parallax buffer (the GSAP wiring moves it by transform). */
 .heroPhoto {
@@ -188,7 +191,7 @@
 
 /* The photo column: the project's own picture in a frame, and the
    signature scale under it: the ladder's endpoints, thin numerals,
-   a hairline between them, a link to the levels. */
+   a hairline between them, a link to the rules. */
 .heroVisual {
   display: flex;
   flex-direction: column;
@@ -224,122 +227,27 @@
   min-width: var(--space-2xl);
   border-top: 1px solid var(--color-rule-on-brand);
 }
+/* P1.4 + dark: подпись шкалы — on-brand-2 (on-brand-muted на тёмной
+   заливке бренда держит 2.7:1 — ниже AA). */
 .heroScaleLabel {
   font-size: var(--text-sm);
-  color: var(--color-on-brand-muted);
+  color: var(--color-on-brand-2);
   transition: color var(--dur-short) var(--ease-out);
 }
 .heroScale:hover .heroScaleLabel {
-  color: var(--color-on-brand-2);
-}
-
-/* Season stats: empty until the system sends real numbers. */
-.seasonStats {
-  margin-top: var(--space-xl);
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-top: 1px solid var(--color-rule-on-brand);
-  padding-top: var(--space-md);
-}
-.seasonStat {
-  padding-inline: var(--space-md);
-  border-left: 1px solid var(--color-rule-on-brand);
-}
-.seasonStat:first-child {
-  padding-left: 0;
-  border-left: none;
-}
-.seasonValue {
-  font-family: var(--font-display);
-  font-weight: var(--weight-bold);
-  font-size: var(--text-2xl);
   color: var(--color-on-brand);
-  font-variant-numeric: tabular-nums;
-}
-.seasonLabel {
-  margin-top: var(--space-2xs);
-  font-size: var(--text-sm);
-  color: var(--color-on-brand-muted);
-}
-
-/* ============================================================
-   BENEFITS · Rows: the head block on columns 1 to 4, four
-   hairline rows on 5 to 12. No icon tiles, no 01-04 labels.
-   ============================================================ */
-.benefitsGrid {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--gap-columns);
-}
-.benefitsLeft {
-  grid-column: 1 / 5;
-}
-.benefitsLeft h2 {
-  color: var(--color-brand);
-}
-.benefitsLink {
-  margin-top: var(--space-lg);
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  color: var(--color-link);
-  text-decoration: underline;
-  text-decoration-color: var(--color-accent);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
-  transition: color var(--dur-short) var(--ease-out);
-}
-.benefitsLink:hover {
-  color: var(--color-link-hover);
-}
-.benefitList {
-  grid-column: 5 / 13;
-  display: grid;
-  margin: 0;
-  padding: 0;
-}
-.benefitItem {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: var(--gap-columns);
-  align-items: start;
-  padding-block: var(--space-xl);
-  border-top: 1px solid var(--color-rule);
-}
-.benefitItem:last-child {
-  border-bottom: 1px solid var(--color-rule);
-}
-.benefitHead {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  min-width: 0;
-}
-.benefitHead h3 {
-  color: var(--color-brand);
-}
-.benefitIcon {
-  flex-shrink: 0;
-  color: var(--color-brand);
-}
-.benefitCopy {
-  font-size: var(--text-md);
-  line-height: 1.55;
-  max-width: 56ch;
-  color: var(--color-ink-2);
 }
 
 /* ============================================================
    HOW IT WORKS · Steps: a real ordered list, thin numerals at
-   display size, on the light mint band.
+   display size, on the light mint band. Headings and numerals
+   read --brand-ink: in dark the fill-role navy is not a text colour.
    ============================================================ */
 .howSection {
   background: var(--color-paper-2);
 }
 .howSection h2 {
-  color: var(--color-brand);
+  color: var(--brand-ink);
 }
 .howList {
   margin: var(--space-2xl) 0 0;
@@ -362,12 +270,12 @@
   font-weight: var(--weight-thin);
   font-size: var(--text-display-s);
   line-height: 1;
-  color: var(--color-brand);
+  color: var(--brand-ink);
   font-variant-numeric: tabular-nums;
 }
 .stepTitle {
   margin-top: var(--space-md);
-  color: var(--color-brand);
+  color: var(--brand-ink);
 }
 .stepCopy {
   margin-top: var(--space-sm);
@@ -380,9 +288,10 @@
 /* ============================================================
    EVENTS · Grid of three, led by the title: the type, the date
    and the points, then the summary. Real data from the schedule.
+   Text/links in --brand-ink (dark: светлый брендовый, ≥7:1).
    ============================================================ */
 .eventsHead h2 {
-  color: var(--color-brand);
+  color: var(--brand-ink);
 }
 .eventsGrid {
   margin-top: var(--space-2xl);
@@ -418,14 +327,14 @@
   color: var(--color-ink-2);
 }
 .eventType svg {
-  color: var(--color-brand);
+  color: var(--brand-ink);
 }
 .eventTitle {
-  color: var(--color-brand);
+  color: var(--brand-ink);
 }
 .eventPoints {
   font-weight: var(--weight-bold);
-  color: var(--color-brand);
+  color: var(--brand-ink);
   font-variant-numeric: tabular-nums;
 }
 .eventDate {
@@ -444,9 +353,9 @@
   justify-content: center;
   min-height: 44px;
   padding: 0 var(--space-lg);
-  border: 1px solid var(--color-brand);
+  border: 1px solid var(--brand-ink);
   background: transparent;
-  color: var(--color-brand);
+  color: var(--brand-ink);
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
   text-decoration: none;
@@ -469,7 +378,8 @@
 
 /* ============================================================
    LEVELS · The signature: the ladder from 0 to 5000 on the navy
-   field, thin tabular numerals, the bonus in the light green.
+   field, thin tabular numerals, the level NAME beside its
+   threshold (P3.1), the bonus in the light green.
    ============================================================ */
 .levelsSection {
   background: var(--color-brand);
@@ -490,6 +400,14 @@
 }
 .levelsIntro {
   margin-top: var(--space-lg);
+  font-size: var(--text-md);
+  line-height: 1.55;
+  max-width: 36ch;
+  color: var(--color-on-brand-2);
+}
+/* P3.2: расшифровка бонуса при первом упоминании. */
+.levelsNote {
+  margin-top: var(--space-md);
   font-size: var(--text-md);
   line-height: 1.55;
   max-width: 36ch;
@@ -516,12 +434,6 @@
   grid-column: 5 / 13;
   min-width: 0;
 }
-.levelsHint {
-  margin: 0 0 var(--space-sm);
-  text-align: right;
-  font-size: var(--text-sm);
-  color: var(--color-on-brand-muted);
-}
 .levelsList {
   list-style: none;
   margin: 0;
@@ -537,19 +449,34 @@
   border-bottom: 1px solid var(--color-rule-on-brand);
 }
 .levelThreshold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-md);
+  row-gap: var(--space-2xs);
+  min-width: 0;
   font-family: var(--font-display);
+  color: var(--color-on-brand);
+}
+.levelNum {
   font-weight: var(--weight-thin);
   font-size: clamp(1.75rem, 1.6vw + 1rem, 2.75rem);
   line-height: 1;
-  color: var(--color-on-brand);
   font-variant-numeric: tabular-nums;
 }
 .levelUnit {
-  margin-left: var(--space-xs);
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
   font-family: var(--font-body);
-  color: var(--color-on-brand-muted);
+  color: var(--color-on-brand-2);
+}
+/* P3.1: имя уровня — подпись строки, белым, телом, рядом с порогом. */
+.levelName {
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  line-height: 1.3;
+  color: var(--color-on-brand);
 }
 .levelBonus {
   font-family: var(--font-display);
@@ -558,171 +485,20 @@
   color: var(--color-accent-on-brand);
   font-variant-numeric: tabular-nums;
 }
-/* Верхняя ступень — цель лестницы: её порог несёт акцент. */
-.levelItem:last-child .levelThreshold {
+/* Верхняя ступень — цель лестницы: её число несёт акцент. */
+.levelItem:last-child .levelNum {
   color: var(--color-accent-on-brand);
 }
 .levelsFoot {
   margin-top: var(--space-xl);
-  display: grid;
-  gap: var(--space-2xs);
   font-size: var(--text-sm);
   line-height: 1.5;
   color: var(--color-on-brand-2);
 }
-.strong {
-  font-weight: var(--weight-bold);
-  color: var(--color-on-brand);
-}
 
 /* ============================================================
-   MERCH · Grid of four, image-led: the shop photo (or the icon
-   while it loads), the name, the price in points.
-   ============================================================ */
-.merchHeadRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--gap-columns);
-  align-items: end;
-}
-.merchHeadRow h2 {
-  color: var(--color-brand);
-}
-.merchIntro {
-  font-size: var(--text-md);
-  line-height: 1.55;
-  max-width: 44ch;
-  color: var(--color-ink-2);
-  justify-self: end;
-}
-.merchGrid {
-  margin-top: var(--space-2xl);
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--gap-columns);
-}
-.merchCard {
-  border: 1px solid var(--color-rule);
-  background: var(--color-paper);
-  padding: var(--space-md);
-  transition: border-color var(--dur-short) var(--ease-out);
-}
-.merchCard:hover {
-  border-color: var(--color-rule-strong);
-}
-.merchTile {
-  aspect-ratio: 4 / 3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  background: var(--color-paper-2);
-}
-.merchTileAlt {
-  background: var(--color-paper-3);
-}
-.merchTile img {
-  width: 56%;
-  height: 56%;
-  object-fit: contain;
-}
-.merchIcon {
-  color: var(--color-brand);
-}
-.merchName {
-  margin-top: var(--space-md);
-  padding-inline: var(--space-2xs);
-}
-.merchName h3 {
-  color: var(--color-brand);
-}
-.merchPoints {
-  display: block;
-  margin-top: var(--space-2xs);
-  font-size: var(--text-sm);
-  color: var(--color-ink-2);
-  font-variant-numeric: tabular-nums;
-}
-.merchNote {
-  margin-top: var(--space-lg);
-  font-size: var(--text-sm);
-  color: var(--color-muted);
-  max-width: 65ch;
-}
-
-/* ============================================================
-   FAQ · Rows again, far from the benefits: the head block on
-   columns 1 to 4, the accordion on 5 to 12.
-   ============================================================ */
-.faqSection {
-  border-top: 1px solid var(--color-rule);
-}
-.faqGrid {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--gap-columns);
-}
-.faqLeft {
-  grid-column: 1 / 5;
-}
-.faqLeft h2 {
-  color: var(--color-brand);
-}
-.faqList {
-  grid-column: 5 / 13;
-  border-top: 1px solid var(--color-rule);
-}
-.faqItem {
-  border-bottom: 1px solid var(--color-rule);
-}
-.faqItem h3 {
-  max-width: none;
-}
-.faqQuestion {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-lg);
-  padding-block: var(--space-sm);
-  background: none;
-  border: none;
-  cursor: pointer;
-  text-align: left;
-  font-family: var(--font-display);
-  font-weight: var(--weight-bold);
-  font-size: var(--text-lg);
-  line-height: 1.3;
-  color: var(--color-ink);
-  transition: color var(--dur-short) var(--ease-out);
-}
-.faqQuestion:hover {
-  color: var(--color-link);
-}
-.faqQ {
-  display: block;
-  flex: 1;
-  min-width: 0;
-}
-.faqChevron {
-  flex-shrink: 0;
-  color: var(--color-muted);
-  transition: transform var(--dur-short) var(--ease-out);
-}
-.faqChevronOpen {
-  transform: rotate(180deg);
-}
-.faqAnswer {
-  max-width: 65ch;
-  padding-bottom: var(--space-lg);
-  padding-right: var(--space-xl);
-  font-size: var(--text-md);
-  line-height: 1.55;
-  color: var(--color-ink-2);
-}
-
-/* ============================================================
-   CTA · The close: the job's own action on the deep navy band.
+   CTA · The close: the job's own action on the deep navy band,
+   plus the shop row — the page's only path into the store.
    ============================================================ */
 .ctaSection {
   background: var(--color-brand-deep);
@@ -748,6 +524,23 @@
 .ctaBtn {
   justify-self: end;
 }
+/* P2.3: путь в магазин со страницы (мерч-сетка переехала в /shop). */
+.ctaShop {
+  margin-top: var(--space-2xl);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md) var(--space-2xl);
+  border-top: 1px solid var(--color-rule-on-brand);
+  padding-top: var(--space-lg);
+}
+.ctaShopText {
+  font-size: var(--text-md);
+  line-height: 1.5;
+  max-width: 44ch;
+  color: var(--color-on-brand-2);
+}
 
 /* ============================================================
    Below 60rem every composition stacks in reading order.
@@ -767,9 +560,6 @@
     display: grid;
     gap: var(--space-sm);
   }
-  .heroLogin {
-    margin-top: var(--space-sm);
-  }
   .heroScale {
     margin-top: 0;
   }
@@ -785,28 +575,15 @@
   .eventLink {
     align-self: stretch;
   }
-  .levelsHint {
-    text-align: left;
-  }
-  .benefitsGrid,
-  .levelsGrid,
-  .faqGrid {
+  .levelsGrid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .benefitsLeft,
   .levelsLeft,
-  .faqLeft,
-  .benefitList,
-  .levelsRight,
-  .faqList {
+  .levelsRight {
     grid-column: auto;
   }
-  .benefitList {
+  .levelsRight {
     margin-top: var(--space-lg);
-  }
-  .benefitItem {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-sm);
   }
   .howList {
     grid-template-columns: minmax(0, 1fr);
@@ -815,15 +592,6 @@
   .eventsGrid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .merchHeadRow {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .merchIntro {
-    justify-self: start;
-  }
-  .merchGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .ctaInner {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-xl);
@@ -831,30 +599,18 @@
   .ctaBtn {
     justify-self: start;
   }
-  .faqAnswer {
-    padding-right: 0;
-  }
 }
 
 @media (max-width: 40rem) {
-  .merchGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-md);
-  }
-  .levelThreshold {
+  .levelNum {
     font-size: var(--text-2xl);
   }
-  .seasonStats {
-    grid-template-columns: minmax(0, 1fr);
+  .levelName {
+    font-size: var(--text-sm);
+  }
+  .ctaShop {
+    flex-direction: column;
+    align-items: flex-start;
     gap: var(--space-md);
-  }
-  .seasonStat {
-    border-left: none;
-    border-top: 1px solid var(--color-rule-on-brand);
-    padding: var(--space-md) 0 0;
-  }
-  .seasonStat:first-child {
-    border-top: none;
-    padding-top: 0;
   }
 }

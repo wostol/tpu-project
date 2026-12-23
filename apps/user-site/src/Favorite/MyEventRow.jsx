@@ -1,10 +1,8 @@
 import { Link } from "react-router-dom";
 import SafeImage from "../components/ui/SafeImage";
-import { eventCover } from "../lib/sportFallback";
 import {
   eventTierWord,
   eventTypeWord,
-  registrationRoleLabel,
   scoringResultLabel,
 } from "../lib/statuses";
 import { pluralizeRu } from "../lib/format";
@@ -13,78 +11,195 @@ import { CARD_STATES, deriveCard } from "./myRegistrations";
 import styles from "./MyEvents.module.css";
 
 /**
- * MyEventRow — строка-карточка «Моих мероприятий» (НЕ витрина афиши):
- * дата-рейка слева, статус и действия справа. Вся строка кликабельна —
- * растянутой ссылкой названия (title-link ::after, кнопки поверх неё),
- * tab order = visual order: название → действия.
+ * MyEventRow — карточка-строка «Моих мероприятий» по референсу
+ * my_events_cards.html (DESIGN v4.0): дата-рейка + свотч вида спорта
+ * + тело (название-ссылка, мета, место, роль/баллы, команда, квитанция)
+ * + правая колонка (статус-бейдж с точкой, срочность, действия).
  *
- * Варианты (ТЗ §4/§6):
- *   активная запись · идёт сейчас · заявка в команду · отменено
- *   организатором · отменено пользователем · итоги подводятся /
- *   присутствие не отмечено · участие подтверждено · квитанция прошлого.
+ * Ховер карточки — по гейту §8/§5.1: только цвет (фон → бренд-тинт
+ * rgb(0 52 102 / .05), рамка ink-7 → ink-8, заголовок → navy) и только
+ * под (hover:hover) и (pointer:fine) — на таче ховер не «прилипает».
+ * Переходы — 150ms по кривой cubic-bezier(.23,1,.32,1), анимируются
+ * только color/border-color/background-color.
  */
 
-/* Статус = точка + текст, никогда только цвет (§8). */
+/* Статус = точка + текст, никогда только цвет (§8). Тона — пары §2.3. */
 const STATE_BADGES = {
-  [CARD_STATES.REGISTERED]: { label: "Вы записаны", tone: "steel" },
+  [CARD_STATES.REGISTERED]: { label: "Вы записаны", tone: "brand" },
   [CARD_STATES.ONGOING]: { label: "Идёт сейчас", tone: "success" },
-  [CARD_STATES.TEAM_PENDING]: { label: "Заявка на рассмотрении", tone: "steel" },
+  [CARD_STATES.TEAM_PENDING]: {
+    label: "Заявка на рассмотрении",
+    tone: "neutral",
+  },
   [CARD_STATES.EVENT_CANCELLED]: {
     label: "Отменено организатором",
     tone: "danger",
   },
-  [CARD_STATES.USER_CANCELLED_FUTURE]: { label: "Вы отменили запись", tone: "muted" },
-  [CARD_STATES.RESULTS_PENDING]: { label: "Итоги подводятся", tone: "steel" },
+  [CARD_STATES.USER_CANCELLED_FUTURE]: {
+    label: "Вы отменили",
+    tone: "neutral",
+  },
+  [CARD_STATES.RESULTS_PENDING]: { label: "Итоги подводятся", tone: "neutral" },
   [CARD_STATES.ATTENDANCE_MISSING]: {
     label: "Присутствие не отмечено",
     tone: "warning",
   },
-  [CARD_STATES.ATTENDED]: { label: "Участие подтверждено", tone: "success" },
-  [CARD_STATES.USER_CANCELLED_PAST]: { label: "Запись отменена", tone: "muted" },
+  [CARD_STATES.ATTENDED]: { label: "Присутствие отмечено", tone: "success" },
+  [CARD_STATES.USER_CANCELLED_PAST]: { label: "Вы отменили", tone: "neutral" },
 };
 
-/* ── Иконки (один набор, декоративные — aria-hidden) ───────────────────── */
+/* ── Иконки: один набор, stroke currentColor 1.7, decorative ─────────── */
 
-const Icon = ({ d, size = 16 }) => (
+const I = (paths, size = 22, sw = 1.7) => (
   <svg
     width={size}
     height={size}
-    viewBox="0 0 24 24"
-    fill="currentColor"
+    viewBox="0 0 20 20"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={sw}
+    strokeLinecap="round"
+    strokeLinejoin="round"
     aria-hidden="true"
-    className={styles.icon}
+    focusable="false"
   >
-    <path d={d} />
+    {paths}
   </svg>
 );
 
-const PIN_D =
-  "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z";
-const TEAM_D =
-  "M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-2.99 1.34-2.99 3s1.33 3 2.99 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5.01 6.34 5.01 8S6.34 11 8 11zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z";
-const TROPHY_D =
-  "M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zM7 12h2v5H7zm4 0h2v5h-2zm4 0h2v5h-2z";
-const MEDAL_D =
-  "M12 2c-3.86 0-7 3.14-7 7 0 5.25 7 13 7 13s7-7.75 7-13c0-3.86-3.14-7-7-7zm0 2c2.76 0 5 2.24 5 5s-2.24 5-5 5-5-2.24-5-5 2.24-5 5-5z";
-const CHECK_D =
-  "M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z";
-const ALERT_D =
-  "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z";
-const MAIL_D =
-  "M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z";
-const RESULT_ICONS = {
-  winner: TROPHY_D,
-  prize: MEDAL_D,
-  participation: CHECK_D,
+const IcPin = (size) =>
+  I(
+    <>
+      <path d="M10 17s5.5-5 5.5-9a5.5 5.5 0 0 0-11 0c0 4 5.5 9 5.5 9z" />
+      <circle cx="10" cy="8" r="2" />
+    </>,
+    size,
+  );
+
+const IcTrophy = (size) =>
+  I(
+    <>
+      <path d="M6 4h8v4a4 4 0 0 1-8 0V4zM6 5.5H3.5V7a3 3 0 0 0 3 3M14 5.5h2.5V7a3 3 0 0 1-3 3M10 12v3M7 17.5h6M8.5 15h3v2.5h-3z" />
+    </>,
+    size,
+  );
+
+const IcMedal = (size) =>
+  I(
+    <>
+      <circle cx="10" cy="12" r="4" />
+      <path d="M7.5 8.5L5.5 3h3l1.5 4M12.5 8.5l2-5.5h-3l-1.5 4" />
+    </>,
+    size,
+  );
+
+const IcCheck = (size) => I(<path d="M5 10.5l3.5 3.5L15.5 7" />, size);
+
+/* Иконка вида спорта для свотча (референс: цвет вида, тон-заливка 12%). */
+const SPORT_ICON_PATHS = {
+  run: (
+    <>
+      <path d="M9 18.5l3-4.5 2.5 1 2.5-3M6.5 13l2-2 3 1 2-3.5 3.5 1" />
+      <circle cx="15.5" cy="5.5" r="1.6" />
+    </>
+  ),
+  ball: (
+    <>
+      <circle cx="10" cy="10" r="6.5" />
+      <path d="M3.5 10h13M10 3.5c2.5 3.5 2.5 9.5 0 13" />
+    </>
+  ),
+  paddle: (
+    <>
+      <circle cx="10" cy="8.5" r="4.5" />
+      <path d="M8 12.5l-3 4.5 2 1 2.5-3.5" />
+    </>
+  ),
+  swim: (
+    <>
+      <path
+        d="M3 15.5c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"
+        transform="scale(.77)"
+      />
+      <circle cx="7.7" cy="6.5" r="1.6" />
+      <path d="M4.5 11.5c2-1.5 4.5-1.5 6.5 0l3-2.5" />
+    </>
+  ),
+  chess: (
+    <>
+      <path d="M6 16.5h8M7 16.5c0-2.5 1-3.5 1.5-4.5h3c.5 1 1.5 2 1.5 4.5M8.5 12V9.5h3V12M9 9.5V7h2v2.5" />
+    </>
+  ),
+  ski: (
+    <>
+      <path d="M4 16.5h12.5M7 13.5l4.5-9M10 4.5h3" />
+      <circle cx="14.5" cy="4.5" r="1.4" />
+    </>
+  ),
 };
 
-/* ── Форматтеры строки ─────────────────────────────────────────────────── */
+const SPORT_ICON_BY_CODE = {
+  run: "run",
+  athletics: "run",
+  ofp: "run",
+  football: "ball",
+  football_3x3: "ball",
+  basketball_5x5: "ball",
+  basketball_3x3: "ball",
+  volleyball: "ball",
+  table_tennis: "paddle",
+  tennis: "paddle",
+  swimming: "swim",
+  chess: "chess",
+  ski: "ski",
+};
+
+const RESULT_ICONS = {
+  winner: IcTrophy,
+  prize: IcMedal,
+  participation: IcCheck,
+};
+
+/* ── Форматтеры строки ─────────────────────────────────────────────── */
 
 const MONTHS_SHORT = [
-  "янв", "фев", "мар", "апр", "мая", "июн",
-  "июл", "авг", "сен", "окт", "ноя", "дек",
+  "янв",
+  "фев",
+  "мар",
+  "апр",
+  "мая",
+  "июн",
+  "июл",
+  "авг",
+  "сен",
+  "окт",
+  "ноя",
+  "дек",
+];
+const MONTHS_FULL = [
+  "января",
+  "февраля",
+  "марта",
+  "апреля",
+  "мая",
+  "июня",
+  "июля",
+  "августа",
+  "сентября",
+  "октября",
+  "ноября",
+  "декабря",
 ];
 const WEEKDAYS_SHORT = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
+const WEEKDAYS_FULL = [
+  "воскресенье",
+  "понедельник",
+  "вторник",
+  "среда",
+  "четверг",
+  "пятница",
+  "суббота",
+];
 
 const hhmm = (iso) =>
   new Date(iso).toLocaleTimeString("ru-RU", {
@@ -92,82 +207,30 @@ const hhmm = (iso) =>
     minute: "2-digit",
   });
 
-const dayShort = (iso) => `${MONTHS_SHORT[new Date(iso).getMonth()]}`;
+/* ── Свотч вида спорта: тон 12% + иконка цветом (референс) ──────────── */
 
-/** Рейка: «24 / дек / пт / 18:00» + «до 18:00» при диапазоне. */
-const railParts = (event) => {
-  const start = new Date(event.startDate);
-  const end = event.endDate ? new Date(event.endDate) : null;
-  const sameDay = end && end.toDateString() === start.toDateString();
-  return {
-    day: String(start.getDate()),
-    month: dayShort(event.startDate),
-    weekday: WEEKDAYS_SHORT[start.getDay()],
-    time: hhmm(event.startDate),
-    endTime: end && sameDay ? hhmm(event.endDate) : null,
-    endDay:
-      end && !sameDay
-        ? `до ${end.getDate()} ${MONTHS_SHORT[end.getMonth()]}`
-        : null,
-  };
-};
-
-/* ── Составные части строки ────────────────────────────────────────────── */
-
-const Cover = ({ event }) => {
-  const cover = eventCover(event);
-  if (cover.type === "image") {
+const Swatch = ({ event }) => {
+  if (event.coverUrl) {
     return (
-      <div className={styles.cover}>
-        <SafeImage
-          src={cover.url}
-          alt=""
-          className={styles.coverImg}
-          loading="lazy"
-        />
-      </div>
+      <span className={styles.swatch}>
+        <SafeImage src={event.coverUrl} alt="" className={styles.swatchImg} />
+      </span>
     );
   }
-  // Фолбэк Sport.icon + Sport.color; свотч обязан иметь собственную
-  // границу 0.5px ink-7 (ТЗ §6).
+  const iconKey = SPORT_ICON_BY_CODE[event.sport?.code] ?? "ball";
+  const color = /^#[0-9a-fA-F]{6}$/.test(event.sport?.color ?? "")
+    ? event.sport.color
+    : "#003466";
   return (
-    <div
-      className={`${styles.cover} ${styles.coverSwatch}`}
-      style={{ "--swatch": cover.color }}
-    >
-      {cover.icon ? (
-        <img src={cover.icon} alt="" className={styles.coverIcon} />
-      ) : (
-        <span className={styles.coverLetter} aria-hidden="true">
-          {(event.sport?.name ?? event.title).slice(0, 1).toUpperCase()}
-        </span>
-      )}
-    </div>
-  );
-};
-
-const StatusBadge = ({ state }) => {
-  const badge = STATE_BADGES[state] ?? { label: state, tone: "steel" };
-  return (
-    <span className={`${styles.badge} ${styles[`badge_${badge.tone}`]}`}>
-      <span className={styles.badgeDot} aria-hidden="true" />
-      {badge.label}
+    <span className={styles.swatch} style={{ "--swatch-tint": `${color}1f` }}>
+      <span className={styles.swatchIcon} style={{ color }}>
+        {I(SPORT_ICON_PATHS[iconKey], 34)}
+      </span>
     </span>
   );
 };
 
-const PointsExpectation = ({ event, role }) => {
-  const points = role === "fan" ? event.fanPoints : event.participantPoints;
-  if (!points) return null;
-  // ink-12, tabular-nums, НЕ зелёный — обещание, не факт (ТЗ §6).
-  return (
-    <span className={styles.points}>
-      +{points} за участие
-    </span>
-  );
-};
-
-/* ── Строка ────────────────────────────────────────────────────────────── */
+/* ── Карточка ────────────────────────────────────────────────────────── */
 
 const MyEventRow = ({
   card,
@@ -181,11 +244,9 @@ const MyEventRow = ({
   const d = deriveCard(card, now);
   const { event, registration, team } = card;
   const role = registration?.registrationType ?? "participant";
-  const rail = railParts(event);
   const isBusy = busyEventId === event.id;
 
-  // Мета: Sport · Тип · Масштаб · Сложность (level — сложность, НЕ уровень
-  // программы). Пропуски не оставляем — только непустые части.
+  // Мета: Sport · Тип · Масштаб · Сложность. Пропусков не оставляем.
   const metaParts = [
     event.sport?.name,
     eventTypeWord(event.eventType),
@@ -199,10 +260,8 @@ const MyEventRow = ({
       ? `${team.approvedCount} из ${team.effectiveMax}`
       : null;
 
-  // Срочность: «Сегодня, 18:00» / «Через 2 дня»; дедлайн — только на
-  // отменённых («Записаться снова до 20 дек») и у капитана (§6).
-  // Дни считаем по КАЛЕНДАРНЫМ суткам, не по остатку часов: событие в
-  // 18:00 при сейчас 16:00 — сегодня, не «завтра».
+  /* Срочность: «Сегодня · 18:00» / «Завтра…» / «Через N дн.»; дни — по
+     календарным суткам (18:00 при сейчас 16:00 — сегодня, не завтра). */
   const start = new Date(event.startDate);
   const startDay = new Date(
     start.getFullYear(),
@@ -216,21 +275,19 @@ const MyEventRow = ({
   let urgencyHot = false;
   if (d.state === CARD_STATES.REGISTERED) {
     if (daysLeft <= 0) {
-      urgency = `Сегодня, ${rail.time}`;
+      urgency = `Сегодня · ${hhmm(event.startDate)}`;
       urgencyHot = true;
     } else if (daysLeft === 1) {
-      urgency = `Завтра, ${rail.time}`;
-      urgencyHot = true;
+      urgency = `Завтра · ${hhmm(event.startDate)}`;
     } else {
-      urgency = `Через ${daysLeft} ${pluralizeRu(daysLeft, "день", "дня", "дней")}`;
+      urgency = `Через ${daysLeft} ${pluralizeRu(daysLeft, "день", "дня", "дней")} · ${hhmm(event.startDate)}`;
     }
   }
-  const deadlineLabel = event.registrationDeadline
+
+  const deadlineNote = event.registrationDeadline
     ? `до ${new Date(event.registrationDeadline).getDate()} ${MONTHS_SHORT[new Date(event.registrationDeadline).getMonth()]}`
     : null;
 
-  // Контакт организатора — на «Отменено организатором» и «Присутствие не
-  // отмечено» (§4): письмо/телефон.
   const contactHref = event.contactEmail
     ? `mailto:${event.contactEmail}`
     : event.contactPhone
@@ -238,48 +295,46 @@ const MyEventRow = ({
       : null;
 
   const result = registration?.result ?? null;
-  const resultIcon = RESULT_ICONS[result];
+  const ResultIcon = result ? (RESULT_ICONS[result] ?? IcCheck) : null;
 
-  // Действия (§4/§7). После старта кнопки отписки НЕТ вовсе (не disabled).
   const showUnsubscribe = d.canCancel;
   const showReRegister = d.canReRegister;
   const showWithdraw = d.canWithdraw;
 
+  const cancelledDate = registration?.cancelledAt
+    ? `${new Date(registration.cancelledAt).getDate()} ${MONTHS_FULL[new Date(registration.cancelledAt).getMonth()]}`
+    : null;
+
   return (
     <li
-      className={`${styles.row} ${d.state === CARD_STATES.USER_CANCELLED_FUTURE ? styles.rowMuted : ""} ${d.state === CARD_STATES.EVENT_CANCELLED ? styles.rowAlert : ""}`}
+      className={styles.item}
       data-row-index={rowIndex}
       data-event={event.id}
+      role="listitem"
       aria-labelledby={`evt-${event.id}-title`}
     >
-      <div className={styles.rowBody}>
-        {/* Дата-рейка: день/месяц/день недели/время, tabular-nums */}
-        <div className={styles.rail} aria-hidden="true">
-          <span className={styles.railDay}>{rail.day}</span>
-          <span className={styles.railMonth}>{rail.month}</span>
-          <span className={styles.railWeekday}>{rail.weekday}</span>
-          <span className={styles.railTime}>{rail.time}</span>
-          {rail.endTime && (
-            <span className={styles.railTime}>— {rail.endTime}</span>
-          )}
-          {rail.endDay && <span className={styles.railTime}>{rail.endDay}</span>}
+      <article
+        className={`${styles.card}${d.state === CARD_STATES.EVENT_CANCELLED ? ` ${styles.cardAlert}` : ""}`}
+      >
+        {/* Дата-рейка: день/месяц/день-недели · время, tabular-nums;
+            полная дата для скринридеров — одним текстом ниже в теле. */}
+        <div className={styles.rack} aria-hidden="true">
+          <span className={styles.rackDay}>{start.getDate()}</span>
+          <span className={styles.rackMon}>
+            {MONTHS_SHORT[start.getMonth()]}
+          </span>
+          <span className={styles.rackWd}>
+            {WEEKDAYS_SHORT[start.getDay()]} · {hhmm(event.startDate)}
+          </span>
         </div>
 
-        <Cover event={event} />
+        <Swatch event={event} />
 
-        <div className={styles.rowMain}>
-          {/* Дата для скринридеров — одним понятным текстом, визуальная
-              рейка ниже скрыта (перенос важнее truncation, §9). */}
+        <div className={styles.cardBody}>
           <span className={styles.srOnly}>
-            {`${new Date(event.startDate).toLocaleDateString("ru-RU", {
-              day: "numeric",
-              month: "long",
-              weekday: "long",
-            })}, ${rail.time}${
-              rail.endTime ? `—${rail.endTime}` : ""
-            }`}
+            {`${start.getDate()} ${MONTHS_FULL[start.getMonth()]}, ${WEEKDAYS_FULL[start.getDay()]}, ${hhmm(event.startDate)}`}
           </span>
-          <h3 className={styles.title}>
+          <h3 className={styles.cardTitle}>
             <Link
               id={`evt-${event.id}-title`}
               to={`/event/${event.id}`}
@@ -293,79 +348,109 @@ const MyEventRow = ({
             <p className={styles.meta}>{metaParts.join(" · ")}</p>
           )}
 
-          <p className={styles.metaPlace}>
-            <Icon d={PIN_D} size={14} />
-            {event.location}
+          <p className={styles.place}>
+            {IcPin(15)}
+            <span>{event.location}</span>
           </p>
 
-          <p className={styles.metaRole}>
-            {registration && (
-              <span>
-                {registrationRoleLabel(role, registration.isCaptain)}
+          <div className={styles.roleLine}>
+            {d.state !== CARD_STATES.TEAM_PENDING && (
+              <span className={`${styles.badge} ${styles.badgeNeutral}`}>
+                {role === "fan" ? "Болельщик" : "Участник"}
               </span>
             )}
-            {d.isCaptain && !registration && <span>Капитан</span>}
-            {team?.name && (
-              <span className={styles.metaTeam}>
-                <Icon d={TEAM_D} size={14} />
-                {team.name}
-                {rosterLabel ? ` · ${rosterLabel}` : ""}
+            {d.isCaptain && (
+              <span className={`${styles.badge} ${styles.badgeBrand}`}>
+                Капитан
               </span>
             )}
-            {/* Капитан: «Команда · N заявок» — вход в управление (§6) */}
-            {d.isCaptain && team?.pendingCount > 0 && (
-              <Link
-                to={`/event/${event.id}`}
-                className={styles.metaLink}
-              >
-                Команда · {team.pendingCount}{" "}
-                {team.pendingCount === 1 ? "заявка" : "заявки"}
-              </Link>
+            {(d.state === CARD_STATES.REGISTERED ||
+              d.state === CARD_STATES.TEAM_PENDING) && (
+              <span className={styles.pointsInline}>
+                {role === "fan"
+                  ? `+${event.fanPoints}`
+                  : `+${event.participantPoints}`}{" "}
+                за участие
+              </span>
             )}
-          </p>
+          </div>
 
-          {/* Недобор состава у капитана при близком старте (§6) */}
-          {d.isCaptain &&
-            team?.approvedCount != null &&
-            team?.effectiveMin &&
-            team.approvedCount < team.effectiveMin &&
-            daysLeft >= 0 &&
-            daysLeft <= 3 && (
-              <p className={styles.rosterWarn}>
-                <Icon d={ALERT_D} size={14} />
-                Не хватает {team.effectiveMin - team.approvedCount}{" "}
-                {team.effectiveMin - team.approvedCount === 1 ? "игрока" : "игроков"} — старт близко
-              </p>
-            )}
+          {team?.name && (
+            <p className={styles.teamLine}>
+              Команда «{team.name}»
+              {rosterLabel && (
+                <>
+                  {" · состав "}
+                  <b className={styles.num}>{rosterLabel}</b>
+                </>
+              )}
+              {d.isCaptain && team.pendingCount > 0 && (
+                <>
+                  {" · "}
+                  <Link to={`/event/${event.id}`} className={styles.teamLink}>
+                    Команда · {team.pendingCount}{" "}
+                    {pluralizeRu(
+                      team.pendingCount,
+                      "заявка",
+                      "заявки",
+                      "заявок",
+                    )}
+                  </Link>
+                </>
+              )}
+              {/* Недобор состава при близком старте (§6) */}
+              {d.isCaptain &&
+                team.approvedCount != null &&
+                team.effectiveMin != null &&
+                team.approvedCount < team.effectiveMin &&
+                daysLeft >= 0 &&
+                daysLeft <= 3 && (
+                  <>
+                    <br />
+                    <span className={styles.warnInline}>
+                      Не хватает {team.effectiveMin - team.approvedCount}{" "}
+                      {team.effectiveMin - team.approvedCount === 1
+                        ? "игрока"
+                        : "игроков"}{" "}
+                      до старта
+                    </span>
+                  </>
+                )}
+            </p>
+          )}
 
           {/* Прошедшее — «квитанция достижения» (§6) */}
           {d.tab === "past" && d.state !== CARD_STATES.USER_CANCELLED_PAST && (
-            <div className={styles.receipt}>
+            <div className={styles.receiptRow}>
               {result && (
-                <span className={styles.resultChip}>
-                  {resultIcon && <Icon d={resultIcon} size={16} />}
-                  {scoringResultLabel(result)}
-                </span>
+                <p className={styles.receipt}>
+                  {ResultIcon && (
+                    <span className={styles.receiptIcon}>{ResultIcon(15)}</span>
+                  )}
+                  <span>{scoringResultLabel(result)}</span>
+                </p>
               )}
               {registration?.pointsAwarded != null && (
-                <span className={styles.pointsFact}>
-                  +{registration.pointsAwarded}{" "}
-                  {pluralizePoints(registration.pointsAwarded)}
-                </span>
+                <p className={styles.resultPts}>
+                  +{registration.pointsAwarded}
+                </p>
               )}
-              {/* Бонус-чипы — в раскрываемой расшифровке (§6) */}
-              {(registration?.isCaptain || registration?.hasNomination || registration?.isInUniversityTeam) && (
-                <details className={styles.receiptDetails}>
-                  <summary>Расшифровка баллов</summary>
-                  <div className={styles.receiptBonuses}>
+              {(registration?.isCaptain ||
+                registration?.hasNomination ||
+                registration?.isInUniversityTeam) && (
+                <details className={styles.bonus}>
+                  <summary>Что учтено в баллах</summary>
+                  <div className={styles.bonusChips}>
                     {registration.isCaptain && (
-                      <span className={styles.bonusChip}>Капитан · +30</span>
+                      <span className={`${styles.bonusChip} ${styles.num}`}>
+                        Капитан +30
+                      </span>
                     )}
                     {registration.hasNomination && (
                       <span className={styles.bonusChip}>Номинация</span>
                     )}
                     {registration.isInUniversityTeam && (
-                      <span className={styles.bonusChip}>Сборная университета</span>
+                      <span className={styles.bonusChip}>Сборная ТПУ</span>
                     )}
                   </div>
                 </details>
@@ -373,61 +458,71 @@ const MyEventRow = ({
             </div>
           )}
 
-          {/* Отмена пользователя: когда и причина (§6; дата — «15 декабря",
-              не табличная — это контент, не чек). */}
-          {d.state === CARD_STATES.USER_CANCELLED_PAST &&
-            registration?.cancelledAt && (
-              <p className={styles.cancelledNote}>
-                {`Отменено ${new Date(registration.cancelledAt).toLocaleDateString("ru-RU", {
-                  day: "numeric",
-                  month: "long",
-                })}${registration.cancelReason ? ` — ${registration.cancelReason}` : ""}`}
-              </p>
-            )}
+          {/* Отмена пользователя: когда и причина (§6). */}
+          {d.state === CARD_STATES.USER_CANCELLED_PAST && cancelledDate && (
+            <p className={styles.cancelNote}>
+              Отменили {cancelledDate}
+              {registration?.cancelReason
+                ? ` · причина: ${registration.cancelReason}`
+                : ""}
+            </p>
+          )}
         </div>
 
-        <div className={styles.rowSide}>
-          <StatusBadge state={d.state} />
-          <PointsExpectation event={event} role={role} />
+        <div className={styles.cardSide}>
           <span
-            className={`${styles.urgency} ${urgencyHot ? styles.urgencyHot : ""}`}
+            className={`${styles.badge} ${styles[`badge_${STATE_BADGES[d.state]?.tone ?? "neutral"}`]}`}
           >
-            {urgency}
+            <span className={styles.badgeDot} aria-hidden="true" />
+            {STATE_BADGES[d.state]?.label ?? d.state}
           </span>
-          {/* Дедлайн — только у отменённых-будущих и капитана (§6) */}
-          {d.state === CARD_STATES.USER_CANCELLED_FUTURE && deadlineLabel && (
-            <span className={styles.urgency}>Записаться снова {deadlineLabel}</span>
-          )}
-          {d.isCaptain && deadlineLabel && d.tab === "active" && (
-            <span className={styles.urgency}>Приём заявок {deadlineLabel}</span>
+
+          {urgency && (
+            <p
+              className={`${styles.urgency} ${urgencyHot ? styles.urgencyHot : ""}`}
+            >
+              {urgency}
+            </p>
           )}
 
-          <div className={styles.actions}>
+          {/* Дедлайн — только у отменённых-будущих и капитана (§6) */}
+          {d.state === CARD_STATES.USER_CANCELLED_FUTURE && deadlineNote && (
+            <p className={styles.urgency}>Записаться снова {deadlineNote}</p>
+          )}
+          {d.isCaptain && deadlineNote && d.tab === "active" && (
+            <p className={styles.urgency}>Приём заявок {deadlineNote}</p>
+          )}
+
+          <div className={styles.cardActions}>
+            <Link
+              to={`/event/${event.id}`}
+              className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSm}`}
+            >
+              Подробности
+            </Link>
             {showReRegister && (
               <button
                 type="button"
-                className={`${styles.btn} ${styles.btnPrimary}`}
+                className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}
                 disabled={isBusy}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onReRegister(card);
-                }}
+                onClick={() => onReRegister(card)}
               >
-                {isBusy && <span className={styles.spinner} aria-hidden="true" />}
+                {isBusy && (
+                  <span className={styles.spinner} aria-hidden="true" />
+                )}
                 Записаться снова
               </button>
             )}
             {showWithdraw && (
               <button
                 type="button"
-                className={`${styles.btn} ${styles.btnSecondary}`}
+                className={`${styles.btn} ${styles.btnDanger} ${styles.btnSm}`}
                 disabled={isBusy}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onWithdraw(card);
-                }}
+                onClick={() => onWithdraw(card)}
               >
-                {isBusy && <span className={styles.spinner} aria-hidden="true" />}
+                {isBusy && (
+                  <span className={styles.spinner} aria-hidden="true" />
+                )}
                 Отозвать заявку
               </button>
             )}
@@ -436,35 +531,27 @@ const MyEventRow = ({
                 d.state === CARD_STATES.ATTENDANCE_MISSING) && (
                 <a
                   href={contactHref}
-                  className={`${styles.btn} ${styles.btnSecondary}`}
+                  className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSm}`}
                 >
-                  <Icon d={MAIL_D} size={14} />
                   Организатору
                 </a>
               )}
             {showUnsubscribe && (
               <button
                 type="button"
-                className={`${styles.btn} ${styles.btnDangerGhost}`}
+                className={`${styles.btn} ${styles.btnDanger} ${styles.btnSm}`}
                 disabled={isBusy}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onUnsubscribe(card);
-                }}
+                onClick={() => onUnsubscribe(card)}
               >
-                {isBusy && <span className={styles.spinner} aria-hidden="true" />}
+                {isBusy && (
+                  <span className={styles.spinner} aria-hidden="true" />
+                )}
                 Отписаться
               </button>
             )}
-            <Link
-              to={`/event/${event.id}`}
-              className={`${styles.btn} ${styles.btnSecondary}`}
-            >
-              Подробности
-            </Link>
           </div>
         </div>
-      </div>
+      </article>
     </li>
   );
 };

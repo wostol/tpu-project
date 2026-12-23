@@ -4,11 +4,10 @@
 
 .shopPage {
   font-family: var(--font-family-base);
+  margin: 0 auto;
   position: relative;
   width: 100%;
-  /* Контейнер ОДИН — .container-page (метрики шапки): собственный
-     max-width 80rem + margin: 0 auto давали вложенность и «разные
-     боковые отступы» относительно шапки. */
+  max-width: 80rem;
 }
 
 /* ════════════════════════════════════════════════════════════════════════
@@ -44,17 +43,20 @@
   font-family: var(--font-family-base);
   font-style: normal;
   font-weight: var(--font-weight-bold);
-  font-size: 40px;
-  line-height: 1.15;
-  color: var(--color-text-primary);
+  /* Общий концепт H1 страниц (v4.0): название 24/32 700 ink-13,
+     трекинг −0.02em; под ним — короткое описание. */
+  font-size: 24px;
+  line-height: 32px;
+  letter-spacing: -0.02em;
+  color: var(--ink-13);
   margin: 0;
 }
 
 .shopTagline {
   margin: 6px 0 0;
-  font-size: var(--font-size-base);
+  font-size: 14px;
+  line-height: 21px;
   color: var(--color-text-muted);
-  line-height: 1.4;
 }
 
 /* Чип баланса и «Как копятся баллы» со страницы магазина УДАЛЕНЫ (шаг 1):
@@ -1817,9 +1819,7 @@
     gap: var(--spacing-md);
     padding: var(--spacing-md) var(--spacing-lg);
   }
-  .shopTitle {
-    font-size: 30px;
-  }
+  /* H1 уже 24/32 по общему концепту — мобильное переопределение убрано. */
 
   .lowBalanceBanner {
     padding: 10px var(--spacing-lg);

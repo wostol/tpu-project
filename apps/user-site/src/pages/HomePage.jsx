@@ -5,12 +5,10 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import "./tokens.css";
 import "./base.css";
 import styles from "./HomePage.module.css";
-import useAuth from "../auth/useAuth";
 import heroImage from "../image/people.jpg";
-// Задача 5: реальные мероприятия и мерч из БД
+// Задача 5: реальные мероприятия и уровни из БД
 import { apiRequest } from "../auth/apiClient";
 import { warn as logWarn } from "../lib/logger";
-import { imageUrl } from "../config";
 import { EventCardSkeleton } from "../components/ui/Skeleton";
 
 /* GSAP + ScrollTrigger — скролл-анимации и parallax. */
@@ -18,32 +16,6 @@ gsap.registerPlugin(ScrollTrigger);
 
 /* ---------- inline-SVG иконки (замена lucide-react) ---------- */
 const PATHS = {
-  chevronDown: <path d="m6 9 6 6 6-6" />,
-  award: (
-    <>
-      <circle cx="12" cy="8" r="6" />
-      <path d="M15.48 12.89 17 22l-5-3-5 3 1.52-9.11" />
-    </>
-  ),
-  medal: (
-    <>
-      <path d="M7.21 15 5 22l7-3 7 3-2.21-7" />
-      <circle cx="12" cy="10" r="6" />
-    </>
-  ),
-  footprints: (
-    <>
-      <path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 0 1-2 2 2 2 0 0 1-2-2Z" />
-      <path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 0 0 2 2 2 2 0 0 0 2-2Z" />
-    </>
-  ),
-  shoppingBag: (
-    <>
-      <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-      <path d="M3 6h18" />
-      <path d="M16 10a4 4 0 0 1-8 0" />
-    </>
-  ),
   usersRound: (
     <>
       <path d="M18 21a8 8 0 0 0-16 0" />
@@ -66,27 +38,6 @@ const PATHS = {
       <path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" />
     </>
   ),
-  bookOpen: (
-    <>
-      <path d="M12 7v14" />
-      <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
-    </>
-  ),
-  glassWater: (
-    <>
-      <path d="M5.3 4h13.4l-.9 14.5a2 2 0 0 1-2 1.5H8.2a2 2 0 0 1-2-1.5z" />
-      <path d="M6 9h12" />
-    </>
-  ),
-  shirt: (
-    <path d="M20.42 11.42 16.96 7.96A2 2 0 0 0 15.55 7h-1.55V5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v2H7.45a2 2 0 0 0-1.41.54l-3.46 3.46a1 1 0 0 0 0 1.42l1.42 1.42a1 1 0 0 0 1.41 0L7 14v7a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-7l1.59 1.59a1 1 0 0 0 1.41 0l1.42-1.42a1 1 0 0 0 0-1.42z" />
-  ),
-  userRound: (
-    <>
-      <path d="M20 21a8 8 0 0 0-16 0" />
-      <circle cx="12" cy="8" r="5" />
-    </>
-  ),
 };
 
 const Icon = ({ name, size = 18, strokeWidth = 2, className }) => (
@@ -107,29 +58,6 @@ const Icon = ({ name, size = 18, strokeWidth = 2, className }) => (
 );
 
 /* ---------- данные (статичные — фолбэк при ошибке API) ---------- */
-const benefits = [
-  {
-    icon: "award",
-    title: "Баллы за участие и вклад",
-    copy: "Баллы начисляются за участие, поддержку команды, волонтёрство и капитанство. За событие можно получить от 20 до 170 баллов: сумма зависит от масштаба.",
-  },
-  {
-    icon: "medal",
-    title: "Уровни и награды",
-    copy: "Накопленные баллы открывают уровни программы, бонусы к физическому воспитанию и доступ к наградам.",
-  },
-  {
-    icon: "footprints",
-    title: "Зачёт по физическому воспитанию",
-    copy: "Баллы за отдельные типы мероприятий также засчитываются по физическому воспитанию. Условия указаны в карточке события.",
-  },
-  {
-    icon: "shoppingBag",
-    title: "Мерч и скидка в ФОЦ",
-    copy: "Обменивайте баллы на товары спортклуба. На уровне «Платиновый» действует скидка 10% в ФОЦ.",
-  },
-];
-
 // Фолбэк-мероприятия (если API недоступен). Иконка по категории.
 const EVENT_ICON_BY_CATEGORY = {
   Футбол: "usersRound",
@@ -160,27 +88,15 @@ const fallbackEvents = [
   },
 ];
 
+// Фолбэк-уровни: имена — как в справочнике уровней (GET /levels).
 const fallbackLevels = [
-  { threshold: "0", bonus: "2%" },
-  { threshold: "500", bonus: "7%" },
-  { threshold: "1 200", bonus: "10%" },
-  { threshold: "2 500", bonus: "15%" },
-  { threshold: "3 500", bonus: "17%" },
-  { threshold: "5 000", bonus: "20%" },
+  { name: "Регистрация в клубе", threshold: "0", bonus: "2%" },
+  { name: "Бронзовый лев", threshold: "500", bonus: "7%" },
+  { name: "Серебряный лев", threshold: "1 200", bonus: "10%" },
+  { name: "Золотой лев", threshold: "2 500", bonus: "15%" },
+  { name: "Платиновый лев", threshold: "3 500", bonus: "17%" },
+  { name: "Сибирский лев", threshold: "5 000", bonus: "20%" },
 ];
-
-// Фолбэк-иконки для плиток мерча (пока у товара нет картинки из БД).
-const MERCH_FALLBACK_ICONS = ["shirt", "glassWater", "bookOpen", "shoppingBag"];
-
-const fallbackMerch = [
-  { icon: "bookOpen", name: "Блокнот" },
-  { icon: "glassWater", name: "Бутылка" },
-  { icon: "shirt", name: "Футболка" },
-  { icon: "shoppingBag", name: "Сумка" },
-];
-
-// Статистика сезона — пока пустой массив: реальные данные должны приходить из системы.
-const seasonStats = [];
 
 const steps = [
   {
@@ -193,30 +109,7 @@ const steps = [
   },
   {
     title: "Участвуйте и получайте баллы",
-    text: "Баллы начисляются за участие; их можно обменять на товары спортклуба.",
-  },
-];
-
-const questions = [
-  {
-    q: "Как начисляются баллы?",
-    a: "За участие, поддержку команды, волонтёрство и капитанство начисляют от 20 до 170 баллов: сумма зависит от масштаба события.",
-  },
-  {
-    q: "Какие события дают зачёт по физическому воспитанию?",
-    a: "Баллы за отдельные типы мероприятий также засчитываются по физическому воспитанию. Условия указаны в карточке события.",
-  },
-  {
-    q: "Как и когда можно получить награду?",
-    a: "Баллы можно обменять на награды спортклуба. Порядок и сроки выдачи проверьте в правилах программы.",
-  },
-  {
-    q: "Можно ли отменить запись или заказ?",
-    a: "Условия отмены нужно проверить в правилах мероприятия или заказа.",
-  },
-  {
-    q: "Что будет, если не прийти на мероприятие?",
-    a: "Условия неявки нужно проверить в правилах конкретного события.",
+    text: "Баллы начисляются за участие и копятся до следующего уровня.",
   },
 ];
 
@@ -236,23 +129,14 @@ const formatEventDate = (iso) => {
 
 /* ---------- компонент ---------- */
 export default function HomePage() {
-  const { login } = useAuth();
-  const [openFaq, setOpenFaq] = useState(0);
   const rootRef = useRef(null);
 
-  // Задача 5: реальные мероприятия, мерч и уровни из БД.
+  // Задача 5: реальные мероприятия и уровни из БД.
   const [events, setEvents] = useState(fallbackEvents);
   const [eventsLoading, setEventsLoading] = useState(true);
-  const [merch, setMerch] = useState(fallbackMerch);
-  const [merchLoading, setMerchLoading] = useState(true);
   const [levels, setLevels] = useState(fallbackLevels);
 
-  const handleLogin = () => {
-    sessionStorage.setItem("returnUrl", "/events");
-    login();
-  };
-
-  // Задача 5: тянем мероприятия (ближайшие 3), товары (4) и уровни.
+  // Задача 5: тянем мероприятия (ближайшие 3) и уровни.
   useEffect(() => {
     let alive = true;
 
@@ -273,7 +157,6 @@ export default function HomePage() {
             summary: e.description,
             points: e.participantPoints,
             date: formatEventDate(e.startDate),
-            location: e.location,
           }));
         if (upcoming.length) setEvents(upcoming);
       } catch (err) {
@@ -288,33 +171,13 @@ export default function HomePage() {
 
     (async () => {
       try {
-        const items = await apiRequest("/shop");
-        if (!alive) return;
-        const top = (Array.isArray(items) ? items : [])
-          .slice(0, 4)
-          .map((p, i) => ({
-            id: p.id,
-            name: p.name,
-            points: p.points,
-            image: imageUrl(p.image),
-            icon: MERCH_FALLBACK_ICONS[i % MERCH_FALLBACK_ICONS.length],
-          }));
-        if (top.length) setMerch(top);
-      } catch (err) {
-        logWarn("[HomePage] shop fetch failed, using fallback:", err?.message);
-      } finally {
-        if (alive) setMerchLoading(false);
-      }
-    })();
-
-    (async () => {
-      try {
         const data = await apiRequest("/levels");
         if (!alive) return;
         const sorted = (Array.isArray(data) ? data : [])
           .slice()
           .sort((a, b) => a.minPoints - b.minPoints)
-          .map((l) => ({
+          .map((l, i) => ({
+            name: l.name || `Уровень ${i + 1}`,
             threshold: l.minPoints.toLocaleString("ru-RU"),
             bonus: `${l.bonusPercent}%`,
           }));
@@ -384,18 +247,23 @@ export default function HomePage() {
       </a>
 
       <main id="main-content">
-        {/* HERO · Stage: голова на пяти колоннах, фото клуба на семи */}
+        {/* HERO · Stage: голова на пяти колоннах, фото клуба на семи.
+            P1: надзаголовок называет программу, лид отвечает «что это ·
+            для кого · что получу», действий — два, вход остался в шапке. */}
         <section id="top" className={styles.hero}>
           <div className={`container ${styles.heroInner}`}>
             <div className={styles.heroContent}>
+              <p className={`${styles.heroEyebrow} tpu-enter tpu-enter-delay`}>
+                Программа лояльности спортклуба ТПУ «Сибирские львы»
+              </p>
               <h1 className={`${styles.heroTitle} tpu-enter tpu-enter-delay`}>
                 Баллы за участие в спорте{" "}
                 <span className={styles.accent}>ТПУ</span>
               </h1>
               <p className={`${styles.heroText} tpu-enter tpu-enter-delay-2`}>
-                От 20 до 170 баллов за участие, поддержку команды, волонтёрство
-                и капитанство. Баллы идут в зачёт по физическому воспитанию и
-                обмениваются на мерч.
+                Записывайтесь на спортивные мероприятия университета, получайте
+                баллы и обменивайте их на призы спортклуба — программа для
+                студентов ТПУ.
               </p>
               <div className={styles.heroActions}>
                 <Link to="/events" className={styles.btnPrimary}>
@@ -405,28 +273,6 @@ export default function HomePage() {
                   Как это работает
                 </a>
               </div>
-              <button
-                type="button"
-                className={styles.heroLogin}
-                onClick={handleLogin}
-              >
-                <Icon
-                  name="userRound"
-                  size={16}
-                  className={styles.heroLoginIcon}
-                />
-                Вход через аккаунт ТПУ
-              </button>
-              {seasonStats.length > 0 && (
-                <div className={styles.seasonStats}>
-                  {seasonStats.map(({ value, label }) => (
-                    <div key={label} className={styles.seasonStat}>
-                      <div className={styles.seasonValue}>{value}</div>
-                      <div className={styles.seasonLabel}>{label}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
             <div className={styles.heroVisual}>
               <figure
@@ -439,9 +285,11 @@ export default function HomePage() {
                   fetchPriority="high"
                 />
               </figure>
-              {/* Сигнатура на первом экране: концы лестницы уровней */}
-              <a
-                href="#levels"
+              {/* Сигнатура на первом экране: концы лестницы уровней.
+                  P1.4: нейтральная подпись без термина «Сибирский лев»,
+                  ведёт в «Правила и уровни». */}
+              <Link
+                to="/levels"
                 className={`${styles.heroScale} tpu-enter tpu-enter-delay-2`}
               >
                 <span className={styles.heroScaleNums}>
@@ -454,47 +302,16 @@ export default function HomePage() {
                   </span>
                 </span>
                 <span className={styles.heroScaleLabel}>
-                  баллов до уровня Сибирский лев
+                  путь программы: от 0 до 5 000 баллов
                 </span>
-              </a>
+              </Link>
             </div>
           </div>
         </section>
 
-        {/* BENEFITS · Rows: головной блок слева, четыре строки с волосяными линиями */}
-        <section id="benefits" className={styles.section}>
-          <div className="container">
-            <div className={styles.benefitsGrid}>
-              <div className={styles.benefitsLeft}>
-                <h2>Что даёт программа</h2>
-                <a href="#levels" className={styles.benefitsLink}>
-                  Пороги и бонусы
-                </a>
-              </div>
-              <div className={styles.benefitList}>
-                {benefits.map(({ icon, title, copy }) => (
-                  <article
-                    key={title}
-                    className={styles.benefitItem}
-                    data-reveal
-                  >
-                    <div className={styles.benefitHead}>
-                      <Icon
-                        name={icon}
-                        size={20}
-                        className={styles.benefitIcon}
-                      />
-                      <h3>{title}</h3>
-                    </div>
-                    <p className={styles.benefitCopy}>{copy}</p>
-                  </article>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* HOW IT WORKS · Steps: настоящий нумерованный список на мятной полосе */}
+        {/* HOW IT WORKS · Steps: настоящий нумерованный список на мятной полосе.
+            P2: блок поднят сразу за первым экраном, обмен баллов на призы
+            обещан один раз — в лидe первого экрана. */}
         <section
           id="how-it-works"
           className={`${styles.band} ${styles.howSection}`}
@@ -512,7 +329,8 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* EVENTS — задача 5: реальные мероприятия из БД */}
+        {/* EVENTS — задача 5: реальные мероприятия из БД.
+            P3.4: служебная подпись заменена; ссылка ведёт в карточку события. */}
         <section id="events" className={styles.section}>
           <div className="container">
             <div className={styles.eventsHead}>
@@ -547,7 +365,10 @@ export default function HomePage() {
                       )}
                     </div>
                     <p className={styles.eventSummary}>{event.summary}</p>
-                    <Link to="/events" className={styles.eventLink}>
+                    <Link
+                      to={event.id ? `/event/${event.id}` : "/events"}
+                      className={styles.eventLink}
+                    >
                       Как записаться
                     </Link>
                   </article>
@@ -557,39 +378,44 @@ export default function HomePage() {
             <p className={styles.eventsNote}>
               {eventsLoading
                 ? "Загрузка мероприятий из расписания…"
-                : "Дата и время, место, баллы, статус и свободные места, срок записи: из расписания."}
+                : "Полные условия — в карточке события."}
             </p>
           </div>
         </section>
 
-        {/* LEVELS · сигнатура: лестница от 0 до 5000 на синем поле */}
+        {/* LEVELS · сигнатура: лестница от 0 до 5000 на синем поле.
+            P3.1: каждая строка подписана именем уровня из GET /levels;
+            P3.2: бонус расшифрован при первом упоминании;
+            P2: семипредметный подвал свёрнут в ссылку на правила. */}
         <section id="levels" className={styles.levelsSection}>
-          <div id="rules" className="container">
+          <div className="container">
             <div className={styles.levelsGrid}>
               <div className={styles.levelsLeft}>
-                <h2>Уровни и бонусы</h2>
+                <h2>Уровни и призы</h2>
                 <p className={styles.levelsIntro}>
-                  Уровни: от «Бронзового» до «Сибирского льва». Порог и бонус
-                  для каждого уровня указаны в списке.
+                  Баллы копятся от мероприятия к мероприятию и открывают уровни
+                  — от регистрации в клубе до «Сибирского льва».
                 </p>
-                <a href="#faq" className={styles.levelsLink}>
-                  Вопросы об участии
-                </a>
+                <p className={styles.levelsNote}>
+                  Бонус уровня — процент от баллов за мероприятия, который
+                  дублируется в зачёт по физическому воспитанию.
+                </p>
+                <Link to="/levels" className={styles.levelsLink}>
+                  Полные правила программы
+                </Link>
               </div>
               <div className={styles.levelsRight}>
-                <p className={styles.levelsHint}>
-                  Бонус к физическому воспитанию
-                </p>
                 <ol className={styles.levelsList}>
-                  {levels.map(({ threshold, bonus }) => (
+                  {levels.map(({ name, threshold, bonus }) => (
                     <li
                       key={threshold}
                       className={styles.levelItem}
                       data-reveal
                     >
                       <h3 className={styles.levelThreshold}>
-                        {threshold}{" "}
+                        <span className={styles.levelNum}>{threshold}</span>{" "}
                         <span className={styles.levelUnit}>баллов</span>
+                        <span className={styles.levelName}>{name}</span>
                       </h3>
                       <span className={styles.levelBonus}>{bonus}</span>
                     </li>
@@ -598,118 +424,21 @@ export default function HomePage() {
               </div>
             </div>
             <div className={styles.levelsFoot}>
-              <p>
-                <span className={styles.strong}>Награды:</span> ручка, блокнот,
-                сумка, бутылка или кепка, футболка, худи.
-              </p>
-              <p>На уровне «Платиновый»: скидка 10% в ФОЦ.</p>
+              <p>Призы каждого уровня — в правилах программы.</p>
             </div>
           </div>
         </section>
 
-        {/* MERCH — задача 5: реальные товары из БД */}
-        <section id="merch" className={styles.section}>
-          <div className="container">
-            <div className={styles.merchHeadRow}>
-              <h2>Мерч за баллы</h2>
-              <p className={styles.merchIntro}>
-                Мерч спортклуба можно получить в обмен на баллы.
-              </p>
-            </div>
-            <div className={styles.merchGrid}>
-              {merchLoading
-                ? [...Array(4)].map((_, i) => (
-                    <article key={i} className={styles.merchCard}>
-                      <div
-                        className={`${styles.merchTile} ${i % 2 === 0 ? "" : styles.merchTileAlt}`}
-                      >
-                        <div
-                          style={{ width: 48, height: 48 }}
-                          className="skeleton-image"
-                        />
-                      </div>
-                      <div className={styles.merchName}>
-                        <h3>&nbsp;</h3>
-                      </div>
-                    </article>
-                  ))
-                : merch.map(({ icon, name, image, points }, index) => (
-                    <article
-                      key={name}
-                      className={styles.merchCard}
-                      data-reveal
-                    >
-                      <MerchTile
-                        icon={icon}
-                        name={name}
-                        image={image}
-                        tileClass={`${styles.merchTile} ${index % 2 === 0 ? "" : styles.merchTileAlt}`}
-                      />
-                      <div className={styles.merchName}>
-                        <h3>{name}</h3>
-                        {typeof points === "number" && (
-                          <span className={styles.merchPoints}>
-                            {points} баллов
-                          </span>
-                        )}
-                      </div>
-                    </article>
-                  ))}
-            </div>
-            <p className={styles.merchNote}>
-              При нехватке баллов покажем, сколько осталось до стоимости товара.
-            </p>
-          </div>
-        </section>
-
-        {/* FAQ · Rows: головной блок слева, аккордеон справа */}
-        <section id="faq" className={`${styles.section} ${styles.faqSection}`}>
-          <div className="container">
-            <div className={styles.faqGrid}>
-              <div className={styles.faqLeft}>
-                <h2>Вопросы и ответы</h2>
-              </div>
-              <div className={styles.faqList}>
-                {questions.map(({ q, a }, i) => (
-                  <div key={q} className={styles.faqItem}>
-                    <h3>
-                      <button
-                        type="button"
-                        aria-expanded={openFaq === i}
-                        aria-controls={`faq-panel-${i}`}
-                        onClick={() => setOpenFaq(openFaq === i ? null : i)}
-                        className={styles.faqQuestion}
-                      >
-                        <span className={styles.faqQ}>{q}</span>
-                        <Icon
-                          name="chevronDown"
-                          size={20}
-                          className={`${styles.faqChevron} ${openFaq === i ? styles.faqChevronOpen : ""}`}
-                        />
-                      </button>
-                    </h3>
-                    <div
-                      id={`faq-panel-${i}`}
-                      role="region"
-                      hidden={openFaq !== i}
-                      className={styles.faqAnswer}
-                    >
-                      {a}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* CTA · закрытие: действие страницы на глубоком синем */}
+        {/* CTA · закрытие: действие страницы на глубоком синем.
+            P2: формулировка разошлась с первым экраном; рядом — строка
+            «Призы за баллы» с путём в магазин (мерч-сетка ушла в магазин). */}
         <section id="sign-in" className={`${styles.band} ${styles.ctaSection}`}>
           <div className={`container ${styles.ctaInner}`}>
             <div>
-              <h2 className={styles.ctaTitle}>Запись на мероприятие</h2>
+              <h2 className={styles.ctaTitle}>Начните с ближайшего события</h2>
               <p className={styles.ctaText}>
-                Выберите событие и проверьте условия участия в его карточке.
+                Выберите событие этой недели и проверьте условия участия в его
+                карточке.
               </p>
             </div>
             <Link
@@ -719,36 +448,16 @@ export default function HomePage() {
               Смотреть мероприятия
             </Link>
           </div>
+          <div className={`container ${styles.ctaShop}`}>
+            <p className={styles.ctaShopText}>
+              Призы за баллы — в магазине спортклуба.
+            </p>
+            <Link to="/shop" className={styles.btnGhost}>
+              Перейти в магазин
+            </Link>
+          </div>
         </section>
       </main>
-    </div>
-  );
-}
-
-/* Плитка товара: картинка из БД; пока её нет или она не отдалась —
-   клубная иконка-фолбэк, а не пустое поле или битый img.
-   Объявлена после HomePage: первый <img> страницы — hero с
-   fetchPriority="high", LCP-картинка мерча грузится лениво. */
-function MerchTile({ icon, name, image, tileClass }) {
-  const [failed, setFailed] = useState(false);
-  const showImage = image && !failed;
-  return (
-    <div className={tileClass}>
-      {showImage ? (
-        <img
-          src={image}
-          alt={name}
-          loading="lazy"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <Icon
-          name={icon}
-          size={32}
-          strokeWidth={1.2}
-          className={styles.merchIcon}
-        />
-      )}
     </div>
   );
 }

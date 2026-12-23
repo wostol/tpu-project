@@ -12,11 +12,10 @@ html {
   scroll-padding-top: var(--header-h, 64px);
 }
 
-/* Скроллбар страницы — ОБЩИЙ кастомный синий из App.css (--color-primary).
-   Локальные глобальные правила (серый --ink-6) перебивали его после
-   загрузки CSS этой страницы — из-за них на «Мероприятиях» скроллбар
-   «менялся» с синего на серый (баг-репорт владельца). Убрано: одна
-   глобальная кастомизация скроллбара живёт в App.css. */
+/* Скроллбар страницы — общий для приложения (App.css: тонкий,
+   бренд-navy). Глобальное переопределение «серым» здесь убрано: при
+   переходе на «Мероприятия» правый скролл терял кастомный синий
+   (багфикс по запросу владельца 22.12). */
 
 .visually-hidden {
   position: absolute;
@@ -37,11 +36,10 @@ html {
     "Segoe UI",
     Roboto,
     sans-serif;
+  margin: 0 auto;
   position: relative;
   width: 100%;
-  /* Контейнер ОДИН — .container-page (метрики шапки): собственный
-     max-width 80rem + margin: 0 auto давали вложенность и «разные
-     боковые отступы» относительно шапки. */
+  max-width: 80rem;
 }
 
 /* Единый нейтральный фокус для всех контролов страницы (§6/§12). */
@@ -57,17 +55,20 @@ html {
 .events-title {
   font-family: inherit;
   font-weight: 700;
-  font-size: 32px;
-  line-height: 40px;
+  /* Общий концепт H1 страниц (v4.0, по референсу my_events_cards):
+     название страницы 24/32 700 ink-13, трекинг −0.02em; под ним —
+     короткое описание 14/21 ink-11. */
+  font-size: 24px;
+  line-height: 32px;
   letter-spacing: -0.02em;
-  margin: 0 0 6px;
-  color: var(--ink-12, #1b241f);
+  margin: 0 0 4px;
+  color: var(--ink-13, #101513);
 }
 .events-subtitle {
   margin: 0;
-  max-width: 52ch;
-  font-size: 16px;
-  line-height: 24px;
+  max-width: 56ch;
+  font-size: 14px;
+  line-height: 21px;
   font-weight: 400;
   color: var(--ink-11, #4a5551);
 }
@@ -622,10 +623,7 @@ html {
 
 /* ─── Телефон (768): floor 15px, стек тулбара ────────────────────── */
 @media (max-width: 768px) {
-  .events-title {
-    font-size: 24px;
-    line-height: 32px;
-  }
+  /* H1 уже 24/32 по общему концепту — мобильное переопределение убрано. */
   .events-toolbar {
     flex-direction: column;
     align-items: stretch;

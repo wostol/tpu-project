@@ -1,3 +1,15 @@
+/* CartPage.jsx — корзина по DESIGN.md v4.0.
+   Ревизия по замечанию владельца:
+   • блок «Точка выдачи» в сводке стоит ПЕРЕД кнопкой «Оформить заказ»:
+     пользователь подтверждает, где забирает заказ, до списания баллов;
+   • правая колонка больше не растягивается до конца страницы: layout
+     снова align-items:start, сводка естественной высоты и sticky на
+     десктопе (пустого «хвоста» под итогами нет);
+   • блок «Ещё в каталоге» удалён полностью — корзина не витрина.
+   Сохранено: карта на странице (PickupMap) + список точек с выбором,
+   пилюля баланса в шапке страницы, выбор позиций и массовое удаление,
+   ввод количества, имя пункта без адреса, адрес один раз в мета-строке,
+   часы приглушены, контакты — в подробностях. */
 import {
   useCallback,
   useEffect,
@@ -16,7 +28,7 @@ import ProductGlyph from "../Shop/ProductGlyph";
 import { apiRequest } from "../auth/apiClient";
 import { imageUrl } from "../config";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
-import MapModal from "../components/ui/MapModal";
+import PickupMap from "../components/ui/PickupMap";
 import PageHead from "../components/layout/PageHead";
 import BalancePlate from "../components/ui/BalancePlate";
 import { showToast } from "../components/ui/Toast";
@@ -32,41 +44,11 @@ import {
   cartTotalCount,
 } from "../Shop/cartStore";
 
-/* ─────────────────────────────────────────────────────────────────────
-   Корзина по DESIGN.md v4.0 + референсу cart_redesign (перенесён на стек
-   приложения: React + CSS-модули + токены tokens.css v4.0).
-
-   Что взято из референса:
-   • заголовочная полоса = общий PageHead (концепт h1: название страницы
-     + краткое описание); БАЛАНС — отдельный объект уровня страницы
-     (BalancePlate в aside-слоте PageHead, «на одном уровне» с H1);
-   • двухколоночная сетка «позиции + итоги» (итоги sticky на desktop);
-   • строка позиции: свотч → название/вариант/остаток → степпер →
-     цена (сумма + «за штуку») → иконка удаления;
-   • «Ещё в каталоге» — карточки товаров, которых нет в корзине (вместо
-     блока «часто берут вместе» — вкладку решено не заводить), быстрый
-     «+ В корзину» добавляет первый доступный вариант;
-   • пустая корзина — line-art-иллюстрация §7.5;
-   • ВВОДА ПРОМОКОДА НЕТ (решение владельца) — скидки только серверные
-     (платиновые −10 % на услуги ФОЦ, превью-зеркало).
-
-   Бизнес-логика сохранена без изменений контрактов (стор + API):
-   строка = ВАРИАНТ (variantId × quantity); checkout — ОБЯЗАТЕЛЬНАЯ точка
-   выдачи + ключ идемпотентности UUID; услуга — qty = 1 без степпера;
-   легаси-корзина синхронизируется syncWithCatalog. Количество
-   ограничено остатком варианта (maxStock в сторе + disabled-кнопка «+»);
-   удаление позиции, минус на последней штуке и оформление заказа
-   проходят через ConfirmDialog; undo — тост; ошибка оформления —
-   error-summary в панели итогов, не модалка.
-   ───────────────────────────────────────────────────────────────────── */
-
 const FOC_SERVICES = "foc_services";
 const FOC_DISCOUNT_PERCENT = 10; // зеркало create-order.use-case (B-021)
 const ROW_EXIT_MS = 150; // collapse 1fr→0fr (§5: exit короче enter)
-const ERROR_ID = "cart-checkout-error"; // aria-describedby на CTA
-const MORE_CARDS_LIMIT = 8; // «Ещё в каталоге»: 2 ряда по 4 карточки
+const ERROR_ID = "cart-checkout-error";
 
-/** UUID ключа идемпотентности (IsUUID на DTO — фолбэк формата v4). */
 const uuid4 = () =>
   typeof crypto !== "undefined" && crypto.randomUUID
     ? crypto.randomUUID()
@@ -75,7 +57,22 @@ const uuid4 = () =>
         return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
       });
 
-/** Титул строки: название + цвет/размер для мерча (аудит §3). */
+/* Имя пункта — только название; адрес живёт один раз в мета-строке.
+   В сводке — только улица, без имени и без повтора города. */
+const pointName = (p) => {
+  const raw = String(p?.name ?? "").trim();
+  const head = raw.split(",")[0].trim();
+  return head || raw || "Точка выдачи";
+};
+const streetOf = (address) =>
+  String(address ?? "")
+    .replace(/^\s*г\.?\s*[^,]+,\s*/i, "")
+    .trim();
+const contactHref = (c) =>
+  String(c).includes("@")
+    ? `mailto:${c}`
+    : `tel:${String(c).replace(/[^\d+]/g, "")}`;
+
 const rowTitle = (row) => {
   const bits = [];
   if (row.variant.colorName) bits.push(row.variant.colorName);
@@ -87,17 +84,14 @@ const rowTitle = (row) => {
     : row.product.name;
 };
 
-/** Мета услуги из названия: «(10 посещений)» → «10 посещений». */
 const serviceMeta = (row) => {
   const m = row.product.name.match(/\(([^)]+)\)/);
   if (!m) return null;
   const v = m[1].trim();
   return /^(месяц|неделя|год|полгода|день)$/i.test(v) ? `на ${v}` : v;
 };
-
 const isServiceRow = (row) => row.product.categoryName === FOC_SERVICES;
 
-/** Строка варианта: «чёрная · размер M» / «10 посещений · доступно» / —. */
 const variantLine = (row, service, meta) => {
   if (service) return meta ? `${meta} · доступно` : "доступно";
   const bits = [];
@@ -105,11 +99,10 @@ const variantLine = (row, service, meta) => {
   if (row.variant.sizeCode && row.variant.sizeCode !== "none") {
     bits.push(`размер ${row.variant.sizeName}`);
   }
-  return bits.length ? bits.join(" · ") : "—"; // en dash — нет значения
+  return bits.length ? bits.join(" · ") : null;
 };
 
-/* ── Иконки (один набор, stroke currentColor, decorative) ──────────── */
-
+/* ── Иконки ──────────────────────────────────────────────────────── */
 const MinusIcon = () => (
   <svg
     width="14"
@@ -125,7 +118,6 @@ const MinusIcon = () => (
     <path d="M5 12h14" />
   </svg>
 );
-
 const PlusIcon = () => (
   <svg
     width="14"
@@ -141,7 +133,6 @@ const PlusIcon = () => (
     <path d="M12 5v14M5 12h14" />
   </svg>
 );
-
 const TrashIcon = () => (
   <svg
     width="16"
@@ -161,25 +152,6 @@ const TrashIcon = () => (
     <path d="M10 11v6M14 11v6" />
   </svg>
 );
-
-const PinIcon = () => (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    focusable="false"
-  >
-    <path d="M12 21s-7-5.1-7-11a7 7 0 0 1 14 0c0 5.9-7 11-7 11z" />
-    <circle cx="12" cy="10" r="2.6" />
-  </svg>
-);
-
 const InfoIcon = () => (
   <svg
     width="17"
@@ -189,6 +161,7 @@ const InfoIcon = () => (
     stroke="currentColor"
     strokeWidth="1.8"
     strokeLinecap="round"
+    strokeLinejoin="round"
     aria-hidden="true"
     focusable="false"
   >
@@ -198,8 +171,6 @@ const InfoIcon = () => (
   </svg>
 );
 
-/* Пустая корзина — line-art §7.5 (stroke 1.4, один navy-акцент —
-   зелёная точка «живого»). Иллюстрация декоративна, смысл — в строках. */
 const EmptyCartArt = () => (
   <svg
     width="120"
@@ -223,18 +194,65 @@ const EmptyCartArt = () => (
   </svg>
 );
 
-/* ── Строка позиции (чистая вёрстка — используется и в живом списке) ── */
+/* ── Ввод количества: text + inputMode numeric ───────────────────── */
+const QtyInput = ({ row, onSetQty }) => {
+  const [draft, setDraft] = useState(String(row.quantity));
+  useEffect(() => setDraft(String(row.quantity)), [row.quantity]);
+  const commit = () => {
+    const n = parseInt(draft, 10);
+    const clamped = Number.isFinite(n)
+      ? Math.max(1, Math.min(row.variant.stock, n))
+      : 1;
+    setDraft(String(clamped));
+    if (clamped !== row.quantity) onSetQty(row, clamped);
+  };
+  return (
+    <input
+      className={styles.stepInput}
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      maxLength={3}
+      value={draft}
+      aria-label={`Количество: ${row.product.name}`}
+      onChange={(e) => setDraft(e.target.value.replace(/\D/g, "").slice(0, 3))}
+      onFocus={(e) => e.target.select()}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit();
+          e.target.blur();
+        }
+      }}
+    />
+  );
+};
 
-const RowView = ({ row, onDecrease, onIncrease, onRemove }) => {
+/* ── Строка позиции ──────────────────────────────────────────────── */
+const RowView = ({
+  row,
+  selected,
+  onToggleSelect,
+  onDecrease,
+  onIncrease,
+  onSetQty,
+  onRemove,
+}) => {
   const service = isServiceRow(row);
   const meta = service ? serviceMeta(row) : null;
+  const variant = variantLine(row, service, meta);
   const overStock = !service && row.quantity > row.variant.stock;
   const atMax = !service && row.quantity >= row.variant.stock;
-
   return (
     <article className={styles.row}>
-      {/* Свотч: собственная граница 0.5px (§4) — белый товар не исчезает
-          на светлой панели; фон sunken, глиф — currentColor. */}
+      <input
+        type="checkbox"
+        className={styles.selectBox}
+        checked={selected}
+        onChange={() => onToggleSelect(row.variantId)}
+        aria-label={`Выбрать: ${rowTitle(row)}`}
+      />
       <div className={styles.swatch}>
         <SafeImage
           src={imageUrl(row.product.image)}
@@ -248,10 +266,9 @@ const RowView = ({ row, onDecrease, onIncrease, onRemove }) => {
           }
         />
       </div>
-
       <div className={styles.rowInfo}>
         <h3 className={styles.rowTitle}>{row.product.name}</h3>
-        <p className={styles.rowVariant}>{variantLine(row, service, meta)}</p>
+        {variant && <p className={styles.rowVariant}>{variant}</p>}
         {!service && (
           <p
             className={`${styles.rowStock}${overStock ? ` ${styles.stockWarn}` : ""}`}
@@ -262,9 +279,7 @@ const RowView = ({ row, onDecrease, onIncrease, onRemove }) => {
           </p>
         )}
       </div>
-
       <div className={styles.rowActions}>
-        {/* Услуга (ФОЦ): qty = 1 без степпера (аудит §2). */}
         {service ? (
           <span className={styles.qtyFixed} aria-label="Количество: 1">
             × 1
@@ -283,9 +298,7 @@ const RowView = ({ row, onDecrease, onIncrease, onRemove }) => {
             >
               <MinusIcon />
             </button>
-            <span className={styles.qty} aria-hidden="true">
-              {row.quantity}
-            </span>
+            <QtyInput row={row} onSetQty={onSetQty} />
             <button
               type="button"
               className={styles.stepBtn}
@@ -297,7 +310,6 @@ const RowView = ({ row, onDecrease, onIncrease, onRemove }) => {
             </button>
           </div>
         )}
-
         <div className={styles.rowPriceBox}>
           <p className={styles.rowPrice}>
             {formatPoints(row.product.points * row.quantity)}
@@ -309,7 +321,6 @@ const RowView = ({ row, onDecrease, onIncrease, onRemove }) => {
             </p>
           )}
         </div>
-
         <button
           type="button"
           className={styles.remove}
@@ -323,12 +334,6 @@ const RowView = ({ row, onDecrease, onIncrease, onRemove }) => {
   );
 };
 
-/**
- * Обёртка строки: enter/exit через grid-template-rows 0fr↔1fr + opacity
- * (§5: без keyframes на re-triggerable, прерываемо). Живая строка
- * сворачивается на удалении (removing=true), а после 150ms уходит из
- * стора — соседи подъезжают плавно, без скачка.
- */
 const LiveShell = ({ removing, delay, children }) => {
   const [entered, setEntered] = useState(false);
   useLayoutEffect(() => {
@@ -345,8 +350,6 @@ const LiveShell = ({ removing, delay, children }) => {
     </div>
   );
 };
-
-/* ── Скелетон загрузки (§6.9: шиммер --skeleton-*, авто-флип тем) ──── */
 
 const CartSkeletonView = () => (
   <>
@@ -368,7 +371,6 @@ const CartSkeletonView = () => (
         ))}
       </section>
       <aside className={styles.summaryPanel}>
-        <span className={`${styles.skel} ${styles.skelPlate}`} />
         <span className={`${styles.skel} ${styles.skelLine}`} />
         <span className={`${styles.skel} ${styles.skelLine}`} />
         <span className={`${styles.skel} ${styles.skelTotal}`} />
@@ -378,64 +380,25 @@ const CartSkeletonView = () => (
   </>
 );
 
-/* ── Карточка «Ещё в каталоге» ─────────────────────────────────────── */
-
-const MoreCard = ({ product, onAdd }) => {
-  const variant = (product.variants ?? []).find(
-    (v) => v.stock > 0 && v.isActive !== false,
-  );
-  const inStock = Boolean(variant);
-
-  return (
-    <article className={styles.moreCard}>
-      <div className={styles.morePic}>
-        <SafeImage
-          src={imageUrl(product.image)}
-          alt={product.name}
-          fallback={
-            <ProductGlyph name={product.name} colorHex={null} size={40} />
-          }
-        />
-      </div>
-      <h3 className={styles.moreName}>{product.name}</h3>
-      <p className={styles.morePrice}>{formatPoints(product.points)}</p>
-      <button
-        type="button"
-        className={styles.moreAdd}
-        onClick={() => onAdd(product)}
-        disabled={!inStock}
-      >
-        {inStock ? "В корзину" : "Нет в наличии"}
-      </button>
-    </article>
-  );
-};
-
-/* ───────────────────────────────────────────────────────────────────── */
-
 function CartPage() {
   const cartItems = useCartStore((s) => s.items);
   const setQuantity = useCartStore((s) => s.setQuantity);
   const removeItem = useCartStore((s) => s.remove);
   const clearCart = useCartStore((s) => s.clear);
   const syncWithCatalog = useCartStore((s) => s.syncWithCatalog);
-  const addItem = useCartStore((s) => s.add);
 
   const [products, setProducts] = useState([]);
   const [productsStatus, setProductsStatus] = useState("loading");
   const [pickupPoints, setPickupPoints] = useState([]);
   const [pickupPointId, setPickupPointId] = useState(null);
-  const [mapOpen, setMapOpen] = useState(false);
-  const [clearOpen, setClearOpen] = useState(false);
-  /* Строка, чьё удаление ждёт подтверждения: кнопка «Удалить» или
-     минус на последней штуке — одинаково через ConfirmDialog. */
+  const [hotPointId, setHotPointId] = useState(null);
   const [removeTarget, setRemoveTarget] = useState(null);
-  /* Оформление заказа — подтверждающий диалог до списания баллов. */
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [checkoutConfirmOpen, setCheckoutConfirmOpen] = useState(false);
-  /* variantId → true: строка в процессе collapse-удаления. */
   const [removing, setRemoving] = useState({});
   const [submitErrors, setSubmitErrors] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  const [selected, setSelected] = useState(() => new Set());
   const [online, setOnline] = useState(
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
@@ -448,20 +411,15 @@ function CartPage() {
     refresh: refreshProfile,
   } = useProfile();
   const refreshUser = useAuthStore((s) => s.refreshUser);
-
-  const pickupSelectRef = useRef(null);
+  const pickupSectionRef = useRef(null);
   const errorSummaryRef = useRef(null);
-
-  /* Ключ идемпотентности checkout (§6 аудита): живёт до успешного
-     оформления; повтор запроса (двойной клик, ретрай) возвращает уже
-     созданный заказ, не списывая баллы дважды. */
+  const selectAllRef = useRef(null);
   const idempotencyKeyRef = useRef(null);
   const getIdempotencyKey = () => {
     if (!idempotencyKeyRef.current) idempotencyKeyRef.current = uuid4();
     return idempotencyKeyRef.current;
   };
 
-  /* ── Офлайн-бейдж (§6: состояние наравне с остальными) ────────────── */
   useEffect(() => {
     const goOnline = () => setOnline(true);
     const goOffline = () => setOnline(false);
@@ -473,7 +431,6 @@ function CartPage() {
     };
   }, []);
 
-  /* ── Каталог + точки выдачи ───────────────────────────────────────── */
   const loadCatalog = useCallback(async () => {
     setProductsStatus("loading");
     try {
@@ -484,14 +441,12 @@ function CartPage() {
       const list = Array.isArray(items) ? items : [];
       setProducts(list);
       setPickupPoints(Array.isArray(points) ? points : []);
-      // Точка выдачи по умолчанию — первая активная (D17: выбор обязателен).
       setPickupPointId(
         (prev) =>
           prev ??
           (Array.isArray(points) && points.length ? points[0].id : null),
       );
       setProductsStatus("ready");
-      // Легаси-корзина (productId без варианта) мапится на варианты.
       const changed = syncWithCatalog(list);
       if (changed > 0) {
         showToast({
@@ -511,9 +466,6 @@ function CartPage() {
     loadCatalog();
   }, [loadCatalog]);
 
-  /* ── Производные величины (бизнес-логика прежняя) ────────────────── */
-
-  /* Строки корзины: слияние стора с каталогом (продукт + вариант). */
   const rows = useMemo(
     () =>
       cartItems
@@ -530,26 +482,41 @@ function CartPage() {
     [cartItems, products],
   );
 
-  /* Товары, чей вариант исчез из каталога — просим обновить. */
+  useEffect(() => {
+    setSelected((prev) => {
+      const ids = new Set(rows.map((r) => r.variantId));
+      const next = new Set();
+      let changed = false;
+      prev.forEach((id) => (ids.has(id) ? next.add(id) : (changed = true)));
+      return changed ? next : prev;
+    });
+  }, [rows]);
+
+  const allSelected =
+    rows.length > 0 && rows.every((r) => selected.has(r.variantId));
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = selected.size > 0 && !allSelected;
+    }
+  }, [selected, allSelected]);
+  const toggleSelect = (id) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const toggleAll = () =>
+    setSelected(
+      allSelected ? new Set() : new Set(rows.map((r) => r.variantId)),
+    );
+
   const staleCount = cartItems.length - rows.length;
-
-  /* «Ещё в каталоге»: товары, которых нет в корзине (по productId). */
-  const moreProducts = useMemo(
-    () =>
-      products
-        .filter((p) => !cartItems.some((ci) => ci.productId === p.id))
-        .slice(0, MORE_CARDS_LIMIT),
-    [products, cartItems],
-  );
-
   const totalQty = cartTotalCount(cartItems);
   const totalPointsCost = rows.reduce(
     (sum, r) => sum + (r.product ? r.product.points * r.quantity : 0),
     0,
   );
-
-  /* Скидка платины — ПРЕВЬЮ зеркально серверу (create-order.use-case).
-     Финальное решение — на checkout (B-021). */
   const isPlatinum = profile?.level?.code === "platinum";
   const platinumDiscount = isPlatinum
     ? rows
@@ -567,16 +534,10 @@ function CartPage() {
         )
     : 0;
   const grandTotal = Math.max(0, totalPointsCost - platinumDiscount);
-
   const overStockRow = rows.find((r) => r.quantity > r.variant.stock);
   const selectedPickup = pickupPoints.find((p) => p.id === pickupPointId);
-
-  /* Баланс: unknown → «–», а не ложный ноль (профиль мог не догрузиться). */
   const balanceKnown = isAuthenticated && profile != null;
   const userPoints = balanceKnown ? (profile?.totalPoints ?? 0) : 0;
-
-  /* Нехватка баллов — только когда остальные блокеры сняты (как в
-     прежней версии): диагноз не должен прятать реальные проблемы. */
   const pointsShort =
     balanceKnown &&
     rows.length > 0 &&
@@ -584,50 +545,42 @@ function CartPage() {
     !overStockRow &&
     userPoints < grandTotal;
 
-  /* Live-анонс пересчёта (§7): полный контекст, polite, без фокуса. */
   const announcement = `Позиций: ${rows.length}. Итого к списанию: ${grandTotal} ${pluralizePoints(grandTotal)}.`;
-
-  /* Сводка для подтверждающего диалога оформления (pre-line в
-     ConfirmDialog сохраняет переносы): состав → итог → точка выдачи. */
   const checkoutSummary = [
     `Позиции: ${rows.length} ${pluralizePositions(rows.length)} · ${totalQty} шт.`,
     `Будет списано: ${grandTotal.toLocaleString("ru-RU")} ${pluralizePoints(grandTotal)}`,
     balanceKnown
       ? `После списания останется: ${(userPoints - grandTotal).toLocaleString("ru-RU")} ${pluralizePoints(userPoints - grandTotal)}`
       : null,
-    `Точка выдачи: ${selectedPickup?.name ?? "не выбрана"}`,
+    selectedPickup
+      ? `Точка выдачи: ${pointName(selectedPickup)} · ${streetOf(selectedPickup.address)}`
+      : "Точка выдачи: не выбрана",
     "",
     "После оформления корзина очистится, заказ появится в разделе «Заказы» профиля.",
   ]
     .filter((line) => line != null)
     .join("\n");
-
   const pickupInvalid = submitErrors.some((e) => e.field === "pickup");
 
-  /* ── Количество / удаление — подтверждение перед действием ──────── */
-
+  /* ── Количество / удаление ─────────────────────────────────────── */
   const handleDecrease = (row) => {
     if (removing[row.variantId]) return;
     if (row.quantity <= 1) {
-      /* минус на последней штуке = удаление позиции → confirm */
       setRemoveTarget(row);
       return;
     }
     setQuantity(row.variantId, row.quantity - 1);
   };
-
   const handleIncrease = (row) => {
     if (removing[row.variantId]) return;
-    if (row.quantity >= row.variant.stock) return; /* кнопка уже disabled */
-    /* остаток — страховочный потолок прямо в сторе (антиперекуп) */
+    if (row.quantity >= row.variant.stock) return;
     setQuantity(row.variantId, row.quantity + 1, row.variant.stock);
   };
+  const handleSetQty = (row, v) => {
+    if (removing[row.variantId]) return;
+    setQuantity(row.variantId, v, row.variant.stock);
+  };
 
-  /**
-   * Удаление позиции — С подтверждением (запрос владельца корзины):
-   * ConfirmDialog → подтверждено → строка сворачивается на месте
-   * (150ms), стор обновляется, undo «Вернуть» в тосте — вторая линия.
-   */
   const confirmRemoveRow = () => {
     const row = removeTarget;
     if (!row || removing[row.variantId]) return;
@@ -637,6 +590,11 @@ function CartPage() {
     const line = item ? { ...item } : null;
     window.setTimeout(() => {
       removeItem(row.variantId);
+      setSelected((prev) => {
+        const next = new Set(prev);
+        next.delete(row.variantId);
+        return next;
+      });
       setRemoving((m) => {
         const next = { ...m };
         delete next[row.variantId];
@@ -649,98 +607,88 @@ function CartPage() {
           message: rowTitle(row),
           actionLabel: "Вернуть",
           onAction: () =>
-            /* undo добавляет строку обратно (обратная анимация входа);
-               merge с уже существующими строками делает стор */
             useCartStore.setState((s) => ({
-              items: [...s.items, line],
+              items: s.items.some((i) => i.variantId === line.variantId)
+                ? s.items
+                : [...s.items, line],
             })),
         });
       }
     }, ROW_EXIT_MS);
   };
 
-  /* ── Очистка корзины: массовое действие → confirm (§6) ───────────── */
-
-  const confirmClear = () => {
-    const snapshot = cartItems.map((i) => ({ ...i }));
-    clearCart();
-    setClearOpen(false);
-    showToast({
-      tone: "danger",
-      title: "Корзина очищена",
-      message: `${snapshot.length} ${pluralizePositions(snapshot.length)}`,
-      actionLabel: "Вернуть",
-      onAction: () => useCartStore.setState({ items: snapshot }),
+  const confirmBulkRemove = () => {
+    const targets = rows.filter((r) => selected.has(r.variantId));
+    if (!targets.length) return;
+    setBulkConfirmOpen(false);
+    const snapshot = cartItems
+      .filter((i) => selected.has(i.variantId))
+      .map((i) => ({ ...i }));
+    setRemoving((m) => {
+      const n = { ...m };
+      targets.forEach((t) => (n[t.variantId] = true));
+      return n;
     });
+    window.setTimeout(() => {
+      targets.forEach((t) => removeItem(t.variantId));
+      setRemoving((m) => {
+        const n = { ...m };
+        targets.forEach((t) => delete n[t.variantId]);
+        return n;
+      });
+      setSelected(new Set());
+      showToast({
+        tone: "danger",
+        title: `Удалено ${snapshot.length} ${pluralizePositions(snapshot.length)}`,
+        actionLabel: "Вернуть",
+        onAction: () =>
+          useCartStore.setState((s) => ({
+            items: [
+              ...s.items,
+              ...snapshot.filter(
+                (x) => !s.items.some((i) => i.variantId === x.variantId),
+              ),
+            ],
+          })),
+      });
+    }, ROW_EXIT_MS);
   };
 
-  /* ── Быстрый «В корзину» из «Ещё в каталоге» ────────────────────── */
-
-  const handleQuickAdd = (product) => {
-    const variant = (product.variants ?? []).find(
-      (v) => v.stock > 0 && v.isActive !== false,
-    );
-    if (!variant) return;
-    const res = addItem(product.id, variant.id, 1, variant.stock);
-    if (res.clamped) {
-      showToast({
-        tone: "info",
-        title: "В наличии меньше",
-        message: `«${product.name}»: доступно ${res.quantity} шт.`,
-      });
-    } else {
-      showToast({
-        tone: "success",
-        title: "Добавлено в корзину",
-        message: product.name,
-      });
-    }
-  };
-
-  /* ── Checkout: confirm → списание; error-summary вместо модалки ── */
-
+  /* ── Checkout ──────────────────────────────────────────────────── */
   const validateCheckout = () => {
     const errs = [];
-    if (!online) {
+    if (!online)
       errs.push({
         field: "network",
         text: "Нет подключения к сети — проверьте интернет и попробуйте снова",
       });
-    }
-    if (!isAuthenticated) {
+    if (!isAuthenticated)
       errs.push({
         field: "auth",
         text: "Войдите в аккаунт, чтобы оформить заказ",
       });
-    }
-    if (staleCount > 0) {
+    if (staleCount > 0)
       errs.push({
         field: "stale",
         text: "Часть товаров больше недоступна — обновите корзину",
       });
-    }
-    if (overStockRow) {
+    if (overStockRow)
       errs.push({
         field: "stock",
         text: `«${overStockRow.product.name}»: в наличии ${overStockRow.variant.stock} шт., в корзине ${overStockRow.quantity} — уменьшите количество`,
       });
-    }
-    if (pickupPointId == null) {
+    if (pickupPointId == null)
       errs.push({ field: "pickup", text: "Выберите точку выдачи" });
-    }
-    if (pointsShort && pickupPointId != null) {
+    if (pointsShort && pickupPointId != null)
       errs.push({
         field: "points",
         text: `Не хватает ${(grandTotal - userPoints).toLocaleString("ru-RU")} ${pluralizePoints(grandTotal - userPoints)} — заработайте баллы на мероприятиях`,
       });
-    }
     return errs;
   };
-
   const focusErrorSummary = () => {
     requestAnimationFrame(() => errorSummaryRef.current?.focus());
   };
-
   const handleCheckout = () => {
     if (submitting) return;
     const errs = validateCheckout();
@@ -749,23 +697,17 @@ function CartPage() {
       focusErrorSummary();
       return;
     }
-    /* Списание баллов обратимо только поддержкой — заказ подтверждается
-       явным диалогом (запрос владельца): состав, итог, точка выдачи. */
     setCheckoutConfirmOpen(true);
   };
-
   const confirmCheckout = async () => {
     if (submitting) return;
     setSubmitting(true);
     try {
-      /* Э3/Э5: корзина ВАРИАНТОВ + ОБЯЗАТЕЛЬНАЯ точка выдачи; §6:
-         ключ идемпотентности — повтор запроса не списывает баллы дважды. */
       const items = rows.map((r) => ({
         variantId: r.variantId,
         quantity: r.quantity,
       }));
       if (items.length === 0) throw new Error("Корзина пуста");
-
       const order = await apiRequest("/shop/checkout", {
         method: "POST",
         body: JSON.stringify({
@@ -774,17 +716,15 @@ function CartPage() {
           idempotencyKey: getIdempotencyKey(),
         }),
       });
-
       clearCart();
-      /* Тост-хост живёт вне React-дерева страницы — «Заказ оформлен»
-         останется видимым и после перехода на страницу заказа. */
+      setSelected(new Set());
       showToast({
         tone: "success",
         title: "Заказ оформлен",
-        message: `Баллы списаны: ${grandTotal.toLocaleString("ru-RU")} · ${selectedPickup?.name ?? "точка выдачи"}`,
+        message: `Баллы списаны: ${grandTotal.toLocaleString("ru-RU")} · ${selectedPickup ? pointName(selectedPickup) : "точка выдачи"}`,
       });
-      await refreshProfile(); // профиль (баланс) — для кабинета
-      await refreshUser(); // authStore — для шапки (багфикс фазы 4)
+      await refreshProfile();
+      await refreshUser();
       navigate(`/profile/orders/${order.id}`);
     } catch (error) {
       logError("Ошибка при оформлении заказа:", error);
@@ -802,12 +742,23 @@ function CartPage() {
     }
   };
 
-  /* ── Рендер ──────────────────────────────────────────────────────── */
+  /* ── Точка выдачи ──────────────────────────────────────────────── */
+  const handlePickupSelect = (id) => {
+    setPickupPointId(id);
+    setSubmitErrors((prev) => prev.filter((x) => x.field !== "pickup"));
+  };
+  const scrollToMap = (e) => {
+    e.preventDefault();
+    const section = pickupSectionRef.current;
+    if (!section) return;
+    section.scrollIntoView({ behavior: "smooth", block: "start" });
+    section
+      .querySelector('[aria-pressed="true"]')
+      ?.focus({ preventScroll: true });
+  };
 
   return (
     <div className={styles.cartPage}>
-      {/* Заголовок страницы — общий концепт PageHead: H1 + краткое
-          описание; в aside — баланс (уровень страницы) и офлайн-статус. */}
       <PageHead
         title="Корзина"
         lead={
@@ -871,7 +822,6 @@ function CartPage() {
 
       {productsStatus === "ready" && (rows.length > 0 || staleCount > 0) && (
         <div className={styles.layout}>
-          {/* ── Панель позиций ─────────────────────────────────────── */}
           <div className={styles.mainCol}>
             <section className={styles.panel} aria-label="Позиции заказа">
               <div className={styles.panelHead}>
@@ -887,14 +837,28 @@ function CartPage() {
                   </span>
                 </h2>
                 {rows.length > 0 && (
-                  <button
-                    type="button"
-                    className={styles.clearBtn}
-                    onClick={() => setClearOpen(true)}
-                  >
-                    <TrashIcon />
-                    Очистить корзину
-                  </button>
+                  <div className={styles.bulkBar}>
+                    <label className={styles.selectAllLabel}>
+                      <input
+                        ref={selectAllRef}
+                        type="checkbox"
+                        className={styles.selectBox}
+                        checked={allSelected}
+                        onChange={toggleAll}
+                      />
+                      Выбрать все
+                    </label>
+                    <button
+                      type="button"
+                      className={styles.bulkDelete}
+                      disabled={selected.size === 0}
+                      onClick={() => setBulkConfirmOpen(true)}
+                    >
+                      <TrashIcon />
+                      Удалить выбранные
+                      {selected.size > 0 ? ` (${selected.size})` : ""}
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -917,19 +881,20 @@ function CartPage() {
                 <LiveShell
                   key={row.variantId}
                   removing={Boolean(removing[row.variantId])}
-                  delay={Math.min(index * 30, 450)} /* stagger ≤500ms §5 */
+                  delay={Math.min(index * 30, 450)}
                 >
                   <RowView
                     row={row}
+                    selected={selected.has(row.variantId)}
+                    onToggleSelect={toggleSelect}
                     onDecrease={handleDecrease}
                     onIncrease={handleIncrease}
-                    /* удаление — только через подтверждающий диалог */
+                    onSetQty={handleSetQty}
                     onRemove={(r) => setRemoveTarget(r)}
                   />
                 </LiveShell>
               ))}
 
-              {/* Инфо-заметка о фиксации варианта — на surface-well. */}
               <p className={styles.note}>
                 <InfoIcon />
                 <span>
@@ -940,45 +905,125 @@ function CartPage() {
               </p>
             </section>
 
-            {/* ── Ещё в каталоге: карточки товаров, которых нет в корзине
-                    (вместо «часто берут вместе» — вкладку не заводим). ── */}
-            {moreProducts.length > 0 && (
-              <section
-                className={`${styles.panel} ${styles.morePanel}`}
-                aria-label="Ещё в каталоге"
-              >
-                <div className={styles.moreHead}>
-                  <h2 className={styles.moreTitle}>Ещё в каталоге</h2>
-                  <Link to="/shop" className={styles.moreLink}>
-                    Весь каталог
-                  </Link>
-                </div>
-                <div className={styles.moreGrid}>
-                  {moreProducts.map((p) => (
-                    <MoreCard key={p.id} product={p} onAdd={handleQuickAdd} />
-                  ))}
-                </div>
-              </section>
-            )}
+            {/* Точка выдачи: карта на странице + список точек. */}
+            <section
+              className={`${styles.panel} ${styles.pickupPanel}`}
+              aria-label="Точка выдачи"
+              ref={pickupSectionRef}
+              id="cart-pickup"
+            >
+              <div className={styles.panelHead}>
+                <h2 className={styles.panelTitle}>Точка выдачи</h2>
+                <span className={styles.panelHint}>
+                  заказ забираете лично — выберите, где удобнее
+                </span>
+              </div>
+
+              {pickupPoints.length === 0 ? (
+                <p className={styles.pickupEmpty}>
+                  Не удалось загрузить точки выдачи — обновите страницу и
+                  попробуйте ещё раз.
+                </p>
+              ) : (
+                <>
+                  <div className={styles.mapWrap}>
+                    <PickupMap
+                      points={pickupPoints}
+                      selectedId={pickupPointId}
+                      onSelect={handlePickupSelect}
+                      hotId={hotPointId}
+                    />
+                  </div>
+                  <div
+                    role="list"
+                    aria-label="Список точек выдачи"
+                    className={`${styles.pointList}${pickupInvalid ? ` ${styles.pointListInvalid}` : ""}`}
+                  >
+                    {pickupPoints.map((p, i) => {
+                      const isSelected = p.id === pickupPointId;
+                      const hot = p.id === hotPointId;
+                      const cls = [
+                        styles.point,
+                        isSelected ? styles.pointSelected : "",
+                        hot && !isSelected ? styles.pointHot : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ");
+                      return (
+                        <div
+                          role="listitem"
+                          key={p.id}
+                          className={styles.pointItem}
+                        >
+                          <button
+                            type="button"
+                            className={cls}
+                            onClick={() => handlePickupSelect(p.id)}
+                            onMouseEnter={() => setHotPointId(p.id)}
+                            onMouseLeave={() => setHotPointId(null)}
+                            onFocus={() => setHotPointId(p.id)}
+                            onBlur={() => setHotPointId(null)}
+                            aria-pressed={isSelected}
+                          >
+                            <span
+                              className={styles.pointIndex}
+                              aria-hidden="true"
+                            >
+                              {i + 1}
+                            </span>
+                            <span className={styles.pointBody}>
+                              <span className={styles.pointName}>
+                                {pointName(p)}
+                              </span>
+                              <span className={styles.pointAddr}>
+                                {p.address}
+                                {p.hours && (
+                                  <span className={styles.pointHours}>
+                                    {" "}
+                                    · {p.hours}
+                                  </span>
+                                )}
+                              </span>
+                            </span>
+                            {isSelected && (
+                              <span className={styles.pointNow}>Выбрана</span>
+                            )}
+                          </button>
+                          {(p.contact || p.responsible) && (
+                            <details className={styles.pointMore}>
+                              <summary>Контакты</summary>
+                              <div className={styles.pointContacts}>
+                                {p.contact && (
+                                  <a
+                                    href={contactHref(p.contact)}
+                                    className={styles.pointContactLink}
+                                  >
+                                    {p.contact}
+                                  </a>
+                                )}
+                                {p.responsible && (
+                                  <span className={styles.pointResponsible}>
+                                    {p.responsible}
+                                  </span>
+                                )}
+                              </div>
+                            </details>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </section>
           </div>
 
-          {/* ── Панель итогов (sticky на desktop) ──────────────────── */}
+          {/* Сводка: естественная высота, sticky на десктопе.
+              Точка выдачи — ДО кнопки оформления. */}
           <aside className={styles.summaryPanel} aria-label="Итоги заказа">
             <p className={styles.srOnly} role="status" aria-live="polite">
               {announcement}
             </p>
-
-            {/* Баланс: success-пара §2.3; число — --success-ink
-                (в dark — success-ink на success-tint), НЕ нейтраль. */}
-            <div className={styles.balance}>
-              <span className={styles.balanceLabel}>Ваш баланс</span>
-              <span className={styles.balanceValue}>
-                {balanceKnown ? userPoints.toLocaleString("ru-RU") : "–"}
-                <span className={styles.balanceUnit}>
-                  {balanceKnown ? pluralizePoints(userPoints) : "баллов"}
-                </span>
-              </span>
-            </div>
 
             <div className={styles.line}>
               <span>Товары · {totalQty} шт.</span>
@@ -987,7 +1032,6 @@ function CartPage() {
                 {pluralizePoints(totalPointsCost)}
               </span>
             </div>
-
             {platinumDiscount > 0 && (
               <div className={styles.line}>
                 <span>Скидка «Платиновый лев»</span>
@@ -996,13 +1040,10 @@ function CartPage() {
                 </span>
               </div>
             )}
-
             <div className={styles.line}>
               <span>Выдача</span>
               <span className={styles.lineValue}>0 {pluralizePoints(0)}</span>
             </div>
-
-            {/* Итого — ink-13, НЕ зелёное (§1.2: цена — нейтральная). */}
             <div className={styles.total}>
               <span className={styles.totalLabel}>Итого к списанию</span>
               <span className={styles.totalValue}>
@@ -1010,7 +1051,6 @@ function CartPage() {
                 {pluralizePoints(grandTotal)}
               </span>
             </div>
-
             {balanceKnown && !pointsShort && rows.length > 0 && (
               <p className={styles.remaining}>
                 После покупки останется:{" "}
@@ -1019,8 +1059,31 @@ function CartPage() {
               </p>
             )}
 
-            {/* Error-summary (§6): НЕ модалка; focus на него; CTA связан
-                через aria-describedby; поле-виновник помечен ниже. */}
+            {/* Точка выдачи — перед оформлением: только улица + часы. */}
+            <div className={styles.pickupBlock}>
+              <span className={styles.pickupLabel}>Точка выдачи</span>
+              {selectedPickup ? (
+                <p className={styles.pickupAddr}>
+                  {streetOf(selectedPickup.address)}
+                  {selectedPickup.hours && (
+                    <span className={styles.pickupHours}>
+                      {" "}
+                      · {selectedPickup.hours}
+                    </span>
+                  )}
+                </p>
+              ) : (
+                <p className={styles.pickupAddrMuted}>Точка не выбрана</p>
+              )}
+              <a
+                href="#cart-pickup"
+                className={styles.pickupShow}
+                onClick={scrollToMap}
+              >
+                Показать на карте
+              </a>
+            </div>
+
             {submitErrors.length > 0 && (
               <div
                 ref={errorSummaryRef}
@@ -1052,78 +1115,11 @@ function CartPage() {
               )}
               {submitting ? "Оформляем…" : "Оформить заказ"}
             </button>
-
-            {/* Кнопка-путь при нехватке баллов (аудит §2): ghost-ссылка,
-                не залитая плашка — primary на экране один. */}
             {pointsShort && (
               <Link to="/events" className={styles.earnLink}>
                 Заработать баллы на мероприятиях
               </Link>
             )}
-
-            {/* Точка выдачи: well-селект + secondary «Выбрать на карте». */}
-            <div className={styles.pickup}>
-              <label className={styles.pickupLabel} htmlFor="cart-pickup">
-                Точка выдачи
-              </label>
-              {pickupPoints.length === 0 ? (
-                <p className={styles.pickupEmpty}>
-                  Не удалось загрузить точки выдачи — обновите страницу и
-                  попробуйте ещё раз.
-                </p>
-              ) : (
-                <>
-                  <select
-                    id="cart-pickup"
-                    ref={pickupSelectRef}
-                    className={`${styles.pickupSelect}${pickupInvalid ? ` ${styles.pickupInvalid}` : ""}`}
-                    value={pickupPointId ?? ""}
-                    onChange={(e) => {
-                      setPickupPointId(Number(e.target.value));
-                      /* ошибка снимается исправлением (§6) */
-                      setSubmitErrors((prev) =>
-                        prev.filter((x) => x.field !== "pickup"),
-                      );
-                    }}
-                    aria-invalid={pickupInvalid || undefined}
-                  >
-                    {pickupPointId == null && (
-                      <option value="" disabled>
-                        Выберите точку
-                      </option>
-                    )}
-                    {pickupPoints.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  {selectedPickup && (
-                    <p className={styles.pickupAddr}>
-                      {selectedPickup.address}
-                      {(selectedPickup.hours || selectedPickup.contact) && (
-                        <span className={styles.pickupMeta}>
-                          {" · "}
-                          {[selectedPickup.hours, selectedPickup.contact]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
-                      )}
-                    </p>
-                  )}
-
-                  <button
-                    type="button"
-                    className={styles.mapBtn}
-                    onClick={() => setMapOpen(true)}
-                  >
-                    <PinIcon />
-                    Выбрать на карте
-                  </button>
-                </>
-              )}
-            </div>
 
             <p className={styles.continue}>
               <Link to="/shop" className={styles.continueLink}>
@@ -1134,23 +1130,17 @@ function CartPage() {
         </div>
       )}
 
-      {/* Очистка корзины: массовое действие — confirm 460 с единственной
-          красной solid (§2.7); undo — в тосте после применения. */}
       <ConfirmDialog
-        isOpen={clearOpen}
+        isOpen={bulkConfirmOpen}
         destructive
-        title="Очистить корзину"
-        message={`Удалить все позиции (${rows.length} ${pluralizePositions(rows.length)})? Сразу после очистки их можно вернуть кнопкой «Вернуть» в уведомлении.`}
-        confirmText="Очистить корзину"
+        title="Удалить выбранные позиции"
+        message={`Удалить ${selected.size} ${pluralizePositions(selected.size)} из корзины? Сразу после удаления их можно вернуть кнопкой «Вернуть» в уведомлении.`}
+        confirmText="Удалить выбранные"
         cancelText="Отмена"
-        onConfirm={confirmClear}
-        onCancel={() => setClearOpen(false)}
+        onConfirm={confirmBulkRemove}
+        onCancel={() => setBulkConfirmOpen(false)}
       />
 
-      {/* Удаление ОДНОЙ позиции (кнопка «Удалить» или минус на последней
-          штуке) — подтверждающий диалог (запрос владельца корзины):
-          destructive-вариант, та же красная solid §2.7. Undo в тосте —
-          вторая линия обороны после подтверждения. */}
       <ConfirmDialog
         isOpen={Boolean(removeTarget)}
         destructive
@@ -1166,10 +1156,6 @@ function CartPage() {
         onCancel={() => setRemoveTarget(null)}
       />
 
-      {/* Оформление заказа — подтверждение перед списанием баллов
-          (запрос владельца): полный состав — позиции, итог, остаток
-          баланса, точка выдачи. Пока запрос в полёте (submitting) —
-          isLoading: кнопки заблокированы, Esc/подложка не закрывают. */}
       <ConfirmDialog
         isOpen={checkoutConfirmOpen}
         title="Оформить заказ"
@@ -1179,20 +1165,6 @@ function CartPage() {
         isLoading={submitting}
         onConfirm={confirmCheckout}
         onCancel={() => setCheckoutConfirmOpen(false)}
-      />
-
-      {/* Выбор точки на схеме: Esc — без применения; фокус вернётся в
-          селект (returnFocusRef). */}
-      <MapModal
-        isOpen={mapOpen}
-        onClose={() => setMapOpen(false)}
-        points={pickupPoints}
-        selectedId={pickupPointId}
-        onSelect={(id) => {
-          setPickupPointId(id);
-          setSubmitErrors((prev) => prev.filter((x) => x.field !== "pickup"));
-        }}
-        returnFocusRef={pickupSelectRef}
       />
     </div>
   );
