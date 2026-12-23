@@ -35,26 +35,30 @@
 }
 
 .box[data-loading="1"] {
-  background-image: linear-gradient(
+  background-image:
+    linear-gradient(
       100deg,
       transparent 40%,
       var(--skeleton-from, #fbfcfb) 50%,
       transparent 60%
     ),
-    linear-gradient(
-      var(--skeleton-from, #fbfcfb),
-      var(--skeleton-to, #f4f7f5)
-    );
-  background-size: 200% 100%, 100% 100%;
+    linear-gradient(var(--skeleton-from, #fbfcfb), var(--skeleton-to, #f4f7f5));
+  background-size:
+    200% 100%,
+    100% 100%;
   animation: shimmer var(--skeleton-duration, 1.4s) ease-in-out infinite;
 }
 
 @keyframes shimmer {
   0% {
-    background-position: 200% 0, 0 0;
+    background-position:
+      200% 0,
+      0 0;
   }
   100% {
-    background-position: -200% 0, 0 0;
+    background-position:
+      -200% 0,
+      0 0;
   }
 }
 
@@ -117,7 +121,8 @@
   line-height: 20px;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color 150ms var(--ease, cubic-bezier(0.23, 1, 0.32, 1)),
+  transition:
+    background-color 150ms var(--ease, cubic-bezier(0.23, 1, 0.32, 1)),
     border-color 150ms var(--ease, cubic-bezier(0.23, 1, 0.32, 1)),
     color 150ms var(--ease, cubic-bezier(0.23, 1, 0.32, 1));
 }

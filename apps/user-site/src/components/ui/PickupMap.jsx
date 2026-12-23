@@ -14,8 +14,9 @@ import styles from "./PickupMap.module.css";
  *   • скрипт API подгружается лениво (только когда карта на экране) и
  *     один на приложение; ключ — VITE_YANDEX_MAPS_API_KEY (не обязателен
  *     для dev, обязателен для продакшена — см. .env.example);
- *   • пины пронумерованы = номера строк списка; клик по пину выбирает
- *     точку и открывает балун (адрес · часы · контакт);
+ *   • пины БЕЗ номеров (цифры убраны по требованию владельца: выбор —
+ *     радио-кнопки списка); клик по пину выбирает точку и открывает
+ *     балун (адрес · часы · контакт);
  *   • выбранная точка — пин глубже (brand-deep) с белым кольцом; строка
  *     списка дублирует выбор (не только цветом — бейдж «Выбрана»);
  *   • hover/фокус в списке подсвечивает пин (hot-состояние) и наоборот;
@@ -49,10 +50,7 @@ const loadYmaps = () => {
     script.async = true;
     script.onerror = () => reject(new Error("network"));
 
-    const timer = window.setTimeout(
-      () => reject(new Error("timeout")),
-      15_000,
-    );
+    const timer = window.setTimeout(() => reject(new Error("timeout")), 15_000);
 
     script.onload = () => {
       if (window.ymaps) {
@@ -79,21 +77,27 @@ const loadYmaps = () => {
 /* ── Геокодер с кэшем по адресу (не дёргаем повторно) ─────────────────── */
 
 /*
- * Встроенные координаты известных точек выдачи (засев D17, Томск;
- * координаты — OpenStreetMap: Главный корпус ТПУ и Спортивный
- * комплекс ТПУ). Зачем: без API-ключа геокодер Яндекса отвечает
- * 401 Unauthorized, тогда как тайлы и сама карта работают. Со ключом
- * (VITE_YANDEX_MAPS_API_KEY) приоритет — живой геокодер; встроенные
- * координаты — страховка, чтобы пины известных адресов не пропадали.
+ * Встроенные координаты известных точек выдачи (Томск): координаты —
+ * OpenStreetMap (Nominatim). Зачем: без API-ключа геокодер Яндекса
+ * отвечает 401 Unauthorized, тогда как тайлы и сама карта работают.
+ * Со ключом (VITE_YANDEX_MAPS_API_KEY) приоритет — живой геокодер;
+ * встроенные координаты — страховка, чтобы пины известных адресов
+ * не пропадали (новый засев D17: ФСЦ ТПУ на Савиных 5 + офис
+ * «Сибирских львов» на Карпова 4; Ленина 30 оставлен на случай
+ * БД, засеянной старым сидом).
  */
 const KNOWN_COORDS = [
   {
-    match: /ленина,?\s*30/i,
-    coords: [56.4653819, 84.9501609], // Главный корпус ТПУ (Спортклуб)
+    match: /савиных,?\s*5/i,
+    coords: [56.4567965, 84.9464733], // ФСЦ ТПУ — бассейн (Бассейн ТПУ, OSM)
   },
   {
     match: /карпова,?\s*4/i,
-    coords: [56.4614233, 84.9465302], // Спортивный комплекс ТПУ (ФОЦ)
+    coords: [56.4614233, 84.9465302], // Спортивный комплекс ТПУ (OSM)
+  },
+  {
+    match: /ленина,?\s*30/i,
+    coords: [56.4653819, 84.9501609], // Главный корпус ТПУ (старый засев)
   },
 ];
 
@@ -133,17 +137,15 @@ const TOMSK_CENTER = async (ym) => {
 /* ── SVG-пин (data-URI, никаких внешних ассетов) ─────────────────────── */
 
 /**
- * Пин-капля с номером. Состояния: default (brand #003466), hot (строка
- * в списке под мышью — #002a52), selected (#00162e + белое кольцо 3px +
- * мягкая тень-подложка). Геометрия у состояний одна — не скачет hit-area.
+ * Пин-капля без номера (цифры убраны: выбор — радио-кнопки списка).
+ * Состояния: default (brand #003466), hot (строка в списке под мышью —
+ * #002a52), selected (#00162e + белое кольцо 3px + мягкая тень-
+ * подложка). Геометрия у состояний одна — не скачет hit-area; в голове
+ * капли — белая точка-«глазок», читается и в мелком масштабе.
  */
-const pinSvg = (num, state) => {
+const pinSvg = (state) => {
   const fill =
-    state === "selected"
-      ? "#00162e"
-      : state === "hot"
-        ? "#002a52"
-        : "#003466";
+    state === "selected" ? "#00162e" : state === "hot" ? "#002a52" : "#003466";
   const strokeW = state === "selected" ? 3 : 2;
   const shadow =
     state === "selected"
@@ -153,23 +155,28 @@ const pinSvg = (num, state) => {
     `<svg xmlns="http://www.w3.org/2000/svg" width="46" height="58" viewBox="0 0 46 58">` +
     `${shadow}` +
     `<path d="M23 4c-8.8 0-16 7.2-16 16 0 12 16 34 16 34s16-22 16-34c0-8.8-7.2-16-16-16z" fill="${fill}" stroke="#ffffff" stroke-width="${strokeW}"/>` +
-    `<text x="23" y="21" text-anchor="middle" dominant-baseline="middle" font-family="Kontora, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">${num}</text>` +
+    `<circle cx="23" cy="20" r="4.5" fill="#ffffff"/>` +
     `</svg>`
   );
 };
 
-const pinHref = (num, state) =>
-  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(pinSvg(num, state))}`;
+const pinHref = (state) =>
+  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(pinSvg(state))}`;
 
 const PIN_SIZE = [46, 58];
 const PIN_OFFSET = [-23, -58]; // якорь — кончик капли
 
 /* ── Компонент ─────────────────────────────────────────────────────────── */
 
-const PickupMap = ({ points = [], selectedId = null, onSelect, hotId = null }) => {
+const PickupMap = ({
+  points = [],
+  selectedId = null,
+  onSelect,
+  hotId = null,
+}) => {
   const boxRef = useRef(null);
   const mapRef = useRef(null);
-  const marksRef = useRef(new Map()); // point.id → { placemark, num }
+  const marksRef = useRef(new Map()); // point.id → placemark
   const lastSelectedRef = useRef(null);
 
   /* Пропсы читаются через рефы: карта строится один раз, а выбор/ховер
@@ -199,7 +206,11 @@ const PickupMap = ({ points = [], selectedId = null, onSelect, hotId = null }) =
 
         const map = new ym.Map(
           boxRef.current,
-          { center: await TOMSK_CENTER(ym), zoom: 12, controls: ["zoomControl"] },
+          {
+            center: await TOMSK_CENTER(ym),
+            zoom: 12,
+            controls: ["zoomControl"],
+          },
           { minZoom: 9, maxZoom: 18 },
         );
         /* Прокрутка страницы не должна застревать в карте: колесо
@@ -223,13 +234,8 @@ const PickupMap = ({ points = [], selectedId = null, onSelect, hotId = null }) =
             const placemark = new ym.Placemark(
               coords,
               {
-                iconContent: String(i + 1),
                 balloonContentHeader: `<strong>${point.name}</strong>`,
-                balloonContentBody: [
-                  point.address,
-                  point.hours,
-                  point.contact,
-                ]
+                balloonContentBody: [point.address, point.hours, point.contact]
                   .filter(Boolean)
                   .join("<br/>"),
                 balloonContentFooter:
@@ -240,7 +246,6 @@ const PickupMap = ({ points = [], selectedId = null, onSelect, hotId = null }) =
               {
                 iconLayout: "default#image",
                 iconImageHref: pinHref(
-                  i + 1,
                   point.id === selectedIdRef.current ? "selected" : "default",
                 ),
                 iconImageSize: PIN_SIZE,
@@ -256,7 +261,7 @@ const PickupMap = ({ points = [], selectedId = null, onSelect, hotId = null }) =
             });
 
             map.geoObjects.add(placemark);
-            marksRef.current.set(point.id, { placemark, num: i + 1 });
+            marksRef.current.set(point.id, placemark);
           } catch {
             /* адрес не геокодировался — пин пропускаем, строка в
                списке остаётся рабочей */
@@ -323,39 +328,27 @@ const PickupMap = ({ points = [], selectedId = null, onSelect, hotId = null }) =
   useEffect(() => {
     if (status !== "ready" || selectedId === lastSelectedRef.current) return;
     lastSelectedRef.current = selectedId;
-    marksRef.current.forEach(({ placemark }, id) => {
+    marksRef.current.forEach((placemark, id) => {
       placemark.options.set(
         "iconImageHref",
-        pinHref(
-          marksRef.current.get(id).num,
-          id === selectedId ? "selected" : "default",
-        ),
+        pinHref(id === selectedId ? "selected" : "default"),
       );
     });
     const target = marksRef.current.get(selectedId);
     if (target && mapRef.current) {
-      mapRef.current.setCenter(
-        target.placemark.geometry.getCoordinates(),
-        16,
-        { checkZoomRange: true },
-      );
+      mapRef.current.setCenter(target.geometry.getCoordinates(), 16, {
+        checkZoomRange: true,
+      });
     }
   }, [selectedId, status]);
 
   /* ── Hot-пин при hover/фокусе строки списка ──────────────────────── */
   useEffect(() => {
     if (status !== "ready") return;
-    marksRef.current.forEach(({ placemark }, id) => {
+    marksRef.current.forEach((placemark, id) => {
       const state =
-        id === selectedId
-          ? "selected"
-          : id === hotId
-            ? "hot"
-            : "default";
-      placemark.options.set(
-        "iconImageHref",
-        pinHref(marksRef.current.get(id).num, state),
-      );
+        id === selectedId ? "selected" : id === hotId ? "hot" : "default";
+      placemark.options.set("iconImageHref", pinHref(state));
     });
   }, [hotId, selectedId, status]);
 
