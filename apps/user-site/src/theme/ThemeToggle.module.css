@@ -89,28 +89,35 @@
   }
 }
 
+/* Групп-лейбл: пол 13px (DESIGN §3.1/§9; стоп-лист §10 — было 11px).
+   Шкала — общая с шапкой (--h-fs-xs/--h-lh-xs), чтобы меню темы
+   не мельчило против соседних выпадающих панелей шапки. */
 .groupLabel {
   margin: 8px 10px 4px;
-  font-size: 11px;
+  font-size: var(--h-fs-xs, 13px);
+  line-height: var(--h-lh-xs, 20px);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-10, #616c68);
 }
 
+/* Пункт меню — та же строка, что в меню аватара: 16/24, цель 44px
+   (§9: 44pt на coarse pointer). */
 .item {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 10px;
   border: 0;
   border-radius: var(--radius-control, 8px);
   background: transparent;
   color: var(--ink-12, #1b241f);
   font: inherit;
-  font-size: var(--font-size-sm, 13px);
+  font-size: var(--h-fs-base, 16px);
+  line-height: var(--h-lh-base, 24px);
   text-align: left;
   cursor: pointer;
   transition:
@@ -177,7 +184,12 @@
   background: var(--line-soft, #c9d3cf);
 }
 
-/* Переключатель «высокий контраст / крупный текст». */
+/* Переключатель «высокий контраст / крупный текст».
+   Ползунок — ink-13 на нейтральном оф-треке (light: почти чёрный на
+   #dbe3df ≈ 10:1; dark: почти белый на #2d4050 ≈ 8.9:1) и on-brand
+   белый на брендовой заливке (≥6.6 в обеих темах). Было
+   var(--surface-raised): в dark ползунок #16222e на треке #2d4050
+   = 1.38 — свитч «высокий контраст» сам терялся в тёмной теме. */
 .switch {
   position: relative;
   width: 32px;
@@ -185,6 +197,7 @@
   flex: none;
   border-radius: 999px;
   background: var(--ink-5, #dbe3df);
+  outline: 0.5px solid var(--line-strong, #a9b4b0);
   transition: background-color var(--dur-hover, 150ms) ease-out;
 }
 
@@ -199,13 +212,13 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--surface-raised, #fff);
-  box-shadow: 0 1px 2px rgb(27 36 31 / 0.24);
+  background: var(--ink-13, #101513);
   transition: transform var(--dur-hover, 150ms) var(--ease-out-quart, ease-out);
 }
 
 .switchOn .switchThumb {
   transform: translateX(14px);
+  background: var(--color-on-brand, #ffffff);
 }
 
 @media (prefers-reduced-motion: reduce) {

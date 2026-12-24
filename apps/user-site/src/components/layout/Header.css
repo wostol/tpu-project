@@ -189,17 +189,10 @@ html {
   color: var(--brand-ink);
   white-space: nowrap;
 }
-.brand__subtitle {
-  font-size: var(--h-fs-xs);
-  line-height: var(--h-lh-xs);
-  font-weight: var(--weight-regular);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-  color: var(--color-ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+/* Подзаголовок «Программа лояльности» в топ-баре удалён (ревью
+   адаптивности 24.12): на 13px/0.08em он шире заголовка и съедал
+   последний запас навигации на 1025–1280px. Двухстрочный бренд —
+   в drawer (.drawer-brand__subtitle) и в футере. */
 .brand:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
@@ -520,8 +513,8 @@ html {
 
 /* ---------- 769–1024px: компактная зона десктопа ----------
    Правый кластер — иконки 44px с tooltip. Бренд сворачивается до логотипа:
-   при базе 16px строка «лого + имя + подзаголовок + 4 текстовых пункта +
-   4 иконки» физически не помещается в 769px. Полное имя — в drawer. */
+   при базе 16px строка «лого + имя + 4 текстовых пункта + 4 иконки»
+   физически не помещается в 769px. Полное имя — в drawer. */
 @media (max-width: 1024px) and (min-width: 769px) {
   .header__container {
     padding-inline: 20px;
@@ -529,8 +522,11 @@ html {
   .main-nav {
     margin-left: var(--space-sm);
   }
+  /* Пилюли — 8px горизонтальных: на нижней границе зоны (769px)
+      +32px запаса, делитель не схлопывается до минимума
+      (ревью адаптивности 24.12). */
   .pill {
-    padding: 0 var(--space-sm);
+    padding: 0 var(--space-xs);
   }
   .brand__text {
     display: none;

@@ -4,6 +4,7 @@ import styles from "./ShopPage.module.css";
 import SafeImage from "../components/ui/SafeImage";
 import ProductGlyph from "./ProductGlyph";
 import { resolveProductMedia } from "./productMedia";
+import { apiRequest } from "../auth/apiClient";
 import { formatPoints } from "../lib/plural";
 import { isFocService, platinumUnit, discountPercentLabel } from "./discount";
 
@@ -23,8 +24,11 @@ import { isFocService, platinumUnit, discountPercentLabel } from "./discount";
  *     остатка, минус дизейблится на 1, подсказка при попытке превысить;
  *   • размеры с нулевым остатком — disabled + зачёркивание;
  *   • услуги ФОЦ — без степпера (qty = 1), как в корзине;
- *   • наличие — бейдж в углу медиа (≤ 3 янтарный, 0 — красный);
- *   • «Самовывоз» — одна строка с раскрытием; выбор точки живёт в checkout;
+ *   • наличие — бейдж в углу медиа (≤ 3 янтарный, 0 — danger-пара);
+ *   • «Самовывоз» — одна строка с раскрытием; актуальные точки
+ *     грузятся из /shop/pickup-points (тот же источник, что корзина;
+ *     ревью 24.12: из кода удалён устаревший хардкод «Спортклуб ТПУ,
+ *     пр. Ленина, 30» — этой точки выдачи больше не существует);
  *   • сноска — одна строка «Размер и цвет можно поменять в корзине.»
  *     БЕЗ половины про оплату: списание происходит при оформлении
  *     (create-order), а не при подтверждении админом — про деньги
@@ -104,6 +108,26 @@ const ProductModal = ({
   // Возврат фокуса (шаг 3): запоминаем триггер (кнопку медиа карточки),
   // возвращаем фокус на него при закрытии любым путём.
   const triggerRef = useRef(null);
+
+  /* Точки выдачи (ревью 24.12): единственный источник правды — API
+     /shop/pickup-points (его же читает корзина). null — грузим,
+     [] — сеть/каталог недоступны (нейтральная строка без адресов,
+     никаких захардкоженных «старых адресов»). */
+  const [pickupPoints, setPickupPoints] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiRequest("/shop/pickup-points")
+      .then((list) => {
+        if (!cancelled) setPickupPoints(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (!cancelled) setPickupPoints([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   /* Esc + фокус-трап + блокировка скролла фона. */
   useEffect(() => {
@@ -288,9 +312,9 @@ const ProductModal = ({
           )}
           {availability && (
             <span
-              className={
+              className={`${styles.stockBadge} ${
                 stock === 0 ? styles.stockBadgeOut : styles.stockBadgeLow
-              }
+              }`}
             >
               {availability}
             </span>
@@ -469,13 +493,25 @@ const ProductModal = ({
             )}
           </div>
 
-          {/* Самовывоз (шаг 3): одна строка с раскрытием; выбор точки —
-              в checkout, не здесь. */}
+          {/* Самовывоз (шаг 3): одна строка с раскрытием; список — из
+              /shop/pickup-points (не хардкод: адреса меняются
+              администратором, витрина не должна отставать от жизни). */}
           <details className={styles.modalPickup}>
             <summary>Самовывоз — точка выбирается при оформлении</summary>
-            <p>
-              Спортклуб ТПУ (пр. Ленина, 30) или ФОЦ (ул. Карпова, 4), Томск
-            </p>
+            {pickupPoints == null ? (
+              <p>Загружаем точки выдачи…</p>
+            ) : pickupPoints.length > 0 ? (
+              <ul className={styles.pickupList}>
+                {pickupPoints.map((p) => (
+                  <li key={p.id} className={styles.pickupPoint}>
+                    <span className={styles.pickupName}>{p.name}</span>
+                    <span className={styles.pickupAddress}>{p.address}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>Список точек выдачи откроется при оформлении заказа</p>
+            )}
           </details>
 
           {notEnough != null && notEnough > 0 && (

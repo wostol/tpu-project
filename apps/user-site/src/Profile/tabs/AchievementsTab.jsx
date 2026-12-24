@@ -4,6 +4,9 @@ import styles from "./AchievementsTab.module.css";
 import LevelLadder from "./LevelLadder";
 import { useProfileData } from "../ProfileDataContext";
 import { apiRequest } from "../../auth/apiClient";
+// Общий сегмент-переключатель приложения (v4.1): одна геометрия
+// и одно движение для фильтров всех страниц.
+import SegmentedControl from "../../components/ui/SegmentedControl";
 import { ArrowUpRight, Check, ChevronDown, X } from "./icons";
 import useTabEntrance from "./useTabEntrance";
 import { TrophyForm } from "./TrophyForms";
@@ -957,28 +960,18 @@ const AchievementsTab = () => {
         </div>
         {!showcaseLoading && (
           <div className={styles.controls}>
-            <div
-              className={styles.filters}
-              role="group"
-              aria-label="Фильтр коллекции"
-            >
-              {FILTERS.map(({ key, label }) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`${styles.filterBtn} ${
-                    filter === key ? styles.filterBtnActive : ""
-                  }`}
-                  aria-pressed={filter === key}
-                  onClick={() => setFilter(key)}
-                >
-                  {label}
-                  <span className={styles.filterCount}>
-                    {filterCounts[key]}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              variant="pressed"
+              label="Фильтр коллекции"
+              items={FILTERS.map(({ key, label }) => ({
+                key,
+                label,
+                count: filterCounts[key],
+              }))}
+              value={filter}
+              onChange={setFilter}
+              block="mobile"
+            />
             {!yearPickerHidden && (
               <label className={styles.yearPicker} aria-label="Учебный год">
                 <span className={styles.yearPickerLabel}>Учебный год</span>

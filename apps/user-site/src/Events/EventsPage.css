@@ -82,61 +82,10 @@ html {
   flex-wrap: wrap;
   margin-bottom: 10px;
 }
-.events-seg {
-  display: inline-flex;
-  gap: 4px;
-  background: var(--ink-3, #ecf0ed);
-  border-radius: var(--r-pill, 999px);
-  padding: 4px;
-}
-.seg-btn {
-  font-family: inherit;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 36px;
-  border: none;
-  background: transparent;
-  color: var(--ink-11, #4a5551);
-  padding: 6px 18px;
-  border-radius: var(--r-pill, 999px);
-  font-size: 14px;
-  line-height: 21px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  cursor: pointer;
-  transition:
-    background-color 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
-    color 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
-    transform 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
-}
-.seg-btn:hover {
-  color: var(--ink-12, #1b241f);
-}
-.seg-btn:active {
-  transform: scale(0.97);
-}
-/* Active-плашка таба — законная роль navy (§1.2). */
-.seg-btn[aria-selected="true"] {
-  background: var(--navy, #003466);
-  color: var(--on-navy-100, #ffffff);
-  box-shadow: var(--shadow-button, 0 1px 2px rgba(27, 36, 31, 0.12));
-}
-.seg-count {
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-10, #616c68);
-  background: var(--ink-4, #e4eae6);
-  border-radius: var(--r-pill, 999px);
-  padding: 0 8px;
-}
-.seg-btn[aria-selected="true"] .seg-count {
-  background: var(--glass-navy, rgba(255, 255, 255, 0.1));
-  color: var(--on-navy-100, #ffffff);
-}
+
+/* Сегмент «Будущие / Прошедшие» — общий компонент SegmentedControl
+   (components/ui/SegmentedControl): трек-колодец, скользящий thumb,
+   счётчики. Локальных стилей сегмента здесь больше нет. */
 
 /* Правый блок тулбара. */
 .events-tools {
@@ -628,18 +577,6 @@ html {
     flex-direction: column;
     align-items: stretch;
   }
-  .events-seg {
-    width: 100%;
-  }
-  .seg-btn {
-    flex: 1;
-    font-size: 15px;
-    line-height: 20px;
-  }
-  .seg-count {
-    font-size: 15px;
-    line-height: 20px;
-  }
   .events-tools {
     min-width: 0;
     justify-content: space-between;
@@ -699,10 +636,9 @@ html {
 }
 
 /* ─── Touch: цели 44pt (§8) ──────────────────────────────────────── */
+/* Сегмент-переключатель (SegmentedControl) поднимает свои цели до 44px
+   сам — в SegmentedControl.module.css (pointer: coarse). */
 @media (pointer: coarse) {
-  .seg-btn {
-    min-height: 44px;
-  }
   .vt-btn {
     width: 44px;
     height: 44px;
@@ -721,8 +657,8 @@ html {
 }
 
 /* ─── Reduced motion: без !important, цвет остаётся, travel выключен */
+/* Скользящий thumb сегмента — SegmentedControl.module.css. */
 @media (prefers-reduced-motion: reduce) {
-  .seg-btn,
   .vt-btn,
   .state-btn,
   .events-search-clear {
@@ -730,7 +666,6 @@ html {
       background-color 150ms linear,
       color 150ms linear;
   }
-  .seg-btn:active,
   .vt-btn:active,
   .state-btn:active,
   .events-search-clear:active {

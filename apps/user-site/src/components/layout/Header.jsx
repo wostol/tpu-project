@@ -429,9 +429,13 @@ const Header = () => {
       aria-label="Спортклуб ТПУ — на главную"
     >
       <img src={logo} alt="" className="brand__logo" width={44} height={44} />
+      {/* Подзаголовок «Программа лояльности» в топ-баре убран (ревью
+          адаптивности 24.12): строка с трекингом 0.08em на 13px шире
+          заголовка и при 1025–1280px не оставляет навигации ни пикселя
+          запаса, на 481–768px распирает бренд-блок. Полный двухстрочный
+          бренд — в drawer и в футере. */}
       <span className="brand__text">
         <span className="brand__title">СПОРТКЛУБ ТПУ</span>
-        <span className="brand__subtitle">Программа лояльности</span>
       </span>
     </Link>
   );

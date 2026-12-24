@@ -1,9 +1,12 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import styles from "./PointsTab.module.css";
 import PointsHistory from "./PointsHistory";
 import { useProfileData } from "../ProfileDataContext";
 import { apiRequest } from "../../auth/apiClient";
+// Общий сегмент-переключатель приложения (v4.1): одна геометрия
+// и одно движение для фильтров всех страниц.
+import SegmentedControl from "../../components/ui/SegmentedControl";
 import {
   ToastContainer,
   useNotifications,
@@ -88,7 +91,6 @@ const PointsTab = () => {
   const [exporting, setExporting] = useState(false);
   const { notifications, addNotification, removeNotification } =
     useNotifications();
-  const radioRefs = useRef([]);
 
   /* --- URL-состояние: единственный источник правды для фильтров ----- */
   const rawType = searchParams.get("type");
@@ -160,21 +162,8 @@ const PointsTab = () => {
     );
   }, []);
 
-  /* --- Radiogroup: клавиатура ←/→/Home/End (§7) ---------------------- */
-  const onRadioKeyDown = (e) => {
-    const idx = TYPE_FILTERS.findIndex((f) => f.key === filter);
-    let next = -1;
-    if (e.key === "ArrowRight") next = (idx + 1) % TYPE_FILTERS.length;
-    else if (e.key === "ArrowLeft")
-      next = (idx - 1 + TYPE_FILTERS.length) % TYPE_FILTERS.length;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = TYPE_FILTERS.length - 1;
-    if (next >= 0) {
-      e.preventDefault();
-      setType(TYPE_FILTERS[next].key);
-      requestAnimationFrame(() => radioRefs.current[next]?.focus());
-    }
-  };
+  /* Клавиатура сегмента (←/→/Home/End, roving tabindex) — внутри
+     SegmentedControl (§7). */
 
   /* --- Экспорт CSV (§6/P2): догружаем ВСЕ страницы, применяем те же
    *     фильтры, что и в ленте, и отдаём файл с BOM и «;» для Excel --- */
@@ -272,79 +261,42 @@ const PointsTab = () => {
         )}
       </p>
 
-      {/* Уровень 1: тулбар */}
+      {/* Уровень 1: тулбар. Тип операции и период — общий
+          SegmentedControl: radiogroup со счётчиками + компактный
+          pressed-сегмент пресетов (одна геометрия со всеми страницами). */}
       <div className={styles.toolbar}>
-        <div
-          className={styles.radioGroup}
-          role="radiogroup"
-          aria-label="Фильтр операций"
-          onKeyDown={onRadioKeyDown}
-        >
-          {TYPE_FILTERS.map((f, i) => {
-            const count =
+        <SegmentedControl
+          variant="radio"
+          label="Фильтр операций"
+          items={TYPE_FILTERS.map((f) => ({
+            key: f.key,
+            label: f.label,
+            count:
               f.key === "all"
                 ? stats.all
                 : f.key === "income"
                   ? stats.income
-                  : stats.expense;
-            const active = filter === f.key;
-            return (
-              <button
-                key={f.key}
-                ref={(el) => {
-                  radioRefs.current[i] = el;
-                }}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                tabIndex={active ? 0 : -1}
-                className={`${styles.radioBtn} ${
-                  active ? styles.radioBtnActive : ""
-                }`}
-                onClick={() => setType(f.key)}
-              >
-                {f.label}
-                <span className={styles.radioCounter} aria-hidden="true">
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  : stats.expense,
+          }))}
+          value={filter}
+          onChange={setType}
+        />
 
         <div className={styles.toolbarRight}>
-          <div className={styles.presetGroup} role="group" aria-label="Период">
-            <button
-              type="button"
-              className={`${styles.presetBtn} ${
-                presetActive === "semester" ? styles.presetBtnActive : ""
-              }`}
-              aria-pressed={presetActive === "semester"}
-              onClick={() => setMonth("semester")}
-            >
-              Семестр
-            </button>
-            <button
-              type="button"
-              className={`${styles.presetBtn} ${
-                presetActive === "month" ? styles.presetBtnActive : ""
-              }`}
-              aria-pressed={presetActive === "month"}
-              onClick={() => setMonth(currentMonthValue)}
-            >
-              Месяц
-            </button>
-            <button
-              type="button"
-              className={`${styles.presetBtn} ${
-                presetActive === "all" ? styles.presetBtnActive : ""
-              }`}
-              aria-pressed={presetActive === "all"}
-              onClick={() => setMonth("all")}
-            >
-              Всё время
-            </button>
-          </div>
+          <SegmentedControl
+            variant="pressed"
+            size="sm"
+            label="Период"
+            items={[
+              { key: "semester", label: "Семестр" },
+              { key: "month", label: "Месяц" },
+              { key: "all", label: "Всё время" },
+            ]}
+            value={presetActive}
+            onChange={(key) =>
+              setMonth(key === "month" ? currentMonthValue : key)
+            }
+          />
 
           <label htmlFor="points-month-select" className={styles.toolbarLabel}>
             Месяц

@@ -1,9 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import styles from "./NotificationsTab.module.css";
 import { apiRequest } from "../../auth/apiClient";
 import { useProfileData } from "../ProfileDataContext";
 import { error as logError } from "../../lib/logger";
+// Общий сегмент-переключатель приложения (v4.1): одна геометрия
+// и одно движение для фильтров всех страниц.
+import SegmentedControl from "../../components/ui/SegmentedControl";
 import {
   routeForNotification,
   kindFor,
@@ -59,19 +62,13 @@ const fmtDate = (iso) => {
   });
 };
 
-const FILTERS = [
-  { key: "all", label: "Все" },
-  { key: "unread", label: "Непрочитанные" },
-];
-
 const NotificationsTab = () => {
   const entranceRef = useTabEntrance();
   const navigate = useNavigate();
   const { refreshNotificationsUnread } = useProfileData();
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const filter =
-    searchParams.get("nfilter") === "unread" ? "unread" : "all";
+  const filter = searchParams.get("nfilter") === "unread" ? "unread" : "all";
 
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(null); // null — ещё не известно
@@ -80,7 +77,6 @@ const NotificationsTab = () => {
   const [loading, setLoading] = useState(false);
   const [initialLoad, setInitialLoad] = useState(true);
   const [error, setError] = useState(null);
-  const filterBtnRefs = useRef([]);
 
   const unreadOnly = filter === "unread";
 
@@ -100,14 +96,12 @@ const NotificationsTab = () => {
           `/notifications?page=${currentPage}&limit=${PAGE_SIZE}` +
             (unreadOnly ? "&unread=true" : ""),
         );
-        const list = Array.isArray(data)
-          ? data
-          : (data?.items ?? []);
+        const list = Array.isArray(data) ? data : (data?.items ?? []);
         const t = Array.isArray(data) ? null : Number(data?.total);
-        const u = Array.isArray(data)
-          ? null
-          : Number(data?.totalUnread);
-        setItems((prev) => (append && currentPage > 1 ? [...prev, ...list] : list));
+        const u = Array.isArray(data) ? null : Number(data?.totalUnread);
+        setItems((prev) =>
+          append && currentPage > 1 ? [...prev, ...list] : list,
+        );
         setTotal(Number.isFinite(t) ? t : null);
         if (Number.isFinite(u)) setUnreadCount(u);
       } catch (err) {
@@ -188,20 +182,7 @@ const NotificationsTab = () => {
     navigate(routeForNotification(n));
   };
 
-  /* --- Клавиатура фильтров (←/→/Home/End, паттерн вкладки «Баллы») --- */
-  const onFilterKeyDown = (e) => {
-    const idx = FILTERS.findIndex((f) => f.key === filter);
-    let next = -1;
-    if (e.key === "ArrowRight") next = (idx + 1) % FILTERS.length;
-    else if (e.key === "ArrowLeft")
-      next = (idx - 1 + FILTERS.length) % FILTERS.length;
-    if (next >= 0) {
-      e.preventDefault();
-      setFilter(FILTERS[next].key);
-      requestAnimationFrame(() => filterBtnRefs.current[next]?.focus());
-    }
-  };
-
+  /* --- Live-строка: сколько записей в текущем фильтре (§7.2) --- */
   const shownLine = useMemo(() => {
     if (total === null) return null;
     return `Показано ${items.length.toLocaleString("ru-RU")} из ${total.toLocaleString("ru-RU")} ${notificationsWord(total)}`;
@@ -265,39 +246,31 @@ const NotificationsTab = () => {
 
   return (
     <div className={styles.tab} ref={entranceRef}>
-      {/* Тулбар: фильтры + счётчик непрочитанных + «Прочитать все» */}
+      {/* Тулбар: фильтры + счётчик непрочитанных + «Прочитать все».
+          Сегмент — общий SegmentedControl (radiogroup): зелёный бейдж
+          непрочитанных — success-пара §2.6, на активном сегменте
+          становится белилами 18%. */}
       <div className={styles.toolbar}>
-        <div
-          className={styles.filterGroup}
-          role="radiogroup"
-          aria-label="Фильтр уведомлений"
-          onKeyDown={onFilterKeyDown}
-        >
-          {FILTERS.map((f, i) => {
-            const active = filter === f.key;
-            return (
-              <button
-                key={f.key}
-                ref={(el) => {
-                  filterBtnRefs.current[i] = el;
-                }}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                tabIndex={active ? 0 : -1}
-                className={`${styles.filterBtn} ${active ? styles.filterBtnActive : ""}`}
-                onClick={() => setFilter(f.key)}
-              >
-                {f.label}
-                {f.key === "unread" && unreadCount > 0 && (
-                  <span className={styles.filterCounter} aria-hidden="true">
-                    {unreadCount > 99 ? "99+" : unreadCount}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl
+          variant="radio"
+          label="Фильтр уведомлений"
+          items={[
+            { key: "all", label: "Все" },
+            {
+              key: "unread",
+              label: "Непрочитанные",
+              count:
+                unreadCount > 0
+                  ? unreadCount > 99
+                    ? "99+"
+                    : unreadCount
+                  : undefined,
+              tone: "success",
+            },
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
 
         <div className={styles.toolbarRight}>
           {unreadCount > 0 && (
@@ -341,7 +314,9 @@ const NotificationsTab = () => {
                 <span className={styles.itemText}>
                   <span className={styles.itemTitle}>{n.title}</span>
                   <span className={styles.itemMessage}>{n.message}</span>
-                  <span className={styles.itemTime}>{fmtDate(n.createdAt)}</span>
+                  <span className={styles.itemTime}>
+                    {fmtDate(n.createdAt)}
+                  </span>
                 </span>
                 {!n.isRead && (
                   <span className={styles.itemDot} aria-hidden="true" />

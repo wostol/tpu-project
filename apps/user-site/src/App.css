@@ -84,6 +84,16 @@ a {
   padding: 0;
   max-width: none;
 }
+/* Магазин — третья страница-«канва» (ревью 24.12 «карточки висят в
+   воздухе»): .shopPage красит фон ground на всю ширину окна (banding
+   §2.1 DESIGN v4: head-полоса и контент на ground, panel-карточки
+   поверх), внутренний контейнер .shopContent держит 1280px и гаттеры
+   шапки. В .container-page страница больше не «плавает» белой рамкой
+   вокруг серой канвы. */
+.container-page:has(.page-shop) {
+  padding: 0;
+  max-width: none;
+}
 /* Скроллбар */
 ::-webkit-scrollbar {
   width: 5px;

@@ -1,0 +1,200 @@
+/* SegmentedControl — общий сегмент-переключатель (DESIGN.md v4.1).
+   Зачем: четыре страницы носили четыре разных вида одного контрола
+   (пилюля/квадрат/tint/navy) и мгновенный, «дёрганый» переход. Здесь —
+   одна геометрия и одно движение для всех.
+   Все величины — семантические токены tokens.css (§11.5: сырые hex
+   запрещены); обе темы, high-contrast и data-font=large работают без
+   локальных правок, потому что компонент не держит ни одного литерала.
+
+   Роли (§2.1/§4/§6.3):
+   • трек — колодец: surface-well + 0.5px hairline, радиус --r-control(8);
+     «выемка» отвечает §2.1: контрол стоит в колодце, а не «парит» на фоне;
+   • сегмент — прозрачная кнопка поверх трека; текст inactive = ink-10,
+     hover = ink-12 (только цвет, §5.1);
+   • thumb — единственная заливка тулбара: --brand-fill (primary-роль,
+     §1.2), текст --color-on-brand (white 12.48 light / 6.65 dark ✓);
+   • счётчик — tint-brand-strong + ink-11 (наследие тулбара баллов);
+     tone success — пара §2.6; на активном сегменте бейдж — белила 18%
+     (--on-navy-hairline), читается на navy в обеих темах.
+
+   Движение (§5.1): thumb скользит transform+width, --dur-short 220ms,
+   --ease-out-quart — «быстро стартует, плавно тормозит» (§5.0). Width
+   здесь — не репейнт списка: единственный абсолютный элемент, братья
+   не пересчитываются. Пресс — scale(.97). prefers-reduced-motion
+   выключает и скольжение, и пресс (правило глобальное, §5.1). */
+
+.track {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  max-width: 100%;
+  padding: 3px;
+  background: var(--surface-well);
+  border: 0.5px solid var(--hairline);
+  border-radius: var(--r-control);
+  /* Узкий экран: сегменты не переносятся и не сжимаются до нечитаемости —
+     трек скроллится, полоса скролла не нужна (свайп/тач). */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.track::-webkit-scrollbar {
+  display: none;
+}
+
+.trackBlock {
+  width: 100%;
+}
+
+/* ── Сегмент ──────────────────────────────────────────────────────── */
+.btn {
+  position: relative;
+  z-index: 1; /* текст поверх thumb */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  background: transparent;
+  border-radius: calc(var(--r-control) - 3px); /* внутренний = внешний − padding (§4) */
+  color: var(--ink-10);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-hover) var(--ease-out-quart),
+    transform var(--dur-press) var(--ease-out-quart);
+}
+
+@media (hover: hover) {
+  .btn:not(.btnActive):hover {
+    color: var(--ink-12);
+  }
+}
+
+.btn:active {
+  transform: scale(0.97); /* пресс §6.2 */
+}
+
+.btnActive,
+.btnActive:hover {
+  color: var(--color-on-brand);
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  color: var(--ink-9);
+}
+
+/* Фокус ВНУТРИ сегмента: кольцо не срезается скроллом трека и не
+   выезжает за hairline-рамку. Нейтральное, 2px (§6.2/§7.4). */
+.btn:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+/* ── Скользящий thumb ─────────────────────────────────────────────── */
+.thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  z-index: 0;
+  background: var(--brand-fill);
+  border-radius: calc(var(--r-control) - 3px);
+  /* Кольцо elevation-button даёт crisp-край на колодце в обеих темах
+     (§4: в dark слой держит outline, не тень). */
+  box-shadow: var(--elevation-button);
+  transition:
+    transform var(--dur-short) var(--ease-out-quart),
+    width var(--dur-short) var(--ease-out-quart);
+  will-change: transform;
+}
+
+/* ── Счётчик ──────────────────────────────────────────────────────── */
+.count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--color-tint-brand-strong);
+  color: var(--ink-11);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* success-бейдж (непрочитанные) — пара §2.6: tint + ink */
+.countSuccess {
+  background: var(--success-tint);
+  color: var(--success-ink);
+}
+
+/* На активном сегменте любой бейдж — белила 18% на navy (лестница
+   §2.4): и нейтральный, и success одинаково читаются на --brand-fill. */
+.btnActive .count,
+.btnActive .countSuccess {
+  background: var(--on-navy-hairline);
+  color: var(--color-on-brand);
+}
+
+/* ── Размер sm: пресеты периода, компактные тулбары ────────────────── */
+.trackSm .btn {
+  min-height: 30px;
+  padding: 4px 11px;
+  font-size: var(--text-xs);
+  gap: 6px;
+}
+.trackSm .count {
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+}
+
+/* ── Трек на всю ширину: сегменты делят её поровну ──────────────────── */
+.trackBlock .btn {
+  flex: 1 1 auto;
+}
+
+/* ── Адаптив: тулбары афиши и полки растягивались на телефоне ──────── */
+@media (max-width: 768px) {
+  .trackBlockMobile {
+    width: 100%;
+  }
+  .trackBlockMobile .btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* ── Touch-цели 44×44 (§7.1/§8): coarse-указатель поднимает сегменты
+   обоих размеров; трек растёт сам за счёт min-height кнопок ---------- */
+@media (pointer: coarse) {
+  .btn,
+  .trackSm .btn {
+    min-height: 44px;
+  }
+}
+
+/* ── Vestibular-безопасность (§5.1): скольжение и пресс выключаются,
+     цвета кроссфейдятся — выбор остаётся видимым ────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .thumb {
+    transition: none;
+  }
+  .btn {
+    transition: none;
+  }
+  .btn:active {
+    transform: none;
+  }
+}

@@ -19,60 +19,11 @@
   justify-content: space-between;
   gap: 12px;
 }
-.filterGroup {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--r-control);
-  background: var(--surface-well);
-  border: 0.5px solid var(--hairline);
-}
-.filterBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-10);
-  font-size: var(--text-sm);
-  font-weight: 400;
-  border-radius: 6px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    color var(--dur-short) var(--ease-out),
-    background-color var(--dur-short) var(--ease-out);
-}
-.filterBtn:hover {
-  color: var(--ink);
-}
-.filterBtnActive {
-  background: var(--brand-tint);
-  color: var(--brand-ink);
-  font-weight: 700;
-}
-.filterBtnActive:hover {
-  color: var(--brand-ink);
-}
-.filterBtn:focus-visible {
-  outline: var(--focus-ring-width) solid var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
-}
-.filterCounter {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 16px;
-  padding: 0 5px;
-  border-radius: var(--r-tight);
-  background: var(--success-tint);
-  color: var(--success-ink);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
+
+/* Сегмент «Все / Непрочитанные» — общий компонент SegmentedControl
+   (components/ui/SegmentedControl): трек-колодец, скользящий thumb,
+   success-бейдж непрочитанных. Локальных стилей фильтра здесь больше нет. */
+
 .toolbarRight {
   display: flex;
   flex-wrap: wrap;
@@ -354,9 +305,6 @@
   .toolbar {
     flex-direction: column;
     align-items: stretch;
-  }
-  .filterGroup {
-    align-self: flex-start;
   }
   .toolbarRight {
     margin-left: 0;

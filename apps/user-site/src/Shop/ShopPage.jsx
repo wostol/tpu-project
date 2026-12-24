@@ -10,7 +10,7 @@ import { useProfile } from "../Profile/useProfile";
 // Глобальные тосты (DESIGN.md §6): один провайдер, намерения product/event.
 import { useToast } from "../components/ui/Toast";
 import { error as logError } from "../lib/logger";
-import { formatPoints } from "../lib/plural";
+import { formatPoints, pluralizeGoods } from "../lib/plural";
 import { useCartStore, migrateLegacyCart } from "./cartStore";
 import { mediaForColor } from "./productMedia";
 import ProductModal from "./ProductModal";
@@ -98,6 +98,7 @@ const ProductCard = ({
   onOpen,
   onQuickAdd,
   onOpenSizeTable,
+  style,
 }) => {
   const colors = productColors(product);
   const hasSizes = (product.variants ?? []).some((v) => v.sizeCode !== "none");
@@ -171,13 +172,14 @@ const ProductCard = ({
       className={styles.productCard}
       data-category={product.categoryName ?? "other"}
       onClick={() => onOpen(product, selectedColorId)}
+      style={style}
     >
-      {/* MEDIA 4:3 — tint-фон категории (шаг 5): чёрный и белый товар
-          читаются одинаково; синий остаётся цветом кнопок и шапки.
-          Изображение следует за выбранным цветом (mediaForColor): у
-          мультицветных товаров — нейтральный силуэт + подпись цвета.
-          Вся карточка кликабельна мышью; фокус-стоп для клавиатуры —
-          кнопка медиа-зоны (шаг 4: hover не единственный носитель). */}
+      {/* MEDIA 4:3 — tint-фон категории: чёрный и белый товар читаются
+          одинаково; tint-ы берутся из семантических пар (warning/info/
+          brand) и автоматически меняют пару в тёмной теме. Изображение
+          следует за выбранным цветом (mediaForColor): у мультицветных
+          товаров — нейтральный силуэт + подпись цвета. Вся карточка
+          кликабельна мышью; фокус-стоп для клавиатуры — кнопка медиа-зоны. */}
       <div
         className={styles.productImage}
         data-category={product.categoryName ?? "other"}
@@ -204,7 +206,7 @@ const ProductCard = ({
               }
             />
           </span>
-          {/* Шеврон «открыть» — проявляется на hover/focus (шаг 4);
+          {/* Шеврон «открыть» — проявляется на hover/focus;
               в покое и на тач ничего не значит, поэтому aria-hidden. */}
           <span className={styles.cardChevron} aria-hidden="true">
             <svg
@@ -222,17 +224,22 @@ const ProductCard = ({
           </span>
         </button>
         {/* Бейджи остатка (шаг 2): только новости — янтарное «Осталось N»
-            при ≤ 3 и красное «Нет». Константного «В наличии» нет. */}
+            при ≤ 3 и красное «Нет». Константного «В наличии» нет.
+            Пары §2.3: tint-заливка + свой ink + кромка (обе темы). */}
         {lowStock && (
-          <span className={styles.stockBadgeLow}>Осталось {stock}</span>
+          <span className={`${styles.stockBadge} ${styles.stockBadgeLow}`}>
+            Осталось {stock}
+          </span>
         )}
         {outOfStock && (
-          <span className={styles.stockBadgeOut}>Нет в наличии</span>
+          <span className={`${styles.stockBadge} ${styles.stockBadgeOut}`}>
+            Нет в наличии
+          </span>
         )}
       </div>
 
       <div className={styles.productInfo}>
-        {/* Категория: точка + имя, капс 10px. */}
+        {/* Категория: точка + имя, label-роль 13/20 caps. */}
         <p className={styles.productCategory}>
           <span
             className={styles.categoryDot}
@@ -314,9 +321,10 @@ const ProductCard = ({
           </div>
         )}
 
-        {/* Футер (шаг 4): margin-top:auto прижимает цену к низу карточки
-            одинаково на всех карточках. Скидка — только на строке цены
-            ФОЦ (шаг 1): платина — зачёркнутая база + итог + «применён». */}
+        {/* Футер: margin-top:auto прижимает цену к низу карточки
+            одинаково на всех карточках. Цена — нейтральный ink-13 с
+            tabular-nums (§2.5: зелёный как цена запрещён); скидка —
+            только на строке цены ФОЦ (шаг 1). */}
         <div className={styles.productFooter}>
           <div className={styles.productPriceWrapper}>
             {focFinal != null ? (
@@ -541,95 +549,142 @@ const ShopPage = () => {
     });
   };
 
+  /* Живая строка результата фильтра (§7.2: счётчики — live region):
+     скринридер слышит, что выборка изменилась, даже если не видно сетку. */
+  const resultsLine =
+    visibleProducts.length === products.length
+      ? `Показано ${visibleProducts.length} ${pluralizeGoods(
+          visibleProducts.length,
+        )}`
+      : `Показано ${visibleProducts.length} ${pluralizeGoods(
+          visibleProducts.length,
+        )} из ${products.length}`;
+
   if (status === "loading") {
     return <ShopSkeleton count={3} />;
   }
 
   return (
-    <div className={styles.shopPage}>
-      {/* Заголовок страницы — общий концепт PageHead: «Магазин» +
-          краткое описание; в aside — баланс как отдельный объект
-          уровня страницы (на одном уровне с названием). */}
-      <PageHead
-        title="Магазин"
-        lead="Мерч клуба и услуги ФОЦ за заработанные баллы"
-        aside={
-          <BalancePlate
-            points={userPoints}
-            loading={profileLoading}
-            isAuthenticated={isAuthenticated}
-          />
-        }
-      />
+    // Класс-маркер page-shop: App.css через :has(.page-shop) выпускает
+    // страницу из контейнера (как page-home/page-levels), а сама
+    // .shopPage красит канву ground на всю ширину окна — banding §2.1:
+    // head/ground-полоса + panel-карточки. До этого витрина лежала на
+    // белом фоне — карточки «висели в воздухе» (жалоба владельца).
+    <div className={`${styles.shopPage} page-shop`}>
+      <div className={styles.shopContent}>
+        {/* Заголовок страницы — общий концепт PageHead: «Магазин» +
+            краткое описание; в aside — баланс как отдельный объект
+            уровня страницы (на одном уровне с названием). */}
+        <PageHead
+          title="Магазин"
+          lead="Мерч клуба и услуги ФОЦ за заработанные баллы"
+          aside={
+            <BalancePlate
+              points={userPoints}
+              loading={profileLoading}
+              isAuthenticated={isAuthenticated}
+            />
+          }
+        />
 
-      {/* Условный янтарный баннер из макета 2 (аудит §2). */}
-      {lowBalance && (
-        <div className={styles.lowBalanceBanner} role="status">
-          <span className={styles.lowBalanceText}>
-            Баллов не хватает даже на самый доступный товар — от{" "}
-            {formatPoints(cheapestAvailable)}
-          </span>
-          <Link to="/events" className={styles.lowBalanceCta}>
-            К афише мероприятий
-          </Link>
-        </div>
-      )}
+        {/* Условный янтарный баннер из макета 2 (аудит §2). */}
+        {lowBalance && (
+          <div className={styles.lowBalanceBanner} role="status">
+            <span className={styles.lowBalanceText}>
+              Баллов не хватает даже на самый доступный товар — от{" "}
+              {formatPoints(cheapestAvailable)}
+            </span>
+            <Link to="/events" className={styles.lowBalanceCta}>
+              К афише мероприятий
+            </Link>
+          </div>
+        )}
 
-      <div className={styles.shopContainer}>
         {status === "error" ? (
-          <div className={styles.shopError}>
-            <p>Не удалось загрузить товары</p>
-            <button onClick={loadProducts}>Повторить</button>
+          // §6.8: ошибка — панель danger-пары: что случилось + что
+          // делать + secondary «Повторить». Без хардкода синего.
+          <div className={styles.shopError} role="alert">
+            <p className={styles.stateTitle}>Не удалось загрузить товары</p>
+            <p className={styles.stateText}>
+              Проверьте подключение и повторите попытку
+            </p>
+            <button className={styles.stateRetry} onClick={loadProducts}>
+              Повторить
+            </button>
           </div>
         ) : products.length === 0 ? (
-          <div className={styles.shopEmpty}>Товары скоро появятся</div>
+          // §6.8: пусто — нейтральная well-панель, две строки.
+          <div className={styles.shopEmpty}>
+            <p className={styles.stateTitle}>Товары скоро появятся</p>
+            <p className={styles.stateText}>
+              Каталог клуба пополняется, баллы не сгорают — заходите позже
+            </p>
+          </div>
         ) : (
           <>
-            <div className={styles.filterBar} role="tablist">
-              {categories.map((c) => (
-                <button
-                  key={c.key}
-                  role="tab"
-                  aria-selected={activeCategory === c.key}
-                  className={`${styles.filterTab} ${
-                    activeCategory === c.key ? styles.filterTabActive : ""
-                  }`}
-                  onClick={() => setActiveCategory(c.key)}
-                >
-                  {/* Шаг 5: чипы фильтра несут те же цветовые точки, что и
-                      карточки, — фильтр и витрина читаются одной системой. */}
-                  {c.key !== "all" && (
-                    <span
-                      className={styles.filterDot}
-                      data-category={c.key}
-                      aria-hidden="true"
-                    />
-                  )}
-                  {c.label}
-                  <span className={styles.filterCount}>{c.count}</span>
-                </button>
-              ))}
-              {/* Слот сортировки (аудит P2): появляется при каталоге > 8
-                  позиций — сейчас порог не достигнут, растёт вместе с
-                  каталогом автоматически. */}
-              {visibleProducts.length > SORT_THRESHOLD && (
-                <label className={styles.sortSlot}>
-                  <span className={styles.sortLabel}>Сортировка</span>
-                  <select
-                    className={styles.sortSelect}
-                    value={sortMode}
-                    onChange={(e) => setSortMode(e.target.value)}
+            {/* Тулбар: группа фильтров + сортировка + live-счётчик.
+                Фильтры — radiogroup-паттерн «группа кнопок» c
+                aria-pressed (не tablist: у фильтров нет панелей,
+                §7.2 «tablist только с panel+aria-controls»). */}
+            <div className={styles.shopToolbar}>
+              <div
+                className={styles.filterGroup}
+                role="group"
+                aria-label="Категории товаров"
+              >
+                {categories.map((c) => (
+                  <button
+                    key={c.key}
+                    type="button"
+                    aria-pressed={activeCategory === c.key}
+                    className={`${styles.filterTab} ${
+                      activeCategory === c.key ? styles.filterTabActive : ""
+                    }`}
+                    onClick={() => setActiveCategory(c.key)}
                   >
-                    <option value="default">По умолчанию</option>
-                    <option value="cheap">Дешевле</option>
-                    <option value="expensive">Дороже</option>
-                  </select>
-                </label>
-              )}
+                    {/* Точки категорий — те же, что на карточках:
+                        фильтр и витрина читаются одной системой. */}
+                    {c.key !== "all" && (
+                      <span
+                        className={styles.filterDot}
+                        data-category={c.key}
+                        aria-hidden="true"
+                      />
+                    )}
+                    {c.label}
+                    <span className={styles.filterCount}>{c.count}</span>
+                  </button>
+                ))}
+                {/* Слот сортировки (аудит P2): появляется при каталоге > 8
+                    позиций — сейчас порог не достигнут, растёт вместе с
+                    каталогом автоматически. */}
+                {visibleProducts.length > SORT_THRESHOLD && (
+                  <label className={styles.sortSlot}>
+                    <span className={styles.sortVisuallyHidden}>
+                      Сортировка
+                    </span>
+                    <select
+                      className={styles.sortSelect}
+                      value={sortMode}
+                      onChange={(e) => setSortMode(e.target.value)}
+                    >
+                      <option value="default">По умолчанию</option>
+                      <option value="cheap">Дешевле</option>
+                      <option value="expensive">Дороже</option>
+                    </select>
+                  </label>
+                )}
+              </div>
+              <p className={styles.resultsCount} role="status">
+                {resultsLine}
+              </p>
             </div>
 
-            <div className={styles.productsGrid}>
-              {sortedProducts.map((product) => (
+            {/* key={activeCategory}: смена фильтра перемонтирует сетку —
+                новая выборка входит каскадом (§5: transform+opacity,
+                stagger 40ms, потолок 8 карточек; reduced-motion → fade). */}
+            <div className={styles.productsGrid} key={activeCategory}>
+              {sortedProducts.map((product, i) => (
                 <ProductCard
                   key={product.id}
                   product={product}
@@ -639,6 +694,7 @@ const ShopPage = () => {
                   onOpen={handleOpenProduct}
                   onQuickAdd={handleQuickAdd}
                   onOpenSizeTable={() => setSizeTableOpen(true)}
+                  style={{ "--i": i }}
                 />
               ))}
             </div>

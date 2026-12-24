@@ -54,64 +54,11 @@
   flex-wrap: wrap;
 }
 
-/* сегмент-контроль сортировки: Все / Полученные / Цели (поиска нет) */
-
-.filters {
-  display: inline-flex;
-  padding: 4px;
-  border-radius: var(--r-tight);
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-}
-
-.filterBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: var(--text-xs);
-  font-weight: 700;
-  border-radius: var(--r-tight);
-  cursor: pointer;
-  transition:
-    color var(--dur-short) var(--ease-out),
-    background-color var(--dur-short) var(--ease-out);
-}
-
-.filterBtn:hover {
-  color: var(--ink);
-}
-
-.filterBtnActive,
-.filterBtnActive:hover {
-  background: var(--navy);
-  color: var(--on-navy-ink);
-}
-
-/* счётчик сегмента: белёсый на navy */
-.filterCount {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 19px;
-  height: 17px;
-  padding: 0 6px;
-  border-radius: var(--r-pill);
-  background: rgba(11, 31, 51, 0.08);
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.filterBtnActive .filterCount {
-  background: rgba(255, 255, 255, 0.18);
-  color: var(--on-navy-ink);
-}
+/* Сегмент «Все / Полученные / Цели» — общий компонент SegmentedControl
+   (components/ui/SegmentedControl): трек-колодец, скользящий thumb,
+   счётчики. Локальных стилей фильтра здесь больше нет; заодно ушёл
+   легаси-алиас var(--navy) — компонент читает канонический --brand-fill
+   из tokens.css напрямую (§11.5). */
 
 /* ── годовой фильтр: учебный год («2026/27») ───────────────────────── */
 
@@ -718,15 +665,8 @@
     gap: 8px;
   }
 
-  .filters {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .filterBtn {
-    flex: 1 1 auto;
-    justify-content: center;
-  }
+  /* сам фильтр — SegmentedControl с block="mobile": трек растягивается,
+     сегменты делят ширину поровну */
 
   .yearPicker {
     justify-content: space-between;

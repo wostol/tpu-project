@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef, useMemo } from "react";
+﻿import React, { useState, useEffect, useMemo } from "react";
 import EventCard from "./EventCard";
 // Р3 (F-131, D1): новости в ленте мероприятий — секция НИЖЕ сетки событий.
 import NewsFeed from "./NewsFeed";
@@ -11,6 +11,9 @@ import "./EventsPage.css";
 import { EventsListSkeleton } from "../components/ui/Skeleton";
 // Общий концепт заголовка страницы: H1 + краткое описание (PageHead).
 import PageHead from "../components/layout/PageHead";
+// Общий сегмент-переключатель приложения (v4.1): одна геометрия
+// и одно движение для фильтров всех страниц.
+import SegmentedControl from "../components/ui/SegmentedControl";
 // Аудит A6: вместо сырого err.message — человекочитаемый словарь.
 import { friendlyError } from "../lib/apiErrors";
 
@@ -49,7 +52,6 @@ const EventsPage = () => {
   const [deferredQuery, setDeferredQuery] = useState("");
   const [sort, setSort] = useState("date-asc");
   const [view, setView] = useState(readStoredView);
-  const segRef = useRef(null);
 
   const events = useEvents();
   const isLoading = useEventLoading();
@@ -75,21 +77,8 @@ const EventsPage = () => {
     if (e.key === "Escape") setSearchQuery("");
   };
 
-  /* Аудит A5: стрелки ←/→ + Home/End, roving tabindex, фокус следует
-     за активным сегментом. */
-  const handleSegKeyDown = (e) => {
-    const keys = ["ArrowRight", "ArrowLeft", "Home", "End"];
-    if (!keys.includes(e.key)) return;
-    e.preventDefault();
-    let nextKey;
-    if (e.key === "Home") nextKey = TABS[0].key;
-    else if (e.key === "End") nextKey = TABS[TABS.length - 1].key;
-    else nextKey = activeTab === "upcoming" ? "past" : "upcoming";
-    setActiveTab(nextKey);
-    const idx = TABS.findIndex((t) => t.key === nextKey);
-    const btn = segRef.current?.querySelectorAll("[role='tab']")[idx];
-    btn?.focus();
-  };
+  /* Клавиатура сегмента (←/→/Home/End, roving tabindex, фокус за
+     активным табом) — внутри SegmentedControl (§7). */
 
   const splitByTab = (list) => {
     const now = new Date();
@@ -263,30 +252,20 @@ const EventsPage = () => {
       {/* Тулбар: сегмент-контроль с живыми счётчиками, поиск, сортировка
           и переключатель «Сетка / Список». */}
       <div className="events-toolbar">
-        <div
-          className="events-seg"
-          role="tablist"
-          aria-label="Фильтр мероприятий по времени"
-          ref={segRef}
-          onKeyDown={handleSegKeyDown}
-        >
-          {TABS.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.key}
-              tabIndex={activeTab === tab.key ? 0 : -1}
-              className="seg-btn"
-              id={`tab-${tab.key}`}
-              aria-controls={`events-panel-${tab.key}`}
-              onClick={() => setActiveTab(tab.key)}
-            >
-              {tab.label}
-              <span className="seg-count">{counts[tab.key]}</span>
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          variant="tabs"
+          label="Фильтр мероприятий по времени"
+          items={TABS.map((tab) => ({
+            key: tab.key,
+            label: tab.label,
+            count: counts[tab.key],
+            id: `tab-${tab.key}`,
+            ariaControls: `events-panel-${tab.key}`,
+          }))}
+          value={activeTab}
+          onChange={setActiveTab}
+          block="mobile"
+        />
 
         <div className="events-tools">
           <div className="events-search">

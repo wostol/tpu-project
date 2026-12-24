@@ -867,7 +867,8 @@ async function main(): Promise<void> {
     prisma.shopItem.create({
       data: {
         name: "Худи «Сибирские львы»",
-        description: "Тёплая толстовка с вышивкой логотипа",
+        description:
+          "Плотное худи с вышитым логотипом клуба. Начёс изнутри, карман-кенгуру, держит форму после стирки.",
         image: "/uploads/shop/hoodie.webp",
         price: 2600,
         points: 1500,
@@ -878,7 +879,7 @@ async function main(): Promise<void> {
       data: {
         name: "Футболка «Сибирские львы»",
         description:
-          "100% хлопок, унисекс. Цвет — чёрный или белый, размер выбирается при оформлении заказа",
+          "100 % хлопок, унисекс-крой. Чёрная или белая, размер выбирается при оформлении заказа. Стирка 30 °C.",
         image: "/uploads/shop/shirt.webp",
         price: 1900,
         points: 1100,
@@ -888,7 +889,8 @@ async function main(): Promise<void> {
     prisma.shopItem.create({
       data: {
         name: "Кепка с логотипом",
-        description: "Классическая кепка с вышивкой, размер регулируется",
+        description:
+          "Классическая кепка с вышитым логотипом львов. Регулируемый ремешок, посадка 54–60.",
         // Аудит ассетов: файл cap.webp на самом деле содержит ФОТО КРУЖКИ
         // (кепка «носила» чужую картинку). Фото кепки появится после
         // съёмки — до тех пор честный глиф (козырёк, вид сбоку).
@@ -901,7 +903,8 @@ async function main(): Promise<void> {
     prisma.shopItem.create({
       data: {
         name: "Кружка «Львы»",
-        description: "Фирменная кружка 350 мл",
+        description:
+          "Фирменная кружка 350 мл с гравировкой логотипа. Керамика — можно в микроволновку и посудомойку.",
         // Настоящее фото кружки лежит в исторически названном cap.webp
         // (файл проверен визуально) — отдаём его законному владельцу.
         image: "/uploads/shop/cap.webp",
@@ -913,7 +916,8 @@ async function main(): Promise<void> {
     prisma.shopItem.create({
       data: {
         name: "Бутылка спортивная",
-        description: "0.65 л, металл",
+        description:
+          "Бутылка 0,65 л из нержавеющей стали. Не потеет в рюкзаке, крышка с фиксатором от протечек.",
         image: "/uploads/shop/bottle.webp",
         price: 980,
         points: 650,
@@ -923,7 +927,8 @@ async function main(): Promise<void> {
     prisma.shopItem.create({
       data: {
         name: "Полотенце «Сибирские львы»",
-        description: "Спортивное полотенце 70×140 см",
+        description:
+          "Спортивное полотенце 70×140 см из микрофибры. Быстро сохнет и занимает мало места в сумке.",
         image: null, // фото появится после съёмки — SafeImage покажет заглушку
         price: 850,
         points: 500,
@@ -934,7 +939,8 @@ async function main(): Promise<void> {
     prisma.shopItem.create({
       data: {
         name: "Абонемент в бассейн (10 посещений)",
-        description: "Услуга физкультурно-оздоровительного центра",
+        description:
+          "10 посещений бассейна ФСЦ ТПУ. Действует 60 дней с активации, дорожка выбирается при записи.",
         image: "/uploads/shop/pool.webp",
         price: 1500,
         points: 150,
@@ -944,7 +950,8 @@ async function main(): Promise<void> {
     prisma.shopItem.create({
       data: {
         name: "Абонемент в тренажёрный зал (месяц)",
-        description: "Услуга физкультурно-оздоровительного центра",
+        description:
+          "Безлимитный месяц тренажёрного зала ФСЦ ТПУ. Отсчёт с первого посещения, вечерние часы включены.",
         image: "/uploads/shop/gym.webp",
         price: 2000,
         points: 200,
