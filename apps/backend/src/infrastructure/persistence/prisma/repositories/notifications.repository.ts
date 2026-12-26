@@ -7,6 +7,7 @@ import type {
   NotificationRow,
 } from "../../../../application/ports/repositories/notifications.repository.port";
 import type { Notification } from "@prisma/client";
+import { NotificationsStreamHub } from "../../../sse/notifications-stream.hub";
 
 /**
  * PrismaNotificationsRepository — реализация NotificationsRepositoryPort
@@ -18,15 +19,29 @@ import type { Notification } from "@prisma/client";
  *   • markAsRead/markAllAsRead пишут readAt = now (факт времени прочтения;
  *     isRead остаётся быстрым флагом бейджа);
  *   • create с dedupeKey идемпотентен: повторное уведомление об одном
- *     факте (P2) молча пропускается (UNIQUE-индекс, P2002 → no-op).
+ *     факте (P2) молча пропускается (UNIQUE-индекс, P2002 → null).
+ *
+ * LIVE-УВЕДОМЛЕНИЯ (SSE): create() — единственная точка, через которую
+ * проходят ВСЕ in-app уведомления (CQRS-обработчик доменных событий,
+ * очередь BullMQ, отчёты), поэтому пуш в открытые SSE-потоки делается
+ * именно здесь — сразу после коммита строки. Инвариант: use case'ы
+ * публикуют доменные события ПОСЛЕ выхода из транзакции UnitOfWork
+ * (см. create-order.use-case), значит к моменту emit строка уже
+ * закоммичена и «фантомных» пушей при откате транзакции не бывает.
+ * Дедуп-пропуск (null) НЕ транслируется — повторная публикация события
+ * не должна мигать бейджем у клиента.
  */
 @Injectable()
 export class PrismaNotificationsRepository implements NotificationsRepositoryPort {
-  constructor(@Inject(PrismaService) private readonly db: PrismaClientOrTx) {}
+  constructor(
+    @Inject(PrismaService) private readonly db: PrismaClientOrTx,
+    private readonly streamHub: NotificationsStreamHub,
+  ) {}
 
-  async create(data: CreateNotificationData): Promise<void> {
+  async create(data: CreateNotificationData): Promise<NotificationRow | null> {
+    let created: Notification;
     try {
-      await this.db.notification.create({
+      created = await this.db.notification.create({
         data: {
           userId: data.userId,
           title: data.title,
@@ -43,10 +58,15 @@ export class PrismaNotificationsRepository implements NotificationsRepositoryPor
         err instanceof Prisma.PrismaClientKnownRequestError &&
         err.code === "P2002"
       ) {
-        return;
+        return null;
       }
       throw err;
     }
+    const row = this.toRow(created);
+    // Строка закоммичена — теперь можно и в live-поток (см. комментарий
+    // класса). Пуш не бросает исключений наружу (изоляция в хабе).
+    this.streamHub.emit(row);
+    return row;
   }
 
   async findByUser(

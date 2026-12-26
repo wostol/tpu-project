@@ -42,9 +42,9 @@
   height: 20px;
   padding: 0 6px;
   border-radius: 99px;
-  background: rgba(11, 31, 51, 0.08);
+  background: var(--color-tint-brand-strong);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   margin-left: 6px;
@@ -68,7 +68,10 @@
   gap: 12px;
   padding: 12px 18px;
   border-bottom: 1px solid var(--hairline);
-  background: rgba(11, 31, 51, 0.02);
+  /* tint-brand — каноническая пара «поверхность + лёгкий бренд-отлив»
+     (§2.8.5): в тёмной теме хедер квитанции больше не сливается
+     с картой, как на старом хардкоде rgba(11,31,51,.02). */
+  background: var(--color-tint-brand);
 }
 .receiptNumber {
   display: inline-flex;
@@ -86,7 +89,9 @@
 .receiptHeaderAmount {
   font-size: 14px;
   font-weight: 800;
-  color: var(--danger);
+  /* Текстовая роль danger — danger-ink (7.32 на panel, §2.3), а не
+     заливка #d64545 (4.34 — под AA для 14px). */
+  color: var(--danger-ink);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.2px;
 }
@@ -109,7 +114,7 @@
   height: 100%;
   border-radius: var(--r-pill);
   overflow: hidden;
-  background: rgba(11, 31, 51, 0.06);
+  background: var(--surface-well);
   z-index: 2;
 }
 .coverStackImg {
@@ -187,111 +192,35 @@
   align-items: center;
   gap: 5px;
 }
-.receiptMetaIcon {
-  display: inline-flex;
-  color: var(--steel);
-}
+/* ── Степпер статуса: разметка и геометрия живут в общем компоненте
+      OrderStepper (общий со страницей заказа). Здесь — только наружные
+      отступы внутри квитанции. Локальная копия CSS-классов степпера
+      (statusStep*, 11px подписи, хардкод #28be46) удалена. ── */
 .statusStepper {
-  display: flex;
-  align-items: stretch;
-  gap: 0;
   padding: 10px 0 4px;
-  flex-wrap: wrap;
 }
-.statusStep {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding-right: 14px;
-  flex: 1;
-  min-width: 90px;
-  position: relative;
-}
-.statusStep:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  top: 8px;
-  left: 16px;
-  right: 0;
-  height: 2px;
-  background: var(--hairline-strong);
-}
-.statusStepDone:not(:last-child)::after {
-  background: var(--accent);
-}
-.statusStepDot {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--surface);
-  border: 2px solid var(--hairline-strong);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: transparent;
-  z-index: 1;
-}
-.statusStepDone .statusStepDot {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--navy-deep);
-}
-.statusStepCurrent .statusStepDot {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--navy-deep);
-}
-.statusStepCurrentReady .statusStepDot {
-  animation: readyPulse 2s ease-in-out infinite;
-}
-@keyframes readyPulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(40, 190, 70, 0.6);
-  }
-  50% {
-    box-shadow: 0 0 0 8px rgba(40, 190, 70, 0);
-  }
-}
-.statusStepLabel {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--muted);
-  letter-spacing: 0.2px;
-  line-height: 13px;
-}
-.statusStepDone .statusStepLabel,
-.statusStepCurrent .statusStepLabel {
-  color: var(--ink);
-}
-.statusStepPending .statusStepLabel {
-  color: var(--faint);
-}
+
 .pickupPoint {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: var(--r-pill);
-  background: rgba(18, 102, 179, 0.06);
-  border-left: 3px solid var(--steel);
+  border-radius: var(--r-control);
+  /* info-пара (§2.3/§2.8.3) вместо хардкода rgba(18,102,179,.06) и
+     акцентной полосы слева: одна заливка на поверхность (§1.1). */
+  background: var(--info-tint);
+  border: var(--rule-hair) solid
+    color-mix(in srgb, var(--info-fill) 35%, transparent);
   font-size: 12px;
   color: var(--muted);
   line-height: 16px;
 }
-.pickupPointIcon {
-  display: inline-flex;
-  color: var(--steel);
-  flex-shrink: 0;
-  margin-top: 1px;
-}
 .pickupPointLabel {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--steel);
+  color: var(--info-ink);
 }
 .pickupPointAddress {
   color: var(--ink);
@@ -302,10 +231,13 @@
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: var(--r-pill);
-  background: rgba(214, 69, 69, 0.06);
-  border-left: 3px solid var(--danger);
-  color: var(--danger);
+  border-radius: var(--r-control);
+  /* danger-пара: tint-фон + кант в цвет статуса + ink-текст (§2.3):
+     в тёмной теме текст — danger-ink #f2a3a3 (8.82), а не заливка. */
+  background: var(--danger-tint);
+  border: var(--rule-hair) solid
+    color-mix(in srgb, var(--danger-fill) 40%, transparent);
+  color: var(--danger-ink);
   font-size: 12px;
   font-weight: 700;
 }
@@ -325,15 +257,19 @@
   cursor: pointer;
   transition: background-color 200ms ease;
 }
-.historyRow:hover {
-  background: rgba(11, 31, 51, 0.02);
+@media (hover: hover) {
+  .historyRow:hover {
+    /* Каноническая hover-пара (§2.8.5): tint-brand вместо невидимого
+       в dark хардкода rgba(11,31,51,.02). */
+    background: var(--color-tint-brand);
+  }
 }
 .historyRowCover {
   width: 28px;
   height: 28px;
   border-radius: var(--r-tight);
   overflow: hidden;
-  background: rgba(11, 31, 51, 0.06);
+  background: var(--surface-well);
   filter: saturate(0.4);
   flex-shrink: 0;
 }
@@ -358,7 +294,7 @@
   text-overflow: ellipsis;
 }
 .historyRowDate {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--label);
   font-variant-numeric: tabular-nums;
 }
@@ -366,21 +302,23 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--muted);
 }
 .historyRowStatusClosed {
   color: var(--faint);
 }
+/* Текстовые роли статусов — ink-пары (§2.3/§2.8.3): заливочные
+   --info-fill/--success-fill в dark теряют контраст на panel. */
 .historyRowStatusReady {
-  color: var(--accent);
+  color: var(--success-ink);
 }
 .historyRowStatusWaiting {
-  color: var(--steel);
+  color: var(--info-ink);
 }
 .historyRowStatusCancelled {
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 .historyRowAmount {
   font-size: 13px;
@@ -389,10 +327,10 @@
   font-variant-numeric: tabular-nums;
 }
 .historyRowAmountNegative {
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 .historyRowAmountRefund {
-  color: var(--accent);
+  color: var(--success-ink);
 }
 .historyExpandIcon {
   display: inline-flex;
@@ -408,7 +346,7 @@
 .historyDetail {
   display: grid;
   grid-template-rows: 0fr;
-  background: rgba(11, 31, 51, 0.02);
+  background: var(--color-tint-brand);
   border-bottom: 1px solid var(--hairline);
   transition: grid-template-rows var(--dur-short, 200ms)
     var(--ease-out, ease-out);
@@ -464,9 +402,9 @@
   gap: 2px;
 }
 .historyDetailLabel {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--label);
 }
@@ -491,12 +429,11 @@
   letter-spacing: -0.1px;
 }
 .ordersEmptyText {
-  margin: 0;
+  max-width: 460px;
+  margin: 0 auto;
   font-size: 13px;
   color: var(--muted);
   line-height: 18px;
-  max-width: 460px;
-  margin: 0 auto;
 }
 .ordersEmptyCta {
   display: inline-flex;
@@ -505,8 +442,10 @@
   gap: 6px;
   padding: 10px 18px;
   border-radius: var(--r-pill);
+  /* Каноническая пара «зелёная заливка + accent-ink» (§2.3/§2.8.3):
+     light — navy на #28be46 (5.08), dark — #062b12 на #3fcb63 (7.29). */
   background: var(--accent);
-  color: var(--navy-deep);
+  color: var(--color-accent-ink);
   font-size: 13px;
   font-weight: 700;
   text-decoration: none;
@@ -552,29 +491,7 @@
     height: 88px;
     flex-shrink: 0;
   }
-  .statusStepper {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-  }
-  .statusStep {
-    flex-direction: row;
-    align-items: center;
-    padding: 6px 0;
-    min-width: 0;
-  }
-  .statusStep:not(:last-child) {
-    padding-bottom: 12px;
-  }
-  .statusStep:not(:last-child)::after {
-    top: 22px;
-    left: 8px;
-    width: 2px;
-    height: calc(100% - 22px);
-  }
-  .statusStepDot {
-    flex-shrink: 0;
-  }
+  /* Вертикальный степпер на телефоне — внутри OrderStepper. */
   .historyDetailInner {
     grid-template-columns: 1fr 1fr;
     padding: 10px 14px 12px 50px;
@@ -587,8 +504,9 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .statusStepCurrentReady .statusStepDot {
-    animation: none;
+  /* Пульс «Готов к выдаче» гасит сам OrderStepper. */
+  .ordersEmptyCta {
+    transition: none;
   }
 }
 
@@ -605,34 +523,19 @@
   gap: 14px;
 }
 
+/* Шиммер — общий примитив common.module.css на канонических токенах
+   §6.9 (paper ↔ paper-2, автофлип в dark): локальный градиент с
+   хардкодом rgba(11,31,51,…) в тёмной теме был невидим. */
 .skeleton {
-  display: block;
-  border-radius: var(--r-card, 12px);
-  background: linear-gradient(
-    100deg,
-    rgba(11, 31, 51, 0.06) 40%,
-    rgba(11, 31, 51, 0.12) 50%,
-    rgba(11, 31, 51, 0.06) 60%
-  );
-  background-size: 200% 100%;
-  animation: orderSkeletonWave 1.4s ease-in-out infinite;
+  composes: skeleton from "./common.module.css";
 }
 
 .skeletonOrderCard {
   height: 172px;
 }
 
-@keyframes orderSkeletonWave {
-  0%,
-  100% {
-    background-position: 100% 0;
-  }
-  50% {
-    background-position: 0 0;
-  }
-}
-
-/* F2: ошибка загрузки — честный стейт с повтором */
+/* F2: ошибка загрузки — честный стейт с повтором. Панель — danger-пара
+   §2.7 (tint + ink + кант), кнопка — канонический retryBtn из common. */
 .ordersError {
   display: flex;
   align-items: center;
@@ -641,66 +544,64 @@
   gap: 12px 18px;
   padding: 18px 20px;
   border-radius: var(--r-card, 12px);
-  background: var(--surface, #ffffff);
-  border: 1px solid rgba(214, 69, 69, 0.35);
+  background: var(--danger-tint);
+  border: var(--rule-hair) solid
+    color-mix(in srgb, var(--danger-fill) 35%, transparent);
 }
 
 .ordersErrorText {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.45;
-  color: var(--danger, #d64545);
+  color: var(--danger-ink);
 }
 
 .ordersErrorRetry {
+  composes: retryBtn from "./common.module.css";
+  min-height: 42px;
+}
+
+/* Отмена заказа из pending (D8) — D2 (§2.7): контурная
+   destructive-кнопка вне диалога; hover — tint-заливка, не
+   «белое на красном» (это D3, живёт только в ConfirmDialog). */
+.cancelBtn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 10px 16px;
-  min-height: 42px;
-  border: 1.5px solid var(--navy, #003465);
-  border-radius: 99px;
+  justify-content: center;
+  padding: 9px 16px;
+  min-height: 40px;
+  border: var(--rule-hair) solid var(--danger-fill);
+  border-radius: var(--radius-control, 6px);
   background: transparent;
-  color: var(--navy, #003465);
+  color: var(--danger-ink);
   font: inherit;
   font-size: 13px;
   font-weight: 700;
-  cursor: pointer;
-}
-
-.ordersErrorRetry:hover {
-  background: var(--navy, #003465);
-  color: #ffffff;
-}
-
-/* Отмена заказа из pending (D8) — кнопка в панели действий квитанции. */
-.cancelBtn {
-  padding: 9px 16px;
-  min-height: 40px;
-  border: 1px solid rgba(214, 69, 69, 0.4);
-  border-radius: 99px;
-  background: transparent;
-  color: var(--danger, #d64545);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 700;
+  letter-spacing: -0.01em;
   cursor: pointer;
   transition:
-    background-color 200ms ease,
-    color 200ms ease;
+    background-color var(--dur-short, 200ms) var(--ease-out, ease-out),
+    color var(--dur-short, 200ms) var(--ease-out, ease-out),
+    transform var(--dur-hover, 150ms) var(--ease-out, ease-out);
 }
 
-.cancelBtn:hover {
-  background: var(--danger, #d64545);
-  color: #ffffff;
+.cancelBtn:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) {
+  .cancelBtn:hover {
+    background: var(--danger-tint);
+  }
 }
 
 .cancelBtn:focus-visible {
-  outline: 2px solid var(--accent, #28be46);
-  outline-offset: 2px;
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
 }
 
-/* Причина отмены внутри диалога */
+/* Причина отмены внутри диалога — токены обеих тем (§6.4): раньше
+   поле было белым с тёмным текстом даже в тёмной теме. */
 .cancelDialogText {
   margin: 0 0 10px;
 }
@@ -708,39 +609,41 @@
 .cancelReasonLabel {
   display: block;
   margin: 4px 0 6px;
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 18px;
   font-weight: 700;
-  color: rgba(0, 29, 58, 0.74);
+  color: var(--ink-11);
 }
 
 .cancelReasonInput {
   width: 100%;
   box-sizing: border-box;
   padding: 10px 12px;
-  min-height: 42px;
-  border: 1px solid rgba(11, 31, 51, 0.22);
-  border-radius: 8px;
+  min-height: 44px;
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-control, 6px);
   font: inherit;
-  font-size: 13.5px;
-  color: #001d3a;
-  background: #ffffff;
+  /* 16px — touch-поле без iOS-зума (§6.4) */
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--ink-12);
+  background: var(--surface-raised);
+}
+
+.cancelReasonInput::placeholder {
+  color: var(--ink-9);
 }
 
 .cancelReasonInput:focus-visible {
-  outline: 2px solid #28be46;
-  outline-offset: 1px;
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
 }
 
 .cancelErrorText {
   margin: 8px 0 0;
-  font-size: 12.5px;
-  color: #d64545;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton {
-    animation: none;
-  }
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--danger-ink);
 }
 
 /* ═══ Новая БД: код получения (ready, вопрос 2 аудита) + панель действий ═══ */
@@ -755,35 +658,29 @@
   margin-top: 2px;
 }
 
-/* Код получения «из рук в руки»: акцентная плашка с крупными цифрами.
- * Приходит только в статусе ready; студент называет код на выдаче,
- * администратор сверяет его (POST /orders/:id/complete). */
+/* Код получения «из рук в руки» (ready): success-пара §2.3 — tint-фон
+ * + кант в цвет статуса вместо акцентной полосы слева; подпись — ink-роль
+ * статуса. Приходит только в ready; студент называет код на выдаче. */
 .pickupCode {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: var(--r-pill);
-  background: rgba(40, 190, 70, 0.08);
-  border-left: 3px solid var(--accent);
+  border-radius: var(--r-control);
+  background: var(--success-tint);
+  border: var(--rule-hair) solid
+    color-mix(in srgb, var(--success-fill) 40%, transparent);
   font-size: 12px;
   color: var(--muted);
   line-height: 16px;
 }
 
-.pickupCodeIcon {
-  display: inline-flex;
-  color: var(--accent);
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-
 .pickupCodeLabel {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--steel);
+  color: var(--success-ink);
 }
 
 .pickupCodeDigits {
@@ -796,7 +693,7 @@
 
 .pickupCodeHint {
   margin-left: 8px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 

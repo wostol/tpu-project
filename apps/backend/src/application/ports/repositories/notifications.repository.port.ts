@@ -38,7 +38,17 @@ export interface NotificationRow {
 }
 
 export interface NotificationsRepositoryPort {
-  create(data: CreateNotificationData): Promise<void>;
+  /**
+   * Создать уведомление. Возвращает СОЗДАННУЮ строку или null, когда
+   * запись молча пропущена по dedupeKey (P2: факт уже уведомлён).
+   *
+   * Почему не void: SSE-стрим (GET /notifications/stream) пушит строку
+   * в открытые соединения пользователя сразу после коммита — вызывающей
+   * стороне (и инфраструктуре) нужно знать, ЧТО записалось и записалось
+   * ли вообще. Дедуп-нулл не транслируется в поток: повторная публикация
+   * события не должна «мигать» бейджем у клиента.
+   */
+  create(data: CreateNotificationData): Promise<NotificationRow | null>;
   findByUser(userId: string, limit?: number): Promise<NotificationRow[]>;
   /**
    * Центр уведомлений (аудит профиля, P0): постраничная выдача полной

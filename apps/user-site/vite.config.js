@@ -66,6 +66,19 @@ function cspMetaPlugin() {
 function mockApiPlugin() {
   const mocksDir = path.resolve(__dirname, "src/mocks");
 
+  /* Mock-SSE (как реальный GET /api/notifications/stream на Nest-бэке):
+   * держим открытые соединения и умеем пушить в них уведомления —
+   * mock-режим разработки остаётся полноценным: бейдж/тост приходят
+   * без перезагрузки. События — ready / notification / ping (25с),
+   * как в NotificationsService.streamFor. */
+  const sseClients = new Set();
+  const sseSend = (res, event, payload) => {
+    res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
+  };
+  const broadcastNotification = (payload) => {
+    for (const res of sseClients) sseSend(res, "notification", payload);
+  };
+
   return {
     name: "mock-api",
     configureServer(server) {
@@ -80,6 +93,37 @@ function mockApiPlugin() {
 
         const readFile = (name) =>
           JSON.parse(fs.readFileSync(path.join(mocksDir, name), "utf-8"));
+        const readFileSafe = (name) => {
+          try {
+            return readFile(name);
+          } catch {
+            return [];
+          }
+        };
+
+        // SSE-стрим — отдельная ветка: без JSON-обработки, соединение
+        // живёт до закрытия вкладки.
+        if (pathname === "/api/notifications/stream") {
+          res.writeHead(200, {
+            "Content-Type": "text/event-stream",
+            "Cache-Control": "no-cache",
+            Connection: "keep-alive",
+          });
+          sseClients.add(res);
+          const all = readFileSafe("notifications.json");
+          sseSend(res, "ready", {
+            unread: all.filter((n) => !n.isRead).length,
+          });
+          const ping = setInterval(
+            () => sseSend(res, "ping", Date.now()),
+            25_000,
+          );
+          req.on("close", () => {
+            clearInterval(ping);
+            sseClients.delete(res);
+          });
+          return;
+        }
 
         let data = null;
         let status = 200;
@@ -293,6 +337,23 @@ function mockApiPlugin() {
                 totalPoints: 0,
                 createdAt: new Date().toISOString(),
               };
+              // Как реальный бэкенд: OrderStatusChanged (cart → pending)
+              // → CQRS-хендлер → уведомление → SSE-пуш в открытые потоки.
+              // Мок пушит то же самое, чтобы live-механика работала без
+              // Nest: бейдж/тост приезжают мгновенно после оформления.
+              broadcastNotification({
+                id: Date.now(),
+                userId: "mock",
+                title: "Статус заказа изменён",
+                message: "Заказ #1001: Корзина → Оформлен.",
+                isRead: false,
+                type: "info",
+                linkType: "order",
+                linkId: 1001,
+                readAt: null,
+                dedupeKey: `order:1001:pending:${Date.now()}`,
+                createdAt: new Date().toISOString(),
+              });
             } else if (segments[1] && /^\d+$/.test(segments[1])) {
               data = readFile("shop.json").find(
                 (p) => p.id === parseInt(segments[1], 10),

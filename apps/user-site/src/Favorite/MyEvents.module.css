@@ -1,12 +1,21 @@
-/* MyEvents.module.css — «Мои мероприятия» по референсу my_events_cards.html
- * (DESIGN.md v4.0). Токены: pages/tokens.css v4.0.
+/* MyEvents.module.css — «Мои мероприятия» на дизайн-системе v4.1.
+ * Токены: pages/tokens.css v4.1. Шапка страницы — общий компонент
+ * PageHead (components/layout/PageHead), табы — общий SegmentedControl
+ * (components/ui/SegmentedControl); их локальных стилей тут нет.
+ *
+ * Канва — banding §2.1 (паттерн ShopPage): маркер .page-myevents
+ * выпускает страницу из .container-page (App.css :has), .page красит
+ * ground на всю ширину окна, .pageContent держит метрики контейнера.
+ * Раньше страница красила --gradient-page внутри контейнера: на широких
+ * экранах виднелась «рамка» фона body, а на светлом градиенте карточки
+ * «висели» (panel на белом < 1.10).
  *
  * Карточка: панель panel + ring 0.5px ink-7 + crisp drop; ховер — гейт
- * §8/§5.1: ТОЛЬКО цвет (фон → бренд-тинт rgb(0 52 102 / .05), рамка
- * ink-7 → ink-8, заголовок → navy) и ТОЛЬКО под (hover:hover) и
- * (pointer:fine); переходы 150ms по --ease (cubic-bezier(.23,1,.32,1)),
- * анимируются только color/border-color/background-color — без
- * transition:all.
+ * §8/§5.1: ТОЛЬКО цвет (фон → --color-tint-brand — сам флипается в dark,
+ * рамка ink-7 → ink-8, заголовок → brand-ink) и ТОЛЬКО под
+ * (hover:hover) и (pointer:fine); переходы --dur-hover 150ms по
+ * --ease-out-quart, анимируются только color/border-color/
+ * background-color — без transition:all.
  */
 
 /* ── Каркас страницы ───────────────────────────────────────────────── */
@@ -16,11 +25,18 @@
   flex-direction: column;
   gap: 0;
   width: 100%;
-  padding: var(--space-xl, 40px) 0 var(--space-2xl, 64px);
-  background: var(
-    --gradient-page,
-    linear-gradient(180deg, #fbfcfb 0%, #e9eeeb 100%)
-  );
+  min-height: calc(100dvh - var(--header-h, 80px));
+  background: var(--surface-ground, #e9eeeb);
+}
+
+/* Внутренний контейнер = метрикам шапки: 1280px + те же гаттеры, что
+   у .container-page (адаптив ниже) — контент выровнен с шапкой. */
+.pageContent {
+  width: 100%;
+  max-width: var(--container-app, 1280px);
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding: var(--space-lg, 24px) var(--space-lg, 24px) var(--space-2xl, 64px);
 }
 
 .page :focus-visible {
@@ -45,30 +61,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Шапка страницы: H1 + описание + сводка сезона ──────────────────── */
-
-.pageHead {
-  margin-bottom: var(--space-lg, 24px);
-}
-
-.h1 {
-  margin: 0;
-  font-size: 24px;
-  line-height: 32px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--ink-13);
-}
-
-.lead {
-  margin: 4px 0 0;
-  font-size: 14px;
-  line-height: 21px;
-  color: var(--ink-11);
-}
+/* ── Meta-слот PageHead: сезонная сводка (live-строка) ──────────── */
 
 .seasonSummary {
-  margin: 10px 0 0;
+  margin: 0;
   font-size: 14px;
   line-height: 21px;
   color: var(--ink-11);
@@ -86,7 +82,8 @@
   color: var(--brand-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
-  transition: color 150ms var(--ease);
+  transition: color var(--dur-hover, 150ms)
+    var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
 }
 
 /* ── Полоса «Ближайшее участие» ────────────────────────────────────── */
@@ -132,7 +129,8 @@
 .nearestTitleLink {
   color: var(--ink-12);
   text-decoration: none;
-  transition: color 150ms var(--ease);
+  transition: color var(--dur-hover, 150ms)
+    var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
 }
 
 .nearestMeta {
@@ -168,52 +166,15 @@
   gap: 8px;
 }
 
-/* ── Табы-пилюли на well ───────────────────────────────────────────── */
-
-.tabs {
-  display: inline-flex;
+/* ── Сегмент «Активные / Прошедшие» — общий SegmentedControl ──────
+   (components/ui/SegmentedControl): трек-колодец, скользящий thumb,
+   счётчики, клавиатура и touch-цели — внутри компонента. Локально —
+   только ритм страницы: трек не растягивается на всю колонку
+   (align-self: flex-start; на ≤768px block="mobile" растянет сам)
+   и держит отступы над списком. */
+.segment {
   align-self: flex-start;
-  background: var(--surface-well);
-  border-radius: var(--radius-surface, 8px);
-  padding: 3px;
-  gap: 2px;
   margin: 8px 0 16px;
-}
-
-.tab {
-  border: 0;
-  background: transparent;
-  border-radius: var(--radius-surface, 8px);
-  padding: 8px 16px;
-  cursor: pointer;
-  font-size: 14px;
-  line-height: 21px;
-  font-weight: 700;
-  color: var(--ink-11);
-  transition:
-    color 150ms var(--ease),
-    background-color 150ms var(--ease);
-}
-
-.tab:focus-visible {
-  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.tabCount {
-  margin-left: 6px;
-  color: var(--ink-10);
-  font-variant-numeric: tabular-nums;
-}
-
-.tabActive {
-  background: var(--surface-panel);
-  color: var(--brand-ink);
-  box-shadow: var(--elevation-button);
-}
-
-.tabActive .tabCount {
-  color: var(--ink-11);
 }
 
 /* ── Фильтры: чипы + применённые + поиск ───────────────────────────── */
@@ -245,9 +206,12 @@
   color: var(--ink-11);
   cursor: pointer;
   transition:
-    color 150ms var(--ease),
-    background-color 150ms var(--ease),
-    border-color 150ms var(--ease);
+    color var(--dur-hover, 150ms)
+      var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1)),
+    background-color var(--dur-hover, 150ms)
+      var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1)),
+    border-color var(--dur-hover, 150ms)
+      var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
 }
 
 .chip:focus-visible {
@@ -282,7 +246,8 @@
   line-height: 20px;
   font-family: inherit;
   cursor: pointer;
-  transition: background-color 150ms var(--ease);
+  transition: background-color var(--dur-hover, 150ms)
+    var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
 }
 
 .appliedChip:focus-visible {
@@ -301,7 +266,8 @@
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 3px;
-  transition: color 150ms var(--ease);
+  transition: color var(--dur-hover, 150ms)
+    var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
 }
 
 .search {
@@ -319,7 +285,8 @@
   color: var(--ink-12);
   font: inherit;
   font-size: 14px;
-  transition: border-color 150ms var(--ease);
+  transition: border-color var(--dur-hover, 150ms)
+    var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
 }
 
 .searchInput:hover {
@@ -425,12 +392,14 @@
 @media (hover: hover) and (pointer: fine) {
   .card {
     transition:
-      background-color 150ms var(--ease),
-      border-color 150ms var(--ease);
+      background-color var(--dur-hover, 150ms)
+        var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1)),
+      border-color var(--dur-hover, 150ms)
+        var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
   }
 
   .card:hover {
-    background-color: rgb(0 52 102 / 0.05);
+    background-color: var(--color-tint-brand, rgba(0, 52, 102, 0.06));
     border-color: var(--ink-8);
   }
 
@@ -443,17 +412,21 @@
   }
 
   .titleLink {
-    transition: color 150ms var(--ease);
+    transition: color var(--dur-hover, 150ms)
+      var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
   }
 
   .swatch {
-    transition: border-color 150ms var(--ease);
+    transition: border-color var(--dur-hover, 150ms)
+      var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
   }
 }
 
 .cardAlert {
   background: var(--danger-tint);
-  border-color: var(--danger-edge, #eeb1b1);
+  /* Грань — danger-fill (сам флипается в dark), а не хардкод #eeb1b1:
+     тот светился ярко-розовым на тёмном danger-тинте #2c1717. */
+  border-color: var(--danger-fill, #d64545);
 }
 
 /* Дата-рейка: день/месяц/день-недели · время. */
@@ -587,7 +560,8 @@
 
 .teamLink {
   color: var(--brand-ink);
-  transition: color 150ms var(--ease);
+  transition: color var(--dur-hover, 150ms)
+    var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
 }
 
 .warnInline {
@@ -640,7 +614,8 @@
   color: var(--brand-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
-  transition: color 150ms var(--ease);
+  transition: color var(--dur-hover, 150ms)
+    var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
 }
 
 .bonus summary::-webkit-details-marker {
@@ -793,10 +768,14 @@
   text-decoration: none;
   white-space: nowrap;
   transition:
-    color 150ms var(--ease),
-    background-color 150ms var(--ease),
-    border-color 150ms var(--ease),
-    transform 150ms var(--ease);
+    color var(--dur-hover, 150ms)
+      var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1)),
+    background-color var(--dur-hover, 150ms)
+      var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1)),
+    border-color var(--dur-hover, 150ms)
+      var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1)),
+    transform var(--dur-hover, 150ms)
+      var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
 }
 
 .btn:focus-visible {
@@ -866,10 +845,6 @@
 
 /* ── Ховеры контролов — только цвет, только fine pointer (§8/§5.1) ─── */
 @media (hover: hover) and (pointer: fine) {
-  .tab:hover:not(.tabActive) {
-    color: var(--ink-12);
-  }
-
   .chip:hover {
     color: var(--ink-12);
     border-color: var(--ink-7);
@@ -909,7 +884,7 @@
 
   .btnDanger:hover:not(:disabled) {
     background: var(--danger-tint);
-    border-color: var(--danger-edge, #eeb1b1);
+    border-color: var(--danger-fill, #d64545);
   }
 
   .btnDangerSolid:hover:not(:disabled) {
@@ -1046,13 +1021,14 @@
   line-height: 21px;
   text-decoration: underline;
   text-underline-offset: 3px;
-  transition: color 150ms var(--ease);
+  transition: color var(--dur-hover, 150ms)
+    var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
 }
 
 /* ── Телефон (§9): 15px floor, 44pt цели, действия full-width ──────── */
 @media (max-width: 768px) {
-  .page {
-    padding: 20px 0 48px;
+  .pageContent {
+    padding: 20px var(--space-md, 16px) 48px;
   }
 
   .nearestActions {
@@ -1146,6 +1122,20 @@
   .cancelNote {
     font-size: 15px;
     line-height: 24px;
+  }
+}
+
+/* ── Планшет: гаттер 20px — как у .container-page и шапки (§4.1) ──── */
+@media (max-width: 1024px) and (min-width: 769px) {
+  .pageContent {
+    padding-inline: 20px;
+  }
+}
+
+/* ── Маленькие мобильные: гаттер 12px ─────────────────────────────── */
+@media (max-width: 480px) {
+  .pageContent {
+    padding-inline: var(--space-sm, 12px);
   }
 }
 

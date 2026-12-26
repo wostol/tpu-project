@@ -14,7 +14,10 @@ import { pluralizeRu } from "../lib/format";
 import { pluralizePoints } from "../lib/plural";
 import Dialog from "../components/ui/Dialog";
 import { showToast } from "../components/ui/Toast";
-import { useTabList } from "../lib/useTabList";
+// Дизайн-система v4.1: общая заголовочная полоса страницы и общий
+// сегмент-переключатель (DESIGN.md §5.0 — одинаковые жесты во всех углах).
+import PageHead from "../components/layout/PageHead";
+import SegmentedControl from "../components/ui/SegmentedControl";
 import { seasonOfDate } from "../Profile/tabs/trophySeasons";
 import MyEventRow from "./MyEventRow";
 import {
@@ -30,12 +33,14 @@ import {
 import styles from "./MyEvents.module.css";
 
 /**
- * «Мои мероприятия» по референсу my_events_cards.html (DESIGN v4.0).
+ * «Мои мероприятия» на компонентах дизайн-системы (DESIGN v4.1).
  *
- * Структура: заголовок страницы (H1 24/32 + короткое описание + сводка
- * сезона) → полоса «Ближайшее участие» → табы-пилюли «Активные N /
- * Прошедшие N» → лёгкая панель фильтров (чипы + применённые + поиск) →
- * список карточек (дата-рейка + свотч + тело + статус/действия).
+ * Структура: заголовок страницы — общий PageHead (H1 40/44 → 28/36 +
+ * lead + сводка сезона в meta-слоте) → полоса «Ближайшее участие» →
+ * сегмент-переключатель «Активные N / Прошедшие N» — общий
+ * SegmentedControl (variant="tabs", скользящий thumb, §7.2) → лёгкая
+ * панель фильтров (чипы + применённые + поиск) → список карточек
+ * (дата-рейка + свотч + тело + статус/действия).
  * Прошедшие группируются по сезонам: свёрнутый сезон — кнопка
  * «Показать сезон · N · +X баллов», раскрытый — 3 карточки и «Показать
  * ещё». Активные: основной список + группа «Отменённые записи» внизу.
@@ -583,7 +588,9 @@ function MyEvents() {
     [refreshQuiet],
   );
 
-  /* ── Табы (WAI-ARIA Tabs, хук общий с афишей/профилем) ───────────── */
+  /* ── Табы: общий SegmentedControl (variant="tabs", §7.2) ────────────
+     Клавиатура (←/→/Home/End, roving tabindex) — внутри компонента;
+     смена вкладки пишет ?tab= в URL (состояние в адресе, §5.4). */
   const activateTab = useCallback(
     (key) => {
       setSearchParams(
@@ -598,13 +605,6 @@ function MyEvents() {
     },
     [setSearchParams],
   );
-
-  const tabs = useTabList({
-    keys: TABS.map((t) => t.key),
-    activeKey: tab,
-    onActivate: activateTab,
-    label: "Списки моих мероприятий",
-  });
 
   /* ── Рендер состояний (§11) ──────────────────────────────────────── */
   const showSkeleton = data.loading && data.cards.length === 0;
@@ -775,6 +775,63 @@ function MyEvents() {
     );
   };
 
+  /* Содержимое активной панели: скелетон → ошибка → пустые → список.
+     Рендерится только в активный tabpanel; скрытая панель — hidden. */
+  const renderPanelContent = () => (
+    <>
+      {showSkeleton && (
+        <ul className={styles.list} aria-hidden="true">
+          {[...Array(3)].map((_, i) => (
+            <li key={i} className={styles.skelCard} />
+          ))}
+        </ul>
+      )}
+
+      {!showSkeleton && data.error && (
+        <div className={styles.statePanel}>
+          <h3 className={styles.stateTitle}>Ошибка загрузки</h3>
+          <p className={styles.stateText}>{data.error}</p>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.btnSecondary}`}
+            onClick={() => load()}
+          >
+            Повторить
+          </button>
+        </div>
+      )}
+
+      {/* Пустая вкладка: нет данных ИЛИ нет строк без фильтров — обычное
+          пустое состояние (не «Ничего не найдено» — сбрасывать нечего). */}
+      {!showSkeleton && !data.error && !hasAny && renderTabEmpty()}
+      {!showSkeleton &&
+        !data.error &&
+        hasAny &&
+        filtered.length === 0 &&
+        !hasFilters &&
+        renderTabEmpty()}
+
+      {/* Пусто ИЗ-ЗА ФИЛЬТРОВ — «Ничего не найдено» + сброс. */}
+      {!showSkeleton && !data.error && emptyFiltered && hasFilters && (
+        <div className={styles.statePanel}>
+          <h3 className={styles.stateTitle}>Ничего не найдено</h3>
+          <p className={styles.stateText}>
+            Ни одно мероприятие не подходит под выбранные фильтры.
+          </p>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.btnSecondary}`}
+            onClick={resetFilters}
+          >
+            Сбросить фильтры
+          </button>
+        </div>
+      )}
+
+      {!showSkeleton && !data.error && hasAny && !emptyFiltered && renderList()}
+    </>
+  );
+
   /* ── Рендер ───────────────────────────────────────────────────────── */
   const confirmCard = confirmState?.card;
   const confirmMode = confirmState?.mode;
@@ -782,477 +839,450 @@ function MyEvents() {
   const nearestStart = nearest ? new Date(nearest.card.event.startDate) : null;
 
   return (
-    <section className={styles.page} aria-labelledby={h1Id}>
-      <div className={styles.pageHead}>
-        <h1 className={styles.h1} id={h1Id}>
-          Мои мероприятия
-        </h1>
-        <p className={styles.lead}>Ваши записи, команды и история участия</p>
-        {seasonSummary && (
-          <p className={styles.seasonSummary}>
-            {`${seasonSummary.title}: ${sr(seasonSummary.starts)} ${pluralizeRu(
-              seasonSummary.starts,
-              "старт",
-              "старта",
-              "стартов",
-            )}`}
-            {seasonSummary.points != null &&
-              ` · +${sr(seasonSummary.points)} ${pluralizePoints(seasonSummary.points)}`}
-            {" · "}
-            <Link to="/profile?tab=points" className={styles.inlineLink}>
-              история баллов
-            </Link>
-          </p>
-        )}
-      </div>
-
-      {/* Live-регион счётчиков (§9): полный контекстный текст. */}
-      <span role="status" aria-live="polite" className={styles.srOnly}>
-        {`В списке ${sr(counts.active)} активных и ${sr(counts.past)} прошедших мероприятий`}
-      </span>
-
-      {/* Полоса «Ближайшее участие» — только при активной записи (§5.2). */}
-      {nearest && (
-        <section className={styles.nearest} aria-labelledby={nearestId}>
-          <div className={styles.nearestCard}>
-            <div className={styles.nearestMain}>
-              <p className={styles.nearestLabel} id={nearestId}>
-                Ближайшее участие
+    <section className={`${styles.page} page-myevents`} aria-labelledby={h1Id}>
+      {/* Канва banding §2.1 (паттерн ShopPage): маркер page-myevents
+          выпускает страницу из .container-page (App.css :has), .page
+          красит ground на всю ширину окна, .pageContent держит метрики
+          контейнера шапки. PageHead — открытая полоса на этой канве. */}
+      <div className={styles.pageContent}>
+        {/* Заголовок страницы — общий PageHead (DESIGN v4.0): H1 40/44
+            (28/36 на телефоне), lead, hairline снизу. Сводка сезона —
+            live-строка с tabular-nums — в meta-слоте полосы. */}
+        <PageHead
+          title="Мои мероприятия"
+          lead="Ваши записи, команды и история участия"
+          meta={
+            seasonSummary ? (
+              <p className={styles.seasonSummary}>
+                {`${seasonSummary.title}: ${sr(seasonSummary.starts)} ${pluralizeRu(
+                  seasonSummary.starts,
+                  "старт",
+                  "старта",
+                  "стартов",
+                )}`}
+                {seasonSummary.points != null &&
+                  ` · +${sr(seasonSummary.points)} ${pluralizePoints(seasonSummary.points)}`}
+                {" · "}
+                <Link to="/profile?tab=points" className={styles.inlineLink}>
+                  история баллов
+                </Link>
               </p>
-              <h2 className={styles.nearestTitle}>
+            ) : null
+          }
+          id={h1Id}
+        />
+
+        {/* Live-регион счётчиков (§9): полный контекстный текст. */}
+        <span role="status" aria-live="polite" className={styles.srOnly}>
+          {`В списке ${sr(counts.active)} активных и ${sr(counts.past)} прошедших мероприятий`}
+        </span>
+
+        {/* Полоса «Ближайшее участие» — только при активной записи (§5.2). */}
+        {nearest && (
+          <section className={styles.nearest} aria-labelledby={nearestId}>
+            <div className={styles.nearestCard}>
+              <div className={styles.nearestMain}>
+                <p className={styles.nearestLabel} id={nearestId}>
+                  Ближайшее участие
+                </p>
+                <h2 className={styles.nearestTitle}>
+                  <Link
+                    to={`/event/${nearest.card.eventId}`}
+                    className={styles.nearestTitleLink}
+                  >
+                    {nearest.card.event.title}
+                  </Link>
+                </h2>
+                <p className={styles.nearestMeta}>
+                  {nearestStart.toLocaleDateString("ru-RU", {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                  })}
+                  {", "}
+                  {nearestStart.toLocaleTimeString("ru-RU", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                  {" · "}
+                  {nearest.card.event.location}
+                </p>
+              </div>
+              <div className={styles.nearestRight}>
+                <p className={styles.nearestCount}>
+                  {countDownText(+nearestStart)}
+                </p>
+                <p className={styles.nearestRole}>
+                  {nearest.card.registration?.registrationType === "fan"
+                    ? "Болельщик"
+                    : "Участник"}
+                  {nearest.card.team?.name
+                    ? ` · команда «${nearest.card.team.name}»`
+                    : nearest.d.state === CARD_STATES.TEAM_PENDING
+                      ? " · заявка на рассмотрении"
+                      : ""}
+                </p>
+              </div>
+              <div className={styles.nearestActions}>
                 <Link
                   to={`/event/${nearest.card.eventId}`}
-                  className={styles.nearestTitleLink}
+                  className={`${styles.btn} ${styles.btnSecondary}`}
                 >
-                  {nearest.card.event.title}
+                  Подробности
                 </Link>
-              </h2>
-              <p className={styles.nearestMeta}>
-                {nearestStart.toLocaleDateString("ru-RU", {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                })}
-                {", "}
-                {nearestStart.toLocaleTimeString("ru-RU", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-                {" · "}
-                {nearest.card.event.location}
-              </p>
+                {nearest.d.canCancel && (
+                  <button
+                    type="button"
+                    className={`${styles.btn} ${styles.btnDanger}`}
+                    disabled={busyEventId === nearest.card.eventId}
+                    onClick={() => onUnsubscribe(nearest.card)}
+                  >
+                    Отписаться
+                  </button>
+                )}
+              </div>
             </div>
-            <div className={styles.nearestRight}>
-              <p className={styles.nearestCount}>
-                {countDownText(+nearestStart)}
-              </p>
-              <p className={styles.nearestRole}>
-                {nearest.card.registration?.registrationType === "fan"
-                  ? "Болельщик"
-                  : "Участник"}
-                {nearest.card.team?.name
-                  ? ` · команда «${nearest.card.team.name}»`
-                  : nearest.d.state === CARD_STATES.TEAM_PENDING
-                    ? " · заявка на рассмотрении"
-                    : ""}
-              </p>
-            </div>
-            <div className={styles.nearestActions}>
-              <Link
-                to={`/event/${nearest.card.eventId}`}
-                className={`${styles.btn} ${styles.btnSecondary}`}
+          </section>
+        )}
+
+        {/* Табы — общий SegmentedControl (variant="tabs", §7.2): трек-
+            колодец, скользящий thumb, счётчики, ←/→/Home/End и roving
+            tabindex — всё внутри компонента. block="mobile" растягивает
+            трек на всю ширину телефона (как на афише). */}
+        <SegmentedControl
+          variant="tabs"
+          label="Списки моих мероприятий"
+          items={TABS.map((t) => ({
+            key: t.key,
+            label: t.label,
+            count: counts[t.key],
+            id: `my-events-tab-${t.key}`,
+            ariaControls: `my-events-panel-${t.key}`,
+          }))}
+          value={tab}
+          onChange={activateTab}
+          block="mobile"
+          className={styles.segment}
+        />
+
+        {/* Лёгкая панель фильтров (§5.4) — только когда есть данные */}
+        {hasAny && !showSkeleton && (
+          <div className={styles.filters}>
+            {sportOptions.length > 0 && (
+              <>
+                <span className={styles.filtersLabel}>Вид спорта:</span>
+                {sportOptions.map((s) => (
+                  <button
+                    key={s.code}
+                    type="button"
+                    className={`${styles.chip} ${sport === s.code ? styles.chipOn : ""}`}
+                    aria-pressed={sport === s.code}
+                    onClick={() =>
+                      setParam("sport", sport === s.code ? null : s.code)
+                    }
+                  >
+                    {s.name}
+                  </button>
+                ))}
+              </>
+            )}
+            <span className={styles.filtersLabel}>Роль:</span>
+            {ROLES.map((r) => (
+              <button
+                key={r.key}
+                type="button"
+                className={`${styles.chip} ${role === r.key ? styles.chipOn : ""}`}
+                aria-pressed={role === r.key}
+                onClick={() => setParam("role", role === r.key ? null : r.key)}
               >
-                Подробности
-              </Link>
-              {nearest.d.canCancel && (
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.btnDanger}`}
-                  disabled={busyEventId === nearest.card.eventId}
-                  onClick={() => onUnsubscribe(nearest.card)}
-                >
-                  Отписаться
-                </button>
-              )}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Табы со счётчиками (tabular-nums); клик + стрелки клавиатуры
-          (хук даёт roving tabindex/стрелки, клик — здесь: без него
-          активация мышью не работала). */}
-      <div {...tabs.tablistProps} className={styles.tabs}>
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            {...tabs.tabProps(t.key)}
-            className={`${styles.tab}${tab === t.key ? ` ${styles.tabActive}` : ""}`}
-            onClick={() => activateTab(t.key)}
-          >
-            {t.label}
-            <span className={styles.tabCount}>{sr(counts[t.key])}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* Лёгкая панель фильтров (§5.4) — только когда есть данные */}
-      {hasAny && !showSkeleton && (
-        <div className={styles.filters}>
-          {sportOptions.length > 0 && (
-            <>
-              <span className={styles.filtersLabel}>Вид спорта:</span>
-              {sportOptions.map((s) => (
-                <button
-                  key={s.code}
-                  type="button"
-                  className={`${styles.chip} ${sport === s.code ? styles.chipOn : ""}`}
-                  aria-pressed={sport === s.code}
-                  onClick={() =>
-                    setParam("sport", sport === s.code ? null : s.code)
-                  }
-                >
-                  {s.name}
-                </button>
-              ))}
-            </>
-          )}
-          <span className={styles.filtersLabel}>Роль:</span>
-          {ROLES.map((r) => (
-            <button
-              key={r.key}
-              type="button"
-              className={`${styles.chip} ${role === r.key ? styles.chipOn : ""}`}
-              aria-pressed={role === r.key}
-              onClick={() => setParam("role", role === r.key ? null : r.key)}
-            >
-              {r.label}
-            </button>
-          ))}
-          {tab === "past" && (
-            <>
-              <span className={styles.filtersLabel}>Результат:</span>
-              {RESULTS.map((r) => (
-                <button
-                  key={r.key}
-                  type="button"
-                  className={`${styles.chip} ${result === r.key ? styles.chipOn : ""}`}
-                  aria-pressed={result === r.key}
-                  onClick={() =>
-                    setParam("result", result === r.key ? null : r.key)
-                  }
-                >
-                  {r.label}
-                </button>
-              ))}
-            </>
-          )}
-          {tab === "past" && seasonOptions.length > 0 && (
-            <>
-              <span className={styles.filtersLabel}>Сезон:</span>
-              {seasonOptions.map((s) => (
-                <button
-                  key={s.key}
-                  type="button"
-                  className={`${styles.chip} ${season === s.key ? styles.chipOn : ""}`}
-                  aria-pressed={season === s.key}
-                  onClick={() =>
-                    setParam("season", season === s.key ? null : s.key)
-                  }
-                >
-                  {s.title}
-                </button>
-              ))}
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Применённые фильтры — чипы с крестиком + «Сбросить» (§5.4) */}
-      {hasAny && !showSkeleton && hasFilters && (
-        <div className={styles.applied} aria-label="Применённые фильтры">
-          {sport && (
-            <button
-              type="button"
-              className={styles.appliedChip}
-              aria-label={`Сбросить фильтр: вид спорта — ${sportOptions.find((s) => s.code === sport)?.name ?? sport}`}
-              onClick={() => setParam("sport", null)}
-            >
-              {sportOptions.find((s) => s.code === sport)?.name ?? sport}
-              <span aria-hidden="true">×</span>
-            </button>
-          )}
-          {role && (
-            <button
-              type="button"
-              className={styles.appliedChip}
-              aria-label={`Сбросить фильтр: роль — ${ROLES.find((r) => r.key === role)?.label}`}
-              onClick={() => setParam("role", null)}
-            >
-              {ROLES.find((r) => r.key === role)?.label}
-              <span aria-hidden="true">×</span>
-            </button>
-          )}
-          {result && (
-            <button
-              type="button"
-              className={styles.appliedChip}
-              aria-label={`Сбросить фильтр: результат — ${RESULTS.find((r) => r.key === result)?.label}`}
-              onClick={() => setParam("result", null)}
-            >
-              {RESULTS.find((r) => r.key === result)?.label}
-              <span aria-hidden="true">×</span>
-            </button>
-          )}
-          {season && (
-            <button
-              type="button"
-              className={styles.appliedChip}
-              aria-label={`Сбросить фильтр: сезон — ${seasonOptions.find((s) => s.key === season)?.title ?? season}`}
-              onClick={() => setParam("season", null)}
-            >
-              {seasonOptions.find((s) => s.key === season)?.title ?? season}
-              <span aria-hidden="true">×</span>
-            </button>
-          )}
-          {q && (
-            <button
-              type="button"
-              className={styles.appliedChip}
-              aria-label={`Сбросить поиск: ${q}`}
-              onClick={() => {
-                setQuery("");
-                setParam("q", null);
-              }}
-            >
-              «{q}»<span aria-hidden="true">×</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className={styles.appliedReset}
-            onClick={resetFilters}
-          >
-            Сбросить
-          </button>
-        </div>
-      )}
-
-      {/* Поиск — только при длинном списке (>10 карточек, §5.4) */}
-      {hasAny && !showSkeleton && tabRows.length > 10 && (
-        <div className={styles.search}>
-          <label className={styles.srOnly} htmlFor="my-events-q">
-            Поиск по названию
-          </label>
-          <input
-            id="my-events-q"
-            type="search"
-            className={styles.searchInput}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Поиск по названию, например «баскетбол»"
-            autoComplete="off"
-          />
-        </div>
-      )}
-
-      {/* Панель списка */}
-      <div {...tabs.tabpanelProps(tab)} className={styles.panel} ref={listRef}>
-        {showSkeleton && (
-          <ul className={styles.list} aria-hidden="true">
-            {[...Array(3)].map((_, i) => (
-              <li key={i} className={styles.skelCard} />
+                {r.label}
+              </button>
             ))}
-          </ul>
-        )}
-
-        {!showSkeleton && data.error && (
-          <div className={styles.statePanel}>
-            <h3 className={styles.stateTitle}>Ошибка загрузки</h3>
-            <p className={styles.stateText}>{data.error}</p>
-            <button
-              type="button"
-              className={`${styles.btn} ${styles.btnSecondary}`}
-              onClick={() => load()}
-            >
-              Повторить
-            </button>
+            {tab === "past" && (
+              <>
+                <span className={styles.filtersLabel}>Результат:</span>
+                {RESULTS.map((r) => (
+                  <button
+                    key={r.key}
+                    type="button"
+                    className={`${styles.chip} ${result === r.key ? styles.chipOn : ""}`}
+                    aria-pressed={result === r.key}
+                    onClick={() =>
+                      setParam("result", result === r.key ? null : r.key)
+                    }
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </>
+            )}
+            {tab === "past" && seasonOptions.length > 0 && (
+              <>
+                <span className={styles.filtersLabel}>Сезон:</span>
+                {seasonOptions.map((s) => (
+                  <button
+                    key={s.key}
+                    type="button"
+                    className={`${styles.chip} ${season === s.key ? styles.chipOn : ""}`}
+                    aria-pressed={season === s.key}
+                    onClick={() =>
+                      setParam("season", season === s.key ? null : s.key)
+                    }
+                  >
+                    {s.title}
+                  </button>
+                ))}
+              </>
+            )}
           </div>
         )}
 
-        {/* Пустая вкладка: нет данных ИЛИ нет строк без фильтров — обычное
-            пустое состояние (не «Ничего не найдено» — сбрасывать нечего). */}
-        {!showSkeleton && !data.error && !hasAny && renderTabEmpty()}
-        {!showSkeleton &&
-          !data.error &&
-          hasAny &&
-          filtered.length === 0 &&
-          !hasFilters &&
-          renderTabEmpty()}
-
-        {/* Пусто ИЗ-ЗА ФИЛЬТРОВ — «Ничего не найдено» + сброс. */}
-        {!showSkeleton && !data.error && emptyFiltered && hasFilters && (
-          <div className={styles.statePanel}>
-            <h3 className={styles.stateTitle}>Ничего не найдено</h3>
-            <p className={styles.stateText}>
-              Ни одно мероприятие не подходит под выбранные фильтры.
-            </p>
-            <button
-              type="button"
-              className={`${styles.btn} ${styles.btnSecondary}`}
-              onClick={resetFilters}
-            >
-              Сбросить фильтры
-            </button>
-          </div>
-        )}
-
-        {!showSkeleton &&
-          !data.error &&
-          hasAny &&
-          !emptyFiltered &&
-          renderList()}
-      </div>
-
-      {/* Confirm «дорогой» отписки (§7): участники команд / последние места. */}
-      <Dialog
-        isOpen={Boolean(confirmState)}
-        onClose={() => {
-          setConfirmState(null);
-          setConfirmError(null);
-        }}
-        title="Отписаться"
-        size="confirm"
-      >
-        {confirmCard && (
-          <div className={styles.confirmBody}>
-            {confirmMode === "seats" && (
-              <p className={styles.confirmText}>
-                На «{confirmCard.event.title}» осталось мало мест — после
-                отписки ваше место{" "}
-                <b className={styles.strong}>может быть занято</b>, вернуть
-                запись не получится.
-              </p>
-            )}
-            {confirmMode === "team" && (
-              <p className={styles.confirmText}>
-                Отписка от «{confirmCard.event.title}» выводит вас и из состава
-                команды «{confirmCard.team?.name}». Вернуться можно будет только
-                через новую заявку.
-              </p>
-            )}
-            <p className={styles.confirmHint}>
-              Причина не обязательна, но помогает организаторам:
-            </p>
-            <div
-              role="group"
-              aria-label="Причина отмены"
-              className={styles.reasons}
-            >
-              {CANCEL_REASONS.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={`${styles.chip} ${styles.reasonChip} ${confirmState?.reason === r ? styles.chipOn : ""}`}
-                  aria-pressed={confirmState?.reason === r}
-                  onClick={() =>
-                    setConfirmState((s) =>
-                      s ? { ...s, reason: s.reason === r ? null : r } : s,
-                    )
-                  }
-                >
-                  {r}
-                </button>
-              ))}
-            </div>
-            {confirmError && (
-              <p className={styles.confirmError} role="alert">
-                {confirmError}
-              </p>
-            )}
-            <div className={styles.confirmActions}>
+        {/* Применённые фильтры — чипы с крестиком + «Сбросить» (§5.4) */}
+        {hasAny && !showSkeleton && hasFilters && (
+          <div className={styles.applied} aria-label="Применённые фильтры">
+            {sport && (
               <button
                 type="button"
-                data-autofocus=""
-                className={`${styles.btn} ${styles.btnSecondary}`}
+                className={styles.appliedChip}
+                aria-label={`Сбросить фильтр: вид спорта — ${sportOptions.find((s) => s.code === sport)?.name ?? sport}`}
+                onClick={() => setParam("sport", null)}
+              >
+                {sportOptions.find((s) => s.code === sport)?.name ?? sport}
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+            {role && (
+              <button
+                type="button"
+                className={styles.appliedChip}
+                aria-label={`Сбросить фильтр: роль — ${ROLES.find((r) => r.key === role)?.label}`}
+                onClick={() => setParam("role", null)}
+              >
+                {ROLES.find((r) => r.key === role)?.label}
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+            {result && (
+              <button
+                type="button"
+                className={styles.appliedChip}
+                aria-label={`Сбросить фильтр: результат — ${RESULTS.find((r) => r.key === result)?.label}`}
+                onClick={() => setParam("result", null)}
+              >
+                {RESULTS.find((r) => r.key === result)?.label}
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+            {season && (
+              <button
+                type="button"
+                className={styles.appliedChip}
+                aria-label={`Сбросить фильтр: сезон — ${seasonOptions.find((s) => s.key === season)?.title ?? season}`}
+                onClick={() => setParam("season", null)}
+              >
+                {seasonOptions.find((s) => s.key === season)?.title ?? season}
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+            {q && (
+              <button
+                type="button"
+                className={styles.appliedChip}
+                aria-label={`Сбросить поиск: ${q}`}
                 onClick={() => {
-                  setConfirmState(null);
-                  setConfirmError(null);
+                  setQuery("");
+                  setParam("q", null);
                 }}
               >
-                Отмена
+                «{q}»<span aria-hidden="true">×</span>
               </button>
-              <button
-                type="button"
-                className={`${styles.btn} ${styles.btnDangerSolid}`}
-                disabled={busyEventId === confirmCard.eventId}
-                onClick={onConfirmUnsubscribe}
-              >
-                {busyEventId === confirmCard.eventId && (
-                  <span className={styles.spinner} aria-hidden="true" />
-                )}
-                Отписаться
-              </button>
-            </div>
+            )}
+            <button
+              type="button"
+              className={styles.appliedReset}
+              onClick={resetFilters}
+            >
+              Сбросить
+            </button>
           </div>
         )}
-      </Dialog>
 
-      {/* Капитан не может молча отписаться (§7): диалог + организатор. */}
-      <Dialog
-        isOpen={Boolean(captainCard)}
-        onClose={() => setCaptainCard(null)}
-        title="Команда останется без капитана"
-        size="confirm"
-      >
-        {captainCard && (
-          <div className={styles.confirmBody}>
-            <p className={styles.confirmText}>
-              {`Вы капитан команды «${captainCard.team?.name ?? "события"}» на «${captainCard.event.title}». Молчаливая отписка оставит команду без капитана: переназначение капитана — действие организатора.`}
-            </p>
-            <p className={styles.confirmHint}>
-              Передача капитанства — действие организатора. Напишите нам, и
-              заявку на перенос рассмотрят до старта:
-            </p>
-            <p className={styles.confirmContacts}>
-              {captainCard.event.contactEmail && (
-                <a
-                  href={`mailto:${captainCard.event.contactEmail}`}
-                  className={styles.contactLink}
-                >
-                  Написать организатору
-                </a>
-              )}
-              {captainCard.event.contactPhone && (
-                <a
-                  href={`tel:${captainCard.event.contactPhone}`}
-                  className={`${styles.contactLink} ${styles.num}`}
-                >
-                  {captainCard.event.contactPhone}
-                </a>
-              )}
-            </p>
-            <div className={styles.confirmActions}>
-              <button
-                type="button"
-                data-autofocus=""
-                className={`${styles.btn} ${styles.btnSecondary}`}
-                onClick={() => setCaptainCard(null)}
-              >
-                Остаться
-              </button>
-              {captainCard.event.contactEmail && (
-                <a
-                  href={`mailto:${captainCard.event.contactEmail}`}
-                  className={`${styles.btn} ${styles.btnPrimary}`}
-                >
-                  Написать организатору
-                </a>
-              )}
-            </div>
+        {/* Поиск — только при длинном списке (>10 карточек, §5.4) */}
+        {hasAny && !showSkeleton && tabRows.length > 10 && (
+          <div className={styles.search}>
+            <label className={styles.srOnly} htmlFor="my-events-q">
+              Поиск по названию
+            </label>
+            <input
+              id="my-events-q"
+              type="search"
+              className={styles.searchInput}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Поиск по названию, например «баскетбол»"
+              autoComplete="off"
+            />
           </div>
         )}
-      </Dialog>
+
+        {/* Два tabpanel со стабильными id: aria-controls каждого сегмента
+            указывает на существующую панель (§7.2, паттерн афиши).
+            Контент — только в активной; скрытая — hidden. listRef держит
+            активную панель (фокус-менеджмент после отписки). */}
+        {TABS.map((t) => (
+          <section
+            key={t.key}
+            id={`my-events-panel-${t.key}`}
+            role="tabpanel"
+            aria-labelledby={`my-events-tab-${t.key}`}
+            hidden={tab !== t.key}
+            className={styles.panel}
+            ref={tab === t.key ? listRef : undefined}
+          >
+            {tab === t.key && renderPanelContent()}
+          </section>
+        ))}
+
+        {/* Confirm «дорогой» отписки (§7): участники команд / последние места. */}
+        <Dialog
+          isOpen={Boolean(confirmState)}
+          onClose={() => {
+            setConfirmState(null);
+            setConfirmError(null);
+          }}
+          title="Отписаться"
+          size="confirm"
+        >
+          {confirmCard && (
+            <div className={styles.confirmBody}>
+              {confirmMode === "seats" && (
+                <p className={styles.confirmText}>
+                  На «{confirmCard.event.title}» осталось мало мест — после
+                  отписки ваше место{" "}
+                  <b className={styles.strong}>может быть занято</b>, вернуть
+                  запись не получится.
+                </p>
+              )}
+              {confirmMode === "team" && (
+                <p className={styles.confirmText}>
+                  Отписка от «{confirmCard.event.title}» выводит вас и из
+                  состава команды «{confirmCard.team?.name}». Вернуться можно
+                  будет только через новую заявку.
+                </p>
+              )}
+              <p className={styles.confirmHint}>
+                Причина не обязательна, но помогает организаторам:
+              </p>
+              <div
+                role="group"
+                aria-label="Причина отмены"
+                className={styles.reasons}
+              >
+                {CANCEL_REASONS.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    className={`${styles.chip} ${styles.reasonChip} ${confirmState?.reason === r ? styles.chipOn : ""}`}
+                    aria-pressed={confirmState?.reason === r}
+                    onClick={() =>
+                      setConfirmState((s) =>
+                        s ? { ...s, reason: s.reason === r ? null : r } : s,
+                      )
+                    }
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+              {confirmError && (
+                <p className={styles.confirmError} role="alert">
+                  {confirmError}
+                </p>
+              )}
+              <div className={styles.confirmActions}>
+                <button
+                  type="button"
+                  data-autofocus=""
+                  className={`${styles.btn} ${styles.btnSecondary}`}
+                  onClick={() => {
+                    setConfirmState(null);
+                    setConfirmError(null);
+                  }}
+                >
+                  Отмена
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.btnDangerSolid}`}
+                  disabled={busyEventId === confirmCard.eventId}
+                  onClick={onConfirmUnsubscribe}
+                >
+                  {busyEventId === confirmCard.eventId && (
+                    <span className={styles.spinner} aria-hidden="true" />
+                  )}
+                  Отписаться
+                </button>
+              </div>
+            </div>
+          )}
+        </Dialog>
+
+        {/* Капитан не может молча отписаться (§7): диалог + организатор. */}
+        <Dialog
+          isOpen={Boolean(captainCard)}
+          onClose={() => setCaptainCard(null)}
+          title="Команда останется без капитана"
+          size="confirm"
+        >
+          {captainCard && (
+            <div className={styles.confirmBody}>
+              <p className={styles.confirmText}>
+                {`Вы капитан команды «${captainCard.team?.name ?? "события"}» на «${captainCard.event.title}». Молчаливая отписка оставит команду без капитана: переназначение капитана — действие организатора.`}
+              </p>
+              <p className={styles.confirmHint}>
+                Передача капитанства — действие организатора. Напишите нам, и
+                заявку на перенос рассмотрят до старта:
+              </p>
+              <p className={styles.confirmContacts}>
+                {captainCard.event.contactEmail && (
+                  <a
+                    href={`mailto:${captainCard.event.contactEmail}`}
+                    className={styles.contactLink}
+                  >
+                    Написать организатору
+                  </a>
+                )}
+                {captainCard.event.contactPhone && (
+                  <a
+                    href={`tel:${captainCard.event.contactPhone}`}
+                    className={`${styles.contactLink} ${styles.num}`}
+                  >
+                    {captainCard.event.contactPhone}
+                  </a>
+                )}
+              </p>
+              <div className={styles.confirmActions}>
+                <button
+                  type="button"
+                  data-autofocus=""
+                  className={`${styles.btn} ${styles.btnSecondary}`}
+                  onClick={() => setCaptainCard(null)}
+                >
+                  Остаться
+                </button>
+                {captainCard.event.contactEmail && (
+                  <a
+                    href={`mailto:${captainCard.event.contactEmail}`}
+                    className={`${styles.btn} ${styles.btnPrimary}`}
+                  >
+                    Написать организатору
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+        </Dialog>
+      </div>
     </section>
   );
 }

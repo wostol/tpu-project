@@ -1,0 +1,161 @@
+/* OrderStepper — единственный степпер статуса заказа (DESIGN v4).
+ *
+ * Геометрия: точки 16px, коннектор 2px, подписи 13/18 (вес 700 ≤15px,
+ * §3.1), метки времени — те же 13px с шагом чернил ink-10 + tabular-nums:
+ * иерархия шагом чернил, не bold-цветом (§3.1). Телефон (<768): степпер
+ * вертикальный, подписи 15px (floor §3.3), даты 13px.
+ *
+ * Цвета — только канонические семантические токены (§2/§12):
+ *   • пройденные/текущая веха — success-пара (заливка success-fill +
+ *     галочка color-accent-ink: navy на зелёном 5.08 в light,
+ *     #062b12 на #3fcb63 — 7.29 в dark);
+ *   • коннектор ждущих вех — line-strong (hairline-гейт в обеих темах);
+ *   • «Готов к выдаче» — мягкий зелёный pulse (6.10 §5), гасится
+ *     prefers-reduced-motion.
+ * Никаких локальных hex: тёмная тема и high-contrast флипаются сами. */
+
+.stepper {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  flex: 1;
+  min-width: 90px;
+  padding-right: 14px;
+  position: relative;
+}
+
+/* Коннектор: от правого края точки до конца колонки вехи. */
+.step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 18px;
+  right: 0;
+  height: 2px;
+  background: var(--line-strong);
+}
+
+.stepDone:not(:last-child)::after,
+.stepCurrent:not(:last-child)::after {
+  background: var(--success-fill);
+}
+
+.dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface-panel);
+  border: 2px solid var(--line-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+  z-index: 1;
+}
+
+.stepDone .dot,
+.stepCurrent .dot {
+  background: var(--success-fill);
+  border-color: var(--success-fill);
+  color: var(--color-accent-ink);
+}
+
+/* Живой акцент «заказ ждёт вас»: спокойный пульс (§5.0). */
+.stepReady .dot {
+  animation: orderStepPulse 2s ease-in-out infinite;
+}
+
+@keyframes orderStepPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success-fill) 60%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+.label {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: 0.2px;
+  color: var(--ink-10);
+}
+
+.stepDone .label,
+.stepCurrent .label {
+  color: var(--ink-12);
+}
+
+/* Точное время перехода (страница заказа): шаг чернил вместо кегля. */
+.time {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: var(--weight-regular, 400);
+  color: var(--ink-10);
+  overflow-wrap: anywhere;
+}
+
+.timeDate {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Телефон (<768): вертикальный степпер, подписи 15px (floor §3.3) ── */
+@media (max-width: 768px) {
+  .stepper {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .step {
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+    padding: 6px 0;
+    column-gap: 10px;
+  }
+  .step:not(:last-child) {
+    padding-bottom: 12px;
+  }
+  .step:not(:last-child)::after {
+    top: 22px;
+    left: 7px;
+    width: 2px;
+    /* −16px, а не −22px: нить доходит до точки СЛЕДУЮЩЕЙ вехи (её dot
+       начинается в 6px следующей строки) — без 6px «разрыва» нити. */
+    height: calc(100% - 16px);
+  }
+  .dot {
+    flex-shrink: 0;
+  }
+  .label {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .time {
+    font-size: 13px;
+    line-height: 18px;
+    margin-left: auto;
+    padding-left: 12px;
+    text-align: right;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepReady .dot {
+    animation: none;
+  }
+}

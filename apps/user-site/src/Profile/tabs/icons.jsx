@@ -83,6 +83,9 @@ export const X = make(<path d="M6 6l12 12M18 6 6 18" />);
 
 export const ArrowRight = make(<path d="M4 12h15M13 6l6 6-6 6" />);
 
+/* «← К списку заказов» на странице заказа: зеркальный ArrowRight. */
+export const ArrowLeft = make(<path d="M20 12H5M11 6l-6 6 6 6" />);
+
 export const ArrowUpRight = make(<path d="M7 17 17 7M9 7h8v8" />);
 
 export const ChevronRight = make(<path d="m9 6 6 6-6 6" />);

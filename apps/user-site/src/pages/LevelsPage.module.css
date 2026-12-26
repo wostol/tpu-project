@@ -11,6 +11,16 @@
 /* Hallmark · reworded «—» lines to colons and commas · 19 names the dash · list in the handoff */
 /* Hallmark · answered F6 · every comparing figure carries tabular-nums via the .num class */
 /* Hallmark · dismissed 77 · the counter sees the app shell wrapper (main > div.container-page); the page itself holds nine sections */
+/* Hallmark · v3.0.0 · контент-реструктуризация 24.12 (аудит «Правила и уровни»):
+ *   • секция «За что дают баллы» удалена (пересказ матрицы + подписи вкладок
+ *     не совпадали со строками); надбавки — полосой под матрицей; SLA 48 ч — один раз;
+ *   • FAQ 5 → 4, VK-CTA в одном месте; «0 барьеров» → масштабы событий из матрицы;
+ *   • зачёт физ-ры: без ссылок «п. 1–7» на отсутствующий документ, состав — из
+ *     appliesToPhysEd; ложное «до 0,5 балла» снято;
+ *   • primary — канон §6.3 navy (+§2.4-отделение от navy-полосы, как на главной),
+ *     фокус на navy — белила §7.1, hero — --gradient-hero, «физ-ра» — --color-success-ink,
+ *     статусы/скелетоны — токены модуля (dark-safe).
+ */
 
 /* ============================================================
    The page root. Full bleed comes from the container hook in
@@ -54,7 +64,11 @@
   color: var(--color-on-brand-2);
 }
 
-/* One filled primary recipe on the page: the club green with navy ink. */
+/* The single filled primary of the page (§6.3): navy + --color-on-brand.
+   Была зелёной — §1.2/§2.6 запрещают зелёный как primary-CTA; на navy-полосах
+   (hero, итоги) кнопка отделяется §2.4-способом — волосяной контур ~white-45%
+   (UI-гейт ≥3.0, §7.1) + плотная чёрная тень; hover поднимает оба. Тот же
+   рецепт, что и на главной, — межстраничная согласованность. */
 .btnPrimary {
   display: inline-flex;
   align-items: center;
@@ -62,8 +76,13 @@
   gap: var(--space-sm);
   min-height: 48px;
   padding: 0 var(--space-lg);
-  background: var(--color-accent);
-  color: var(--color-accent-ink);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  border: var(--rule-hair) solid
+    color-mix(in oklab, var(--on-navy-ink) 45%, transparent);
+  box-shadow:
+    0 2px 4px -2px rgba(0, 0, 0, 0.45),
+    0 8px 20px -8px rgba(0, 0, 0, 0.5);
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
   text-decoration: none;
@@ -71,10 +90,16 @@
   cursor: pointer;
   transition:
     background-color var(--dur-short) var(--ease-out),
+    border-color var(--dur-short) var(--ease-out),
+    box-shadow var(--dur-short) var(--ease-out),
     transform var(--dur-micro) var(--ease-out);
 }
 .btnPrimary:hover {
-  background: color-mix(in oklab, var(--color-accent) 88%, var(--color-ink));
+  background: var(--color-brand-hover);
+  border-color: color-mix(in oklab, var(--on-navy-ink) 60%, transparent);
+  box-shadow:
+    0 2px 4px -2px rgba(0, 0, 0, 0.5),
+    0 12px 26px -10px rgba(0, 0, 0, 0.55);
 }
 .btnPrimary:active {
   transform: translateY(1px);
@@ -149,12 +174,16 @@
 
 /* ============================================================
    HERO · Settled 7/5: the document on seven columns, the club's
-   own photo on five at 4:5. Navy field, green primary.
+   own photo on five at 4:5. Navy gradient field, navy primary.
    ============================================================ */
 .hero {
-  background: var(--color-brand);
+  /* Та же канва, что на главной: градиент-навь, а не плоский brand —
+     страница читается как часть сайта. */
+  background: var(--gradient-hero);
   color: var(--color-on-brand);
-  --color-focus: var(--color-accent-on-brand);
+  /* Фокус на navy — нейтральные белила (§7.1): зелёный фокус-контур
+     запрещён таблицей §1.2; главная уже перешла на --on-navy-ink. */
+  --color-focus: var(--on-navy-ink);
 }
 .heroInner {
   display: grid;
@@ -401,7 +430,7 @@
 .rule {
   background: var(--color-brand);
   color: var(--color-on-brand);
-  --color-focus: var(--color-accent-on-brand);
+  --color-focus: var(--on-navy-ink);
   padding-block: var(--space-3xl);
 }
 .ruleGrid {
@@ -551,7 +580,9 @@
 }
 .colHeadActive {
   color: var(--color-brand);
-  border-bottom-color: var(--color-accent);
+  /* Зелёный подклан 2.39 < 3.0 UI-гейта (§2.6): индикатор — navy,
+     как и заголовок активной строки. */
+  border-bottom-color: var(--color-brand);
 }
 .rowHead {
   display: flex;
@@ -695,115 +726,136 @@
   color: var(--color-ink-2);
 }
 
+/* Метка «физ-ра» в ячейке матрицы: успех-чернила вместо сырого
+   #28be46 текстом (2.39 fail → --color-success-ink 6.00 light /
+   11.21 dark, §2.6). */
+.physMark {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-success-ink);
+  margin-top: 2px;
+}
+
+/* ---------- states: токены, не инлайн-hex (dark-safe, §2.8.6) ---------- */
+.stateBox {
+  border: 1.5px dashed var(--color-rule-strong);
+  border-radius: 14px;
+  background: var(--color-paper-2);
+  padding: var(--space-lg) var(--space-md);
+  text-align: center;
+  color: var(--color-ink-2);
+  font-size: var(--text-md);
+  line-height: 1.55;
+}
+.stateTitle {
+  display: block;
+  color: var(--color-brand);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  margin-bottom: var(--space-2xs);
+}
+.retryBtn {
+  margin-top: var(--space-md);
+  min-height: 44px;
+  padding: 0 var(--space-lg);
+  border: none;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  font-family: inherit;
+  cursor: pointer;
+}
+.retryBtn:active {
+  transform: translateY(1px);
+}
+.skelStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+.skelLine {
+  display: block;
+  height: 44px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--color-paper-3) 25%,
+    var(--color-paper-2) 50%,
+    var(--color-paper-3) 75%
+  );
+  background-size: 200% 100%;
+  animation: levelsSkel 1.3s linear infinite;
+}
+.skelLineTall {
+  height: 56px;
+}
+
 /* ============================================================
-   EARN · Index tabs: the vertical list of activity kinds on
-   columns 1 to 4, the panel with its icon and actions on 5 to 12.
+   BONUS STRIP · Ролевые надбавки полосой под матрицей: слева
+   заголовок и SLA, справа — волосяной список с условиями.
+   Заменяет удалённую секцию «За что дают баллы».
    ============================================================ */
-.earn {
-  padding-block: var(--section-gap-s);
-  border-top: var(--rule-hair) solid var(--color-rule);
-}
-.earn .head {
-  margin-bottom: var(--space-2xl);
-}
-.earnBody {
+.bonusStrip {
+  margin-top: var(--space-2xl);
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: var(--gap-columns);
   align-items: start;
 }
-.earnTabs {
+.bonusStripLeft {
   grid-column: 1 / 5;
+}
+.bonusStripTitle {
+  color: var(--color-brand);
+}
+.bonusStripNote {
+  margin-top: var(--space-sm);
+  max-width: 40ch;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-ink-2);
+}
+.bonusList {
+  grid-column: 5 / 13;
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
   border-top: var(--rule-hair) solid var(--color-rule);
 }
-.earnTabItem {
+.bonusRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding-block: var(--space-sm);
   border-bottom: var(--rule-hair) solid var(--color-rule);
 }
-.earnTab {
-  width: 100%;
+.bonusRowMain {
   display: flex;
-  align-items: center;
-  min-height: 56px;
-  padding: var(--space-xs) var(--space-sm);
-  background: none;
-  border: none;
-  cursor: pointer;
-  text-align: left;
-  font-family: var(--font-display);
-  font-weight: var(--weight-regular);
-  font-size: var(--text-lg);
-  line-height: 1.25;
-  color: var(--color-ink-2);
-  transition:
-    color var(--dur-short) var(--ease-out),
-    background-color var(--dur-short) var(--ease-out);
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
 }
-.earnTab:hover {
+.bonusRowName {
+  font-weight: var(--weight-bold);
+  font-size: var(--text-md);
   color: var(--color-ink);
 }
-.earnTab:active {
-  transform: translateY(1px);
-}
-.earnTab:disabled,
-.earnTab[aria-disabled="true"] {
-  opacity: 0.55;
-  cursor: not-allowed;
-  transform: none;
-}
-.earnTabActive {
-  color: var(--color-brand);
-  font-weight: var(--weight-bold);
-  background: var(--color-paper-2);
-}
-.earnPanel {
-  grid-column: 5 / 13;
-  min-width: 0;
-  padding-top: var(--space-sm);
-}
-.earnPanelHead {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-}
-.earnIcon {
-  color: var(--color-brand);
-  flex-shrink: 0;
-}
-.earnPanelTitle {
+.bonusRowPoints {
+  font-family: var(--font-display);
+  font-weight: var(--weight-thin);
+  font-size: var(--text-xl);
+  line-height: 1;
   color: var(--color-brand);
 }
-.earnPanelText {
-  margin-top: var(--space-sm);
-  max-width: 60ch;
-  font-size: var(--text-md);
-  line-height: 1.6;
+.bonusRowHint {
+  font-size: var(--text-sm);
+  line-height: 1.45;
   color: var(--color-ink-2);
-}
-.earnActions {
-  margin-top: var(--space-lg);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-md);
-}
-.earnLink {
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  color: var(--color-link);
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
-  text-decoration-color: var(--color-rule-strong);
-  transition:
-    color var(--dur-short) var(--ease-out),
-    text-decoration-color var(--dur-short) var(--ease-out);
-}
-.earnLink:hover {
-  color: var(--color-link-hover);
-  text-decoration-color: var(--color-link-hover);
 }
 
 /* ============================================================
@@ -918,7 +970,8 @@
   color: var(--color-ink-2);
 }
 
-/* PE credit: a tinted well, list rows with the point numbers. */
+/* PE credit: a tinted well. Состав — из матрицы и надбавок, поэтому
+   строки без колонки «п. N»: текст + волосяные разделители. */
 .peCard {
   margin-top: var(--space-2xl);
   background: var(--color-paper-2);
@@ -934,27 +987,28 @@
   line-height: 1.55;
   color: var(--color-ink-2);
 }
-.peList {
+.peSub {
   margin: var(--space-lg) 0 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+.peList {
+  margin: var(--space-sm) 0 0;
   padding: 0;
   list-style: none;
   border-top: var(--rule-hair) solid var(--color-rule);
 }
-.peItem {
-  display: grid;
-  grid-template-columns: var(--space-3xl) minmax(0, 1fr);
-  align-items: baseline;
-  gap: var(--space-md);
-  padding-block: var(--space-sm);
+.peRow {
+  padding-block: var(--space-2xs);
   border-bottom: var(--rule-hair) solid var(--color-rule);
   font-size: var(--text-md);
   line-height: 1.5;
   color: var(--color-ink-2);
 }
-.pePoint {
+.peRow b {
+  color: var(--color-ink);
   font-weight: var(--weight-bold);
-  color: var(--color-brand);
-  font-variant-numeric: tabular-nums;
 }
 .peNote {
   margin-top: var(--space-md);
@@ -964,34 +1018,14 @@
   max-width: 65ch;
 }
 
-/* The ask: one quiet row, the control on the right. */
-.ask {
-  margin-top: var(--space-2xl);
-  padding-top: var(--space-xl);
-  border-top: var(--rule-hair) solid var(--color-rule);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--gap-columns);
-  flex-wrap: wrap;
-}
-.askText h3 {
-  color: var(--color-brand);
-}
-.askLead {
-  margin-top: var(--space-2xs);
-  font-size: var(--text-md);
-  color: var(--color-ink-2);
-}
-
 /* ============================================================
    SUMMARY · The close on the deep navy: what the points become,
    the way into the cabinet, the medals photo on five columns.
    ============================================================ */
 .summary {
-  background: var(--color-brand-deep);
+  background: var(--color-navy-deep);
   color: var(--color-on-brand);
-  --color-focus: var(--color-accent-on-brand);
+  --color-focus: var(--on-navy-ink);
   padding-block: var(--space-3xl);
 }
 .summaryGrid {
@@ -1042,17 +1076,20 @@
     gap: var(--space-sm);
   }
   .numbersGrid,
-  .earnBody,
-  .reglamentGrid {
+  .reglamentGrid,
+  .bonusStrip {
     grid-template-columns: minmax(0, 1fr);
   }
   .head,
   .figures,
-  .earnTabs,
-  .earnPanel,
   .faqList,
-  .reglamentLeft {
+  .reglamentLeft,
+  .bonusStripLeft,
+  .bonusList {
     grid-column: auto;
+  }
+  .bonusStripNote {
+    max-width: none;
   }
   .figures {
     margin-top: var(--space-lg);
@@ -1079,34 +1116,11 @@
   .receipt {
     margin-top: var(--space-lg);
   }
-  /* The tab list becomes a sideways-scrolling row. */
-  .earnTabs {
-    display: flex;
-    gap: var(--space-sm);
-    overflow-x: auto;
-    border-top: none;
-    padding-bottom: var(--space-2xs);
-    scroll-snap-type: x proximity;
-  }
-  .earnTabItem {
-    border-bottom: none;
-    scroll-snap-align: start;
-  }
-  .earnTab {
-    min-height: 44px;
-    white-space: nowrap;
-    border: 1px solid var(--color-rule);
-    padding-inline: var(--space-md);
-    font-size: var(--text-md);
-  }
-  .earnTabActive {
-    background: var(--color-paper-2);
-    border-color: var(--color-rule-strong);
-  }
-  .ask {
-    flex-direction: column;
-    align-items: flex-start;
+  .bonusStrip {
     gap: var(--space-lg);
+  }
+  .bonusList {
+    margin-top: var(--space-sm);
   }
 }
 
@@ -1174,10 +1188,8 @@
     font-size: var(--text-sm);
     padding: 0 var(--space-2xs);
   }
-  .peItem {
-    grid-template-columns: var(--space-2xl) minmax(0, 1fr);
-    gap: var(--space-sm);
-  }
+  /* .physMark читает var(--text-sm), который сам растёт на телефоне
+     (ступень 15/24 в tokens.css) — переопределение не нужно. */
 }
 
 @media (max-width: 40rem) {

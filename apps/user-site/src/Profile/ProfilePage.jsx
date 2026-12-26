@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import "../pages/tokens.css"; // канонический блок токенов DESIGN.md §12
 import useAuth from "../auth/useAuth";
@@ -17,6 +17,11 @@ import { TabList, TabPanel } from "./TabsPanel.jsx";
 import { normalizeLevels } from "../pages/levelsData";
 import { useProfile } from "./useProfile";
 import { ProfileDataProvider } from "./ProfileDataContext";
+// Непрочитанные уведомления — из общего live-стора (SSE + ресинки):
+// бейдж вкладки и зона «Требует внимания» обновляются без перезагрузки.
+import useNotificationsStore, {
+  useNotificationsUnread,
+} from "../notifications/notificationsStore";
 import { error as logError } from "../lib/logger";
 import { Retry } from "./tabs/icons";
 import ProfileHero from "./ProfileHero";
@@ -105,8 +110,10 @@ function ProfilePage() {
   const [teams, setTeams] = useState(null); // null = не загружено
   const [teamsError, setTeamsError] = useState(null);
   // Непрочитанные уведомления — для счётчика вкладки и зоны «Требует
-  // внимания» обзора. Честный счётчик по всей истории (аудит, 4.2).
-  const [notificationsUnread, setNotificationsUnread] = useState(0);
+  // внимания» обзора. Честный счётчик по всей истории (аудит, 4.2) —
+  // теперь из общего стора: обновляется SSE-пушем и мутациями вкладки,
+  // отдельный запрос при монтировании не нужен.
+  const notificationsUnread = useNotificationsUnread();
 
   const { user, loading, logout } = useAuth();
   const {
@@ -184,20 +191,14 @@ function ProfilePage() {
     fetchTeams();
   }, []);
 
-  const fetchNotificationsUnread = async () => {
-    try {
-      const data = await apiRequest("/notifications/unread-count");
-      setNotificationsUnread(Number(data?.totalUnread) || 0);
-    } catch (err) {
-      // Счётчик не критичен: вкладка сама считает totalUnread из своего
-      // ответа; тихо логируем.
-      logError("Ошибка загрузки счётчика уведомлений:", err?.message);
-    }
-  };
-
-  useEffect(() => {
-    fetchNotificationsUnread();
-  }, []);
+  // Счётчик непрочитанных больше не запрашивается отдельным GET — он
+  // приходит из общего стора уведомлений (первичная загрузка + SSE-пуш).
+  // Контекст профиля сохраняет ключ refreshNotificationsUnread для
+  // будущих потребителей: ресинк — это просто store.refresh().
+  const refreshNotificationsUnread = useCallback(
+    () => useNotificationsStore.getState().refresh(),
+    [],
+  );
 
   useEffect(() => {
     let alive = true;
@@ -374,7 +375,7 @@ function ProfilePage() {
       refreshTeams: fetchTeams,
       achievements: achievementsData,
       notificationsUnread,
-      refreshNotificationsUnread: fetchNotificationsUnread,
+      refreshNotificationsUnread,
       logout: handleLogout,
       refreshProfile,
     }),
@@ -398,6 +399,7 @@ function ProfilePage() {
       teamsError,
       achievementsData,
       notificationsUnread,
+      refreshNotificationsUnread,
       refreshProfile,
     ],
   );

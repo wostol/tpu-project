@@ -1,17 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { apiRequest } from "../auth/apiClient";
 import { imageUrl } from "../config";
 import { OrderDetailSkeleton } from "../components/ui/Skeleton";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
+// PageHead — открытая заголовочная полоса (контракт DESIGN v4): страница
+// заказа получает тот же каркас «где я», что и остальные страницы.
+import PageHead from "../components/layout/PageHead";
 import cap from "../image/cap.png";
 import styles from "./OrderDetailPage.module.css";
-import { Check } from "../Profile/tabs/icons";
+import { ArrowLeft, Retry } from "../Profile/tabs/icons";
+// Степпер статуса — один компонент с вкладкой «Заказы» (OrderStepper):
+// раньше страница держала собственную копию CSS с расползшейся геометрией
+// и хардкод-цветами, плюс дубль-блок «История заказа» повторял те же вехи.
+import OrderStepper from "../Profile/tabs/OrderStepper";
 import {
   statusLabel,
   statusTone,
-  ORDER_MILESTONES,
-  milestoneIndex,
   isCancelledStatus,
   canCancelOrder,
 } from "../lib/orderStatus";
@@ -28,6 +33,8 @@ const pluralizePoints = (n) => {
 const orderNumber = (order) =>
   order.number || (order.id != null ? `№${order.id}` : "—");
 
+/* Точная отметка перехода: таймлайн отдаёт ISO, показываем «24.12.2026, 14:35»
+ * (как раньше в «Истории заказа» — теперь дата живёт прямо в степпере). */
 const formatTimelineDate = (iso) => {
   if (!iso) return "";
   const d = new Date(iso);
@@ -40,13 +47,17 @@ const formatTimelineDate = (iso) => {
 };
 
 /**
-OrderDetailPage — страница одного заказа (новая БД, 5 статусов).
-Багфикс cleanupOrder is not a function: loadOrder / loadTimeline
-больше НЕ async — они возвращают синхронную cleanup-функцию, а
-запрос выполняют через .then().catch().finally(). Иначе async
-оборачивает return в Promise, и useEffect пытается вызвать Promise
-при размонтировании.
-*/
+ * OrderDetailPage — страница одного заказа (новая БД, 5 статусов).
+ *
+ * Ревизия против дубля статуса: раньше «полоса состояния» показывалась
+ * ДВАЖДЫ — степпер вех сверху и «История заказа» снизу, разница была
+ * только в точных датах переходов. Теперь один степпер (OrderStepper,
+ * общий с вкладкой «Заказы») несёт даты вех из GET /orders/:id/timeline:
+ * дублирующая секция удалена, у каждой вехи — своя отметка времени.
+ *
+ * Отдельно: страница переведена с хардкод-цветов (#003466, #ffffff…),
+ * на которых не работала тёмная тема, на семантические токены tokens.css.
+ */
 const OrderDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -108,8 +119,6 @@ const OrderDetailPage = () => {
   }, [id]);
 
   useEffect(() => {
-    /* Теперь cleanupOrder и cleanupTimeline — настоящие функции,
-       а не Promise. useEffect корректно вызывает их при cleanup. */
     const cleanupOrder = loadOrder();
     const cleanupTimeline = loadTimeline();
     return () => {
@@ -117,6 +126,20 @@ const OrderDetailPage = () => {
       cleanupTimeline?.();
     };
   }, [loadOrder, loadTimeline]);
+
+  /* Карта «веха → точное время» из таймлайна: последняя отметка статуса
+   * выигрывает (статус мог повторяться), первая запись каждой вехи —
+   * факт перехода. Отдаём степперу: даты вех живут в степпере. */
+  const stepTimes = useMemo(() => {
+    if (!Array.isArray(timeline) || timeline.length === 0) return null;
+    const map = {};
+    for (const row of timeline) {
+      if (row.toStatus && !map[row.toStatus]) {
+        map[row.toStatus] = formatTimelineDate(row.createdAt);
+      }
+    }
+    return Object.keys(map).length > 0 ? map : null;
+  }, [timeline]);
 
   const closeCancelDialog = () => {
     if (cancelling) return;
@@ -168,7 +191,7 @@ const OrderDetailPage = () => {
           onClick={() => navigate("/profile?tab=orders")}
           className={styles.back}
         >
-          ← К списку заказов
+          <ArrowLeft size={16} />К списку заказов
         </button>
         <div className={styles.errorBlock} role="alert">
           <p className={styles.errorText}>{error}</p>
@@ -186,7 +209,6 @@ const OrderDetailPage = () => {
 
   const cancelled = isCancelledStatus(order.status);
   const cancellable = canCancelOrder(order.status);
-  const currentStepIdx = milestoneIndex(order.status);
   const tone = statusTone(order.status);
   const showPickupCode = order.status === "ready" && order.pickupCode;
   const statusBadgeClass = `${styles.status} ${
@@ -206,79 +228,76 @@ const OrderDetailPage = () => {
         onClick={() => navigate("/profile?tab=orders")}
         className={styles.back}
       >
-        ← К списку заказов
+        <ArrowLeft size={16} />К списку заказов
       </button>
-      <header className={styles.header}>
-        <div>
-          <h1 className={styles.title}>Заказ {orderNumber(order)}</h1>
-          <p className={styles.meta}>
-            {order.date} {order.time ? `• ${order.time}` : ""}
+
+      {/* Полоса «где я» (PageHead, DESIGN v4): без счётчиков и кнопок;
+          объект страницы — статус-бейдж справа. Табы/тулбаров тут нет. */}
+      <PageHead
+        eyebrow="Личный кабинет · Заказы"
+        title={`Заказ ${orderNumber(order)}`}
+        meta={
+          <p className={styles.metaLine}>
+            Оформлен {order.date}
+            {order.time ? ` · ${order.time}` : ""}
           </p>
-        </div>
-        <span className={statusBadgeClass}>{statusLabel(order)}</span>
-      </header>
+        }
+        aside={<span className={statusBadgeClass}>{statusLabel(order)}</span>}
+        id="order-detail-title"
+      />
 
       {cancelled ? (
-        <section
-          className={styles.cancelReasonBlock}
-          aria-label="Заказ отменён"
-        >
-          <span className={styles.cancelReasonTitle}>Заказ отменён</span>
+        <section className={styles.cancelBlock} aria-label="Заказ отменён">
+          <span className={styles.cancelTitle}>Заказ отменён</span>
+          {stepTimes?.cancelled && (
+            <p className={styles.cancelMeta}>Отменён {stepTimes.cancelled}</p>
+          )}
           {order.totalPoints > 0 && (
-            <p className={styles.cancelReasonText}>
+            <p className={styles.cancelText}>
               {order.totalPoints} {pluralizePoints(order.totalPoints)} вернулись
               на баланс.
             </p>
           )}
           {order.cancelReason && (
-            <p className={styles.cancelReasonText}>
-              Причина: {order.cancelReason}
-            </p>
+            <p className={styles.cancelText}>Причина: {order.cancelReason}</p>
           )}
         </section>
       ) : (
-        <section className={styles.stepperBlock} aria-label="Статус заказа">
-          <ol className={styles.stepper}>
-            {ORDER_MILESTONES.map((step, idx) => {
-              const isDone = idx < currentStepIdx;
-              const isCurrent = idx === currentStepIdx;
-              const isCurrentReady = isCurrent && order.status === "ready";
-              const cls = `${styles.step} ${
-                isDone
-                  ? styles.stepDone
-                  : isCurrent
-                    ? isCurrentReady
-                      ? `${styles.stepCurrent} ${styles.stepCurrentReady}`
-                      : styles.stepCurrent
-                    : styles.stepPending
-              }`;
-              return (
-                <li key={step.key} className={cls}>
-                  <span className={styles.stepDot} aria-hidden="true">
-                    {isDone || isCurrent ? <Check size={10} /> : null}
-                  </span>
-                  <span className={styles.stepLabel}>{step.label}</span>
-                </li>
-              );
-            })}
-          </ol>
+        <section className={styles.statusBlock} aria-label="Статус заказа">
+          <OrderStepper order={order} stepTimes={stepTimes} />
+          {/* Даты вех — единственный потребитель таймлайна; сбой сети
+              не прячет статус, показываем честную строку с ретраем. */}
+          {timelineError && (
+            <p className={styles.timesError}>
+              Не удалось загрузить отметки времени
+              <button
+                type="button"
+                className={styles.timesRetry}
+                onClick={() => loadTimeline()}
+              >
+                <Retry size={14} />
+                Повторить
+              </button>
+            </p>
+          )}
         </section>
       )}
 
       {showPickupCode && (
-        <section className={styles.pickupCodeBlock} aria-label="Код получения">
-          <span className={styles.pickupCodeKicker}>Код получения</span>
-          <div className={styles.pickupCodeRow}>
-            <span className={styles.pickupCodeValue}>{order.pickupCode}</span>
+        <section className={styles.codeBlock} aria-label="Код получения">
+          <span className={styles.codeKicker}>Код получения</span>
+          <div className={styles.codeRow}>
+            <span className={styles.codeValue}>{order.pickupCode}</span>
             <button
               type="button"
-              className={styles.pickupCodeCopy}
+              className={styles.codeCopy}
               onClick={copyPickupCode}
+              aria-label="Скопировать код получения"
             >
               {codeCopied ? "Скопировано" : "Скопировать"}
             </button>
           </div>
-          <p className={styles.pickupCodeHint} aria-live="polite">
+          <p className={styles.codeHint} aria-live="polite">
             Назовите этот код на выдаче — администратор сверит его и завершит
             заказ.
           </p>
@@ -295,7 +314,7 @@ const OrderDetailPage = () => {
         </section>
       )}
 
-      <section className={styles.items}>
+      <section className={styles.items} aria-label="Позиции заказа">
         {order.items.map((it) => (
           <article key={it.id} className={styles.item}>
             <div className={styles.itemImage}>
@@ -325,65 +344,10 @@ const OrderDetailPage = () => {
         </span>
       </footer>
 
-      <section
-        className={styles.timelineBlock}
-        aria-label="История статусов заказа"
-      >
-        <h2 className={styles.timelineTitle}>История заказа</h2>
-        {timelineLoading && (
-          <p className={styles.timelineHint}>Загружаем историю…</p>
-        )}
-        {timelineError && (
-          <div className={styles.timelineError} role="alert">
-            <p className={styles.timelineHint}>{timelineError}</p>
-            <button
-              type="button"
-              className={styles.errorRetry}
-              onClick={() => loadTimeline()}
-            >
-              Повторить
-            </button>
-          </div>
-        )}
-        {timeline && timeline.length > 0 && (
-          <ol className={styles.timeline}>
-            {timeline.map((row) => (
-              <li key={row.id} className={styles.timelineRow}>
-                <span
-                  className={`${styles.timelineDot} ${
-                    row.toStatus === order.status
-                      ? styles.timelineDotCurrent
-                      : ""
-                  }`}
-                  aria-hidden="true"
-                />
-                <span className={styles.timelineDate}>
-                  {formatTimelineDate(row.createdAt)}
-                </span>
-                <span className={styles.timelineStatus}>
-                  {statusLabel(row.toStatus)}
-                </span>
-                {row.reason && (
-                  <span className={styles.timelineReason}>
-                    Причина: {row.reason}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
-        {timeline && timeline.length === 0 && !timelineError && (
-          <p className={styles.timelineHint}>
-            Заказ только оформлен — история переходов появится после
-            подтверждения.
-          </p>
-        )}
-      </section>
-
       {cancellable && (
         <button
           type="button"
-          className={styles.cancelBtn}
+          className={styles.cancelOrderBtn}
           onClick={() => setCancelOpen(true)}
         >
           Отменить заказ

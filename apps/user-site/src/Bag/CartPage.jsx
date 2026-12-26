@@ -27,6 +27,12 @@ import { useProfile } from "../Profile/useProfile";
 import SafeImage from "../components/ui/SafeImage";
 import ProductGlyph from "../Shop/ProductGlyph";
 import { apiRequest } from "../auth/apiClient";
+// Баг «бейдж приходит только после перезагрузки»: после успешного
+// заказа бэкенд создаёт уведомление «Статус заказа изменён: Оформлен»,
+// но до перехода на live-SSE фронт узнавал об этом только опросом/релодом.
+// Мутация СВОИМИ руками → сразу тянем свежий список и бейдж (паттерн
+// «крупных сайтов»: оптимистичный апдейт/рефетч сразу после ответа).
+import useNotificationsStore from "../notifications/notificationsStore";
 import { imageUrl } from "../config";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import PickupMap from "../components/ui/PickupMap";
@@ -726,6 +732,10 @@ function CartPage() {
       });
       await refreshProfile();
       await refreshUser();
+      // Живой бейдж уведомлений сразу после заказа — не ждём ни опроса,
+      // ни перезагрузки (страховка на случай недоступного SSE: обычно
+      // строка уже прилетела пушем раньше этого вызова).
+      useNotificationsStore.getState().refresh();
       navigate(`/profile/orders/${order.id}`);
     } catch (error) {
       logError("Ошибка при оформлении заказа:", error);

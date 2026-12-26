@@ -161,6 +161,7 @@ export function showToast({
   message = null,
   actionLabel = null,
   onAction = null,
+  link = null,
   duration = DEFAULT_DURATION,
 } = {}) {
   if (viewportCount === 0) {
@@ -176,7 +177,10 @@ export function showToast({
     title,
     description: message,
     action: actionLabel ? { label: actionLabel, onClick: onAction } : null,
-    link: null,
+    // link: { to, label } — кликабельный переход (rendered as <Link>).
+    // Используется live-уведомлениями (notificationsStore): тост о новой
+    // записи ведёт в сущность (диплинк routeForNotification).
+    link,
     duration,
   });
 }

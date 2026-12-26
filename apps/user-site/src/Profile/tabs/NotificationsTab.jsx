@@ -1,9 +1,22 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import styles from "./NotificationsTab.module.css";
 import { apiRequest } from "../../auth/apiClient";
-import { useProfileData } from "../ProfileDataContext";
 import { error as logError } from "../../lib/logger";
+// Live-обновления: общий стор уведомлений (SSE + ресинки) — см.
+// notificationsStore.js. unread — честный счётчик из стора; revision
+// растёт на каждое живое поступление — по нему вкладка перезагружает
+// первую страницу, чтобы новые записи появлялись без перезагрузки.
+import useNotificationsStore, {
+  useNotificationsUnread as useLiveUnread,
+  useNotificationsRevision,
+} from "../../notifications/notificationsStore";
 // Общий сегмент-переключатель приложения (v4.1): одна геометрия
 // и одно движение для фильтров всех страниц.
 import SegmentedControl from "../../components/ui/SegmentedControl";
@@ -28,7 +41,9 @@ import useTabEntrance from "./useTabEntrance";
  *
  * Колокольчик в шапке остаётся быстрым доступом к семи последним записям и
  * ведёт сюда футером «Смотреть все». Бейдж на вкладке — честный счётчик
- * непрочитанных по всей истории (GET /notifications/unread-count).
+ * непрочитанных по всей истории — теперь из общего стора: пометки здесь
+ * синхронизируют колокол мгновенно, новые записи приходят по SSE-пушу
+ * (пересборка первой страницы по revision), даже если их создал админ.
  *
  * URL-состояние: ?tab=notifications&nfilter=unread — фильтр переживает
  * reload, работает «назад» и шаринг.
@@ -65,14 +80,17 @@ const fmtDate = (iso) => {
 const NotificationsTab = () => {
   const entranceRef = useTabEntrance();
   const navigate = useNavigate();
-  const { refreshNotificationsUnread } = useProfileData();
+  // Счётчик непрочитанных живёт в общем сторе уведомлений — колокол,
+  // бейдж профиля и эта вкладка синхронны без перезагрузок.
+  const store = useNotificationsStore.getState;
 
   const [searchParams, setSearchParams] = useSearchParams();
   const filter = searchParams.get("nfilter") === "unread" ? "unread" : "all";
 
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(null); // null — ещё не известно
-  const [unreadCount, setUnreadCount] = useState(0);
+  const liveUnread = useLiveUnread(); // честный бейдж из общего стора
+  const revision = useNotificationsRevision();
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [initialLoad, setInitialLoad] = useState(true);
@@ -98,12 +116,10 @@ const NotificationsTab = () => {
         );
         const list = Array.isArray(data) ? data : (data?.items ?? []);
         const t = Array.isArray(data) ? null : Number(data?.total);
-        const u = Array.isArray(data) ? null : Number(data?.totalUnread);
         setItems((prev) =>
           append && currentPage > 1 ? [...prev, ...list] : list,
         );
         setTotal(Number.isFinite(t) ? t : null);
-        if (Number.isFinite(u)) setUnreadCount(u);
       } catch (err) {
         logError("Не удалось загрузить уведомления:", err?.message);
         setError(err?.message || "Не удалось загрузить уведомления");
@@ -123,6 +139,23 @@ const NotificationsTab = () => {
     load(1);
   }, [load]);
 
+  /* Live-поступления (SSE): revision вырос → что-то появилось, пока
+   * вкладка открыта. Пересобираем ПЕРВУЮ страницу — новые записи
+   * встают сверху, счётчики берутся из стора. Не рвём пейджинг, пока
+   * пользователь на первой странице (append-режим); если он углубился
+   * в историю — тихий ресинк первой страницы всё равно честнее стагнации.
+   * initialLoad-guard: не гоняем перезагрузку поверх скелетона.
+   */
+  const firstRevisionRef = useRef(revision);
+  useEffect(() => {
+    if (revision === firstRevisionRef.current) return;
+    firstRevisionRef.current = revision;
+    if (initialLoad) return;
+    load(1);
+    setPage(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revision]);
+
   const hasMore =
     total !== null ? items.length < total : items.length === PAGE_SIZE;
 
@@ -133,18 +166,18 @@ const NotificationsTab = () => {
     load(next, { append: true });
   };
 
-  /* --- Оптимистичные операции (как в колокольчике) --- */
+  /* --- Оптимистичные операции — локальный список + общий стор ---
+   * Мутация идёт в общий стор уведомлений (он же кормит колокол и
+   * бейдж профиля): прочитал/удалил здесь — бейдж в шапке уехал
+   * мгновенно, без перезагрузки. Локальный items (своя пагинация
+   * по 20) обновляем тут же — как раньше. */
 
-  const markOneRead = (id) => {
-    const target = items.find((n) => n.id === id);
-    if (!target || target.isRead) return;
+  const markOneRead = (n) => {
+    if (!n || n.isRead) return;
     setItems((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
+      prev.map((x) => (x.id === n.id ? { ...x, isRead: true } : x)),
     );
-    setUnreadCount((prev) => Math.max(0, prev - 1));
-    apiRequest(`/notifications/${id}/read`, { method: "PUT" })
-      .then(refreshNotificationsUnread)
-      .catch((e) => logError("Не отметить уведомление:", e?.message));
+    store().markOneRead(n);
   };
 
   const markAllRead = () => {
@@ -153,32 +186,17 @@ const NotificationsTab = () => {
         ? prev.filter((n) => n.isRead)
         : prev.map((n) => ({ ...n, isRead: true })),
     );
-    setUnreadCount(0);
-    apiRequest("/notifications/read-all", { method: "PUT" })
-      .then(refreshNotificationsUnread)
-      .catch((e) => {
-        logError("Не отметить уведомления:", e?.message);
-        load(1);
-      });
+    store().markAllRead();
   };
 
-  const removeOne = (id) => {
-    const target = items.find((n) => n.id === id);
-    setItems((prev) => prev.filter((n) => n.id !== id));
+  const removeOne = (n) => {
+    setItems((prev) => prev.filter((x) => x.id !== n.id));
     setTotal((prev) => (prev !== null ? Math.max(0, prev - 1) : prev));
-    if (target && !target.isRead) {
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-    }
-    apiRequest(`/notifications/${id}`, { method: "DELETE" })
-      .then(refreshNotificationsUnread)
-      .catch((e) => {
-        logError("Не удалить уведомление:", e?.message);
-        load(1);
-      });
+    store().removeOne(n);
   };
 
   const openItem = (n) => {
-    if (!n.isRead) markOneRead(n.id);
+    if (!n.isRead) markOneRead(n);
     navigate(routeForNotification(n));
   };
 
@@ -260,10 +278,10 @@ const NotificationsTab = () => {
               key: "unread",
               label: "Непрочитанные",
               count:
-                unreadCount > 0
-                  ? unreadCount > 99
+                liveUnread > 0
+                  ? liveUnread > 99
                     ? "99+"
-                    : unreadCount
+                    : liveUnread
                   : undefined,
               tone: "success",
             },
@@ -273,12 +291,12 @@ const NotificationsTab = () => {
         />
 
         <div className={styles.toolbarRight}>
-          {unreadCount > 0 && (
+          {liveUnread > 0 && (
             <span className={styles.unreadLine} role="status">
-              {unreadCount} {unreadWord(unreadCount)}
+              {liveUnread} {unreadWord(liveUnread)}
             </span>
           )}
-          {unreadCount > 0 && (
+          {liveUnread > 0 && (
             <button
               type="button"
               className={styles.readAllBtn}

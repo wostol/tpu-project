@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { PrismaService } from "./prisma.service";
 import { PrismaUnitOfWork } from "./prisma-unit-of-work";
+import { NotificationsStreamHub } from "../../sse/notifications-stream.hub";
 import { PrismaUsersRepository } from "./repositories/users.repository";
 import { PrismaEventsRepository } from "./repositories/events.repository";
 import { PrismaOrdersRepository } from "./repositories/orders.repository";
@@ -36,6 +37,12 @@ import { UNIT_OF_WORK } from "../../../application/ports/unit-of-work.port";
   providers: [
     PrismaService,
     PrismaUnitOfWork,
+    // SSE-хаб live-уведомлений: провайдится здесь, потому что его главный
+    // издатель — PrismaNotificationsRepository (см. класс хаба), а ещё он
+    // нужен NotificationsService для эндпоинта /notifications/stream.
+    // Экспорт наружу — чтобы NotificationsModule (и любой другой) мог его
+    // внедрить без отдельного модуля.
+    NotificationsStreamHub,
     { provide: USERS_REPOSITORY, useClass: PrismaUsersRepository },
     { provide: EVENTS_REPOSITORY, useClass: PrismaEventsRepository },
     { provide: ORDERS_REPOSITORY, useClass: PrismaOrdersRepository },
@@ -62,6 +69,7 @@ import { UNIT_OF_WORK } from "../../../application/ports/unit-of-work.port";
   ],
   exports: [
     PrismaService,
+    NotificationsStreamHub,
     USERS_REPOSITORY,
     EVENTS_REPOSITORY,
     ORDERS_REPOSITORY,

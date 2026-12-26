@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "./prisma.service";
+import { NotificationsStreamHub } from "../../sse/notifications-stream.hub";
 import type {
   UnitOfWorkPort,
   RepositoryRegistry,
@@ -24,7 +25,18 @@ import { PrismaAuditLogRepository } from "./repositories/audit-log.repository";
  */
 @Injectable()
 export class PrismaUnitOfWork implements UnitOfWorkPort {
-  constructor(private readonly prisma: PrismaService) {}
+  // SSE-хаб передаётся в tx-бинд репозиторий уведомлений: контракт порта
+  // create() возвращает строку и пушит её в live-поток. Сегодня НИ один
+  // use case не создаёт уведомления внутри транзакции (события публикуются
+  // ПОСЛЕ uow.run — см. create-order.use-case / level-up.handler), поэтому
+  // эмит всегда случается по закоммиченной строке. Если когда-нибудь
+  // появится repos.notifications.create внутри work() — эмит уйдёт до
+  // коммита, и при откате транзакции клиент увидит «фантом». Правильное
+  // решение на тот день: отложенный эмит по завершению транзакции.
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationsStreamHub: NotificationsStreamHub,
+  ) {}
 
   async run<T>(work: (repos: RepositoryRegistry) => Promise<T>): Promise<T> {
     return this.prisma.$transaction(async (tx) => {
@@ -35,7 +47,10 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
         shopItems: new PrismaShopItemsRepository(tx),
         levels: new PrismaLevelsRepository(tx),
         pointsHistory: new PrismaPointsHistoryRepository(tx),
-        notifications: new PrismaNotificationsRepository(tx),
+        notifications: new PrismaNotificationsRepository(
+          tx,
+          this.notificationsStreamHub,
+        ),
         scoringRules: new PrismaScoringRulesRepository(tx),
         auditLog: new PrismaAuditLogRepository(tx),
       };

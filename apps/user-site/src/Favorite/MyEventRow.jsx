@@ -160,6 +160,17 @@ const RESULT_ICONS = {
   participation: IcCheck,
 };
 
+/* Тон статус-бейджа → имя класса CSS-модуля. Прямая шаблонная строка
+   `badge_${tone}` не находила класс (в модуле — badgeNeutral, не
+   badge_neutral): бейджи карточек теряли тон в обеих темах. */
+const BADGE_TONE_CLASS = {
+  neutral: "badgeNeutral",
+  brand: "badgeBrand",
+  success: "badgeSuccess",
+  danger: "badgeDanger",
+  warning: "badgeWarning",
+};
+
 /* ── Форматтеры строки ─────────────────────────────────────────────── */
 
 const MONTHS_SHORT = [
@@ -245,6 +256,9 @@ const MyEventRow = ({
   const { event, registration, team } = card;
   const role = registration?.registrationType ?? "participant";
   const isBusy = busyEventId === event.id;
+  const badgeToneClass =
+    styles[BADGE_TONE_CLASS[STATE_BADGES[d.state]?.tone ?? "neutral"]] ??
+    styles.badgeNeutral;
 
   // Мета: Sport · Тип · Масштаб · Сложность. Пропусков не оставляем.
   const metaParts = [
@@ -470,9 +484,7 @@ const MyEventRow = ({
         </div>
 
         <div className={styles.cardSide}>
-          <span
-            className={`${styles.badge} ${styles[`badge_${STATE_BADGES[d.state]?.tone ?? "neutral"}`]}`}
-          >
+          <span className={`${styles.badge} ${badgeToneClass}`}>
             <span className={styles.badgeDot} aria-hidden="true" />
             {STATE_BADGES[d.state]?.label ?? d.state}
           </span>

@@ -94,6 +94,16 @@ a {
   padding: 0;
   max-width: none;
 }
+/* «Мои мероприятия» — страница-«канва» по тому же паттерну (перевод на
+   дизайн-систему v4.1): .page-myevents красит ground на всю ширину окна
+   (banding §2.1: PageHead — открытая полоса на ground, карточки ниже —
+   panel), .pageContent держит 1280px и гаттеры шапки. До перевода
+   страница красила собственный градиент внутри контейнера — на широких
+   экранах виднелась «рамка» из фона body. */
+.container-page:has(.page-myevents) {
+  padding: 0;
+  max-width: none;
+}
 /* Скроллбар */
 ::-webkit-scrollbar {
   width: 5px;

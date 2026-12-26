@@ -1,603 +1,550 @@
+/* OrderDetailPage.module.css — страница заказа после ревизии дубля статуса.
+ *
+ * Контракт DESIGN v4:
+ *  • ноль локальных hex — только семантические токены tokens.css (§12):
+ *    тёмная тема (§2.8) и data-contrast="high" (§7.4) флипаются сами;
+ *    раньше страница была зашита светлыми цветами и в dark оставалась
+ *    белой (баг «светлые блуждающие поверхности», §2.8.6);
+ *  • типографика §3: пары 13/18 · 14/20 · 15/21 · 16/24 · 20/28,
+ *    вес 700 ≤15px, 400 для абзацев; цифры — tabular-nums;
+ *  • статусы — пары fill/ink/tint из §2.3 (light) и §2.8.3 (dark):
+ *    точка выдачи — info, код получения — success, отмена — danger;
+ *    акцентная полоса слева убрана: «одна заливка на поверхность» (§1.1),
+ *    слой различает tint-фон + hairline-кант в цвете статуса;
+ *  • кнопки §6.3: secondary — outline navy, destructive — D2 (§2.7),
+ *    фокус — 2px --focus-ring offset 2px, press scale(.97);
+ *  • поля форм §6.4: 16px (touch-зум iOS), label видимый, ошибка под полем.
+ */
+
 .detail {
   max-width: 760px;
   margin: 0 auto;
-  padding: 24px 16px 64px;
-  color: #10253a;
+  font-family: var(--font-body);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+  padding-bottom: var(--space-2xl, 64px);
 }
+
+/* ── Возврат к списку: ghost-ссылка над полосой (контракт PageHead —
+      никаких кнопок внутри полосы). Тач-цель ≥44px (§10). ─────────────── */
 .back {
-  background: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs, 4px);
+  min-height: 44px;
+  padding: var(--space-2xs, 4px) var(--space-sm, 12px) var(--space-2xs, 4px) 0;
   border: none;
+  background: transparent;
+  color: var(--brand-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-sm, 15px);
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: -0.01em;
   cursor: pointer;
-  color: #003466;
-  font-weight: 600;
-  font-size: 14px;
-  padding: 0 0 24px;
 }
+
 .back:hover {
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  border-bottom: 1px solid #e2e8e9;
-  padding-bottom: 20px;
-  margin-bottom: 8px;
+.back:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
+  border-radius: var(--r-tight, 4px);
 }
-.title {
-  margin: 0;
-  font-size: 28px;
-  color: #003466;
+
+/* Строка-поддержка в полосе PageHead: «Оформлен 21.12.2026 · 18:00». */
+.metaLine {
+  margin: var(--space-2xs, 4px) 0 0;
+  font-size: var(--text-sm, 15px);
+  line-height: 20px;
+  color: var(--color-ink-2);
 }
-.meta {
-  margin: 6px 0 0;
-  color: #6c757d;
-  font-size: 14px;
-}
+
+/* ── Статус-бейдж (объект страницы в aside PageHead) ────────────────────
+   Тона 1:1 с вкладкой «Заказы»: steel → info, accent → success,
+   muted → нейтральная well, danger → danger. Обе темы — пары §2.3/§2.8.3. */
 .status {
-  flex-shrink: 0;
-  background: #e7f1eb;
-  color: #003466;
-  padding: 6px 14px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px 12px;
+  border-radius: var(--r-pill, 999px);
+  font-size: var(--text-xs, 14px);
+  font-weight: var(--weight-bold, 700);
+  white-space: nowrap;
+  align-self: flex-start;
 }
 
-.items {
+.statusWaiting {
+  background: var(--info-tint);
+  color: var(--info-ink);
+}
+
+.statusReady {
+  background: var(--success-tint);
+  color: var(--success-ink);
+}
+
+.statusDone {
+  background: var(--surface-well);
+  color: var(--ink-11);
+}
+
+.statusCancelled {
+  background: var(--danger-tint);
+  color: var(--danger-ink);
+}
+
+/* ── Единственный блок статуса: степпер с датами вех ────────────────────
+   (OrderStepper — общий компонент с вкладкой «Заказы»). */
+.statusBlock {
+  margin: var(--space-lg, 24px) 0 var(--space-2xs, 4px);
+}
+
+.timesError {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm, 12px);
+  margin: var(--space-sm, 12px) 0 0;
+  font-size: var(--text-xs, 14px);
+  color: var(--ink-10);
+}
+
+.timesRetry {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs, 4px);
+  min-height: 40px;
+  padding: var(--space-2xs, 4px) var(--space-sm, 12px);
+  border: none;
+  background: transparent;
+  color: var(--brand-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-xs, 14px);
+  font-weight: var(--weight-bold, 700);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.timesRetry:hover {
+  color: var(--brand-ink-hover);
+}
+
+.timesRetry:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
+  border-radius: var(--r-tight, 4px);
+}
+
+/* ── Отмена: плашка исхода вместо степпера (D8) ───────────────────────── */
+.cancelBlock {
   display: flex;
   flex-direction: column;
-}
-.item {
-  display: grid;
-  grid-template-columns: 88px 1fr auto;
-  gap: 16px;
-  align-items: center;
-  padding: 16px 0;
-  border-bottom: 1px solid #e2e8e9;
-}
-.itemImage {
-  width: 88px;
-  height: 88px;
-  overflow: hidden;
-  border: 1px solid #d6e0e3;
-  background: #eaf0ef;
-}
-.itemImage img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.itemInfo {
-  min-width: 0;
-}
-.itemName {
-  margin: 0;
-  font-size: 17px;
-  color: #003466;
-}
-.itemLine {
-  margin: 6px 0 0;
-  color: #6c757d;
-  font-size: 13px;
-}
-.itemTotal {
-  font-weight: 700;
-  color: #003466;
-  font-size: 16px;
-  text-align: right;
+  gap: var(--space-2xs, 4px);
+  padding: var(--space-md, 16px) var(--space-lg, 24px);
+  margin: var(--space-lg, 24px) 0 var(--space-2xs, 4px);
+  background: var(--danger-tint);
+  border: var(--rule-hair, 0.5px) solid
+    color-mix(in srgb, var(--danger-fill) 45%, transparent);
+  border-radius: var(--r-panel, 16px);
 }
 
-.total {
+.cancelTitle {
+  font-size: var(--text-sm, 15px);
+  font-weight: var(--weight-bold, 700);
+  color: var(--danger-ink);
+}
+
+.cancelMeta {
+  margin: 0;
+  font-size: var(--text-xs, 14px);
+  color: var(--ink-10);
+}
+
+.cancelText {
+  margin: 0;
+  font-size: var(--text-sm, 15px);
+  line-height: 21px;
+  color: var(--ink-11);
+}
+
+/* ── Код получения: главный блок готового заказа ───────────────────────
+   success-пара §2.3: tint-фон + кант 45% fill + ink-подписи; крупные
+   цифры ink-13 (§3.2), tracking 6px, tabular-nums. */
+.codeBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs, 8px);
+  padding: var(--space-md, 16px) var(--space-lg, 24px);
+  margin: var(--space-lg, 24px) 0 var(--space-2xs, 4px);
+  background: var(--success-tint);
+  border: var(--rule-hair, 0.5px) solid
+    color-mix(in srgb, var(--success-fill) 45%, transparent);
+  border-radius: var(--r-panel, 16px);
+}
+
+.codeKicker {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: var(--tracking-label, 0.08em);
+  text-transform: uppercase;
+  color: var(--success-ink);
+}
+
+.codeRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 2px solid #003466;
-  font-size: 16px;
-}
-.totalValue {
-  font-size: 20px;
-  font-weight: 700;
-  color: #003466;
+  gap: var(--space-md, 16px);
+  flex-wrap: wrap;
 }
 
-.error {
-  padding: 40px;
-  text-align: center;
-  color: #b00020;
+.codeValue {
+  font-size: 32px;
+  line-height: 36px;
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: 6px;
+  color: var(--ink-13);
+  font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 560px) {
-  .item {
-    grid-template-columns: 64px 1fr;
-    grid-template-areas:
-      "img name"
-      "img total";
-  }
-  .itemImage {
-    grid-area: img;
-    width: 64px;
-    height: 64px;
-  }
-  .itemInfo {
-    grid-area: name;
-  }
-  .itemTotal {
-    grid-area: total;
-    text-align: right;
+.codeCopy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: var(--space-2xs, 8px) var(--space-md, 16px);
+  border: 1px solid var(--brand-fill);
+  border-radius: var(--radius-control, 6px);
+  background: transparent;
+  color: var(--brand-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-xs, 14px);
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover, 150ms) var(--ease-out-quart),
+    color var(--dur-hover, 150ms) var(--ease-out-quart),
+    transform var(--dur-press, 150ms) var(--ease-out-quart);
+}
+
+.codeCopy:active {
+  transform: scale(0.97);
+}
+
+.codeCopy:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
+@media (hover: hover) {
+  .codeCopy:hover {
+    background: var(--brand-tint);
   }
 }
 
-/* ─── Э5/Р1: точка выдачи + размер позиции ─────────────────────────── */
+.codeHint {
+  margin: 0;
+  font-size: var(--text-sm, 15px);
+  line-height: 21px;
+  color: var(--ink-11);
+}
+
+/* ── Точка выдачи: info-пара (как во вкладке «Заказы») ─────────────────── */
 .pickupBlock {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 16px 20px;
-  margin-bottom: 20px;
-  background: var(--color-bg-light, #f8f9fa);
-  border-radius: var(--border-radius-md, 16px);
-  border: 1px solid var(--color-gray-bg, #e2e3e5);
+  gap: var(--space-2xs, 4px);
+  padding: var(--space-md, 16px) var(--space-lg, 24px);
+  margin: var(--space-sm, 12px) 0 var(--space-2xs, 4px);
+  background: var(--info-tint);
+  border: var(--rule-hair, 0.5px) solid
+    color-mix(in srgb, var(--info-fill) 35%, transparent);
+  border-radius: var(--r-panel, 16px);
 }
 
 .pickupTitle {
-  font-size: var(--font-size-xs, 12px);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: var(--tracking-label, 0.08em);
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  color: var(--info-ink);
 }
 
 .pickupAddress {
   margin: 0;
-  font-size: var(--font-size-md, 15px);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
+  font-size: var(--text-sm, 15px);
+  line-height: 21px;
+  font-weight: var(--weight-bold, 700);
+  color: var(--ink-12);
 }
 
 .pickupHint {
   margin: 0;
-  font-size: var(--font-size-sm, 13px);
-  color: var(--color-text-muted);
+  font-size: var(--text-xs, 14px);
+  line-height: 20px;
+  color: var(--ink-11);
+}
+
+/* ── Позиции: квитанционная строка, hairline-разделители ──────────────── */
+.items {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-lg, 24px);
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 72px 1fr auto;
+  gap: var(--space-md, 16px);
+  align-items: center;
+  padding: var(--space-md, 16px) 0;
+  border-bottom: var(--rule-hair, 0.5px) solid var(--color-rule);
+}
+
+.item:last-child {
+  border-bottom: none;
+}
+
+.itemImage {
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border: var(--rule-hair, 0.5px) solid var(--color-rule);
+  border-radius: var(--r-control, 8px);
+  background: var(--surface-well);
+}
+
+.itemImage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.itemInfo {
+  min-width: 0;
+}
+
+.itemName {
+  margin: 0;
+  font-size: var(--text-md, 16px);
+  line-height: 21px;
+  font-weight: var(--weight-bold, 700);
+  color: var(--ink-12);
 }
 
 .itemSize {
-  margin: 0 0 4px;
-  font-size: var(--font-size-sm, 13px);
-  color: var(--color-text-secondary);
-  font-weight: var(--font-weight-medium);
+  margin: var(--space-3xs, 2px) 0 0;
+  font-size: var(--text-xs, 14px);
+  color: var(--ink-11);
 }
 
-/* ═══ Таймлайн статусов (спека 4, Э5 §3.6) + отмена + ошибки ═══ */
+.itemLine {
+  margin: var(--space-3xs, 2px) 0 0;
+  font-size: var(--text-xs, 14px);
+  color: var(--ink-10);
+}
 
-.timelineBlock {
+.itemTotal {
+  font-weight: var(--weight-bold, 700);
+  color: var(--ink-12);
+  font-size: var(--text-sm, 15px);
+  text-align: right;
+}
+
+/* ── Итог: квитанционная черта ─────────────────────────────────────────── */
+.total {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  /* Отступ от строки «Итого»: блок истории — отдельная секция, а не
-   * продолжение квитанции (ревью вёрстки: слипались). */
-  margin-top: 36px;
-}
-
-.timelineTitle {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 800;
-  color: var(--color-text-primary, #003466);
-}
-
-.timelineHint {
-  margin: 0;
-  font-size: 13px;
-  color: var(--color-text-muted, #6c757d);
-}
-
-.timelineError {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.timeline {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.timelineRow {
-  display: grid;
-  /* 14px — точка; дата — по контенту; статус — от 1fr, прижат влево
-   * (ревью: «auto auto» растягивало третью колонку вправо, между
-   * датой и статусом появлялась дыра в ~300px). */
-  grid-template-columns: 14px max-content 1fr;
   align-items: baseline;
-  gap: 4px 10px;
-  padding: 9px 0 9px 4px;
-  position: relative;
+  justify-content: space-between;
+  gap: var(--space-sm, 12px);
+  margin-top: var(--space-lg, 24px);
+  padding-top: var(--space-md, 16px);
+  border-top: 2px solid var(--color-brand);
+  font-size: var(--text-sm, 15px);
+  color: var(--ink-11);
 }
 
-.timelineRow:not(:last-child)::before {
-  content: "";
-  position: absolute;
-  left: 8.5px;
-  top: 22px;
-  bottom: -8px;
-  width: 2px;
-  background: rgba(11, 31, 51, 0.12);
-  border-radius: 2px;
-}
-
-.timelineDot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--color-primary, #003466);
-  box-shadow: 0 0 0 3px rgba(0, 52, 102, 0.12);
-  align-self: center;
-}
-
-/* Запись, приводящая к текущему статусу, — акцентная точка: синхрон
- * со степпером, где активная веха зелёная (ревью: рассинхрон). */
-.timelineDotCurrent {
-  background: #28be46;
-  box-shadow: 0 0 0 3px rgba(40, 190, 70, 0.18);
-}
-
-.timelineDate {
-  font-size: 12px;
-  color: var(--color-text-muted, #6c757d);
+.totalValue {
+  font-size: var(--text-lg, 20px);
+  line-height: 28px;
+  font-weight: var(--weight-bold, 700);
+  color: var(--ink-13);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-.timelineStatus {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--color-text-primary, #003466);
-}
-
-.timelineReason {
-  grid-column: 2 / -1;
-  font-size: 12.5px;
-  color: var(--color-text-muted, #6c757d);
-}
-
-.cancelBtn {
-  align-self: flex-start;
-  padding: 11px 18px;
+/* ── D2 (§2.7): контурная destructive-кнопка вне диалога ──────────────── */
+.cancelOrderBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
-  border: 1.5px solid rgba(214, 69, 69, 0.45);
-  border-radius: 99px;
+  padding: var(--space-2xs, 8px) var(--space-lg, 24px);
+  margin-top: var(--space-lg, 24px);
+  border: var(--rule-hair, 0.5px) solid var(--danger-fill);
+  border-radius: var(--radius-control, 6px);
   background: transparent;
-  color: #d64545;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  color: var(--danger-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-xs, 14px);
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: -0.01em;
   cursor: pointer;
   transition:
-    background-color 200ms ease,
-    color 200ms ease;
+    background-color var(--dur-hover, 150ms) var(--ease-out-quart),
+    color var(--dur-hover, 150ms) var(--ease-out-quart),
+    transform var(--dur-press, 150ms) var(--ease-out-quart);
 }
 
-.cancelBtn:hover {
-  background: #d64545;
-  color: #ffffff;
+.cancelOrderBtn:active {
+  transform: scale(0.97);
 }
 
-.cancelBtn:focus-visible {
-  outline: 2px solid #28be46;
-  outline-offset: 2px;
+.cancelOrderBtn:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
+@media (hover: hover) {
+  .cancelOrderBtn:hover {
+    background: var(--danger-tint);
+  }
+}
+
+/* ── Диалог отмены (внутри ConfirmDialog): поля §6.4 ─────────────────── */
+.cancelDialogText {
+  margin: 0 0 var(--space-sm, 12px);
 }
 
 .cancelReasonLabel {
   display: block;
-  margin: 4px 0 6px;
-  font-size: 12px;
-  font-weight: 700;
-  color: rgba(0, 29, 58, 0.74);
+  margin: var(--space-2xs, 4px) 0 var(--space-2xs, 6px);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: var(--weight-bold, 700);
+  color: var(--ink-11);
 }
 
 .cancelReasonInput {
   width: 100%;
   box-sizing: border-box;
   padding: 10px 12px;
-  min-height: 42px;
-  border: 1px solid rgba(11, 31, 51, 0.22);
-  border-radius: 8px;
-  font: inherit;
-  font-size: 13.5px;
-  color: #001d3a;
-  background: #ffffff;
+  min-height: 44px;
+  border: var(--rule-hair, 0.5px) solid var(--color-rule);
+  border-radius: var(--radius-control, 6px);
+  font-family: var(--font-body);
+  /* 16px — touch-поля без iOS-зума (§6.4) */
+  font-size: var(--text-md, 16px);
+  line-height: 24px;
+  color: var(--ink-12);
+  background: var(--surface-raised);
+}
+
+.cancelReasonInput::placeholder {
+  color: var(--ink-9);
+}
+
+.cancelReasonInput:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
 }
 
 .cancelErrorText {
-  margin: 8px 0 0;
-  font-size: 12.5px;
-  color: #d64545;
+  margin: var(--space-xs, 8px) 0 0;
+  font-size: var(--text-xs, 14px);
+  line-height: 20px;
+  color: var(--danger-ink);
 }
 
+/* ── Ошибка загрузки: danger-панель §2.7 + secondary «Повторить» ─────── */
 .errorBlock {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 18px;
+  gap: var(--space-sm, 12px) var(--space-lg, 18px);
   flex-wrap: wrap;
-  padding: 18px 20px;
-  border-radius: 12px;
-  background: #ffffff;
-  border: 1px solid rgba(214, 69, 69, 0.35);
+  padding: var(--space-md, 18px) var(--space-lg, 20px);
+  border-radius: var(--r-card, 12px);
+  background: var(--danger-tint);
+  border: var(--rule-hair, 0.5px) solid
+    color-mix(in srgb, var(--danger-fill) 35%, transparent);
 }
 
 .errorText {
   margin: 0;
-  font-size: 13.5px;
-  color: #d64545;
+  font-size: var(--text-sm, 15px);
+  line-height: 21px;
+  color: var(--danger-ink);
 }
 
 .errorRetry {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 10px 16px;
-  min-height: 42px;
-  border: 1.5px solid #003465;
-  border-radius: 99px;
-  background: transparent;
-  color: #003465;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.errorRetry:hover {
-  background: #003465;
-  color: #ffffff;
-}
-
-.ordersLink {
-  margin: 0;
-  font-size: 13px;
-}
-
-.ordersLink a {
-  color: var(--color-primary, #003466);
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-/* ═══ Новая БД (5 статусов): тона бейджа, степпер, код получения ═══ */
-
-/* Тона статус-бейджа в шапке — единая палитра ЛК (steel/accent/muted/danger). */
-.statusWaiting {
-  background: rgba(18, 102, 179, 0.08);
-  color: #1266b3;
-}
-.statusReady {
-  background: rgba(40, 190, 70, 0.12);
-  color: #1d7a2f;
-}
-.statusDone {
-  background: rgba(11, 31, 51, 0.06);
-  color: #6c757d;
-}
-.statusCancelled {
-  background: rgba(214, 69, 69, 0.1);
-  color: #d64545;
-}
-
-/* Степпер 1:1 с ЖЦ: Оформлен → Готовится → Готов к выдаче → Получен. */
-.stepperBlock {
-  margin: 20px 0 8px;
-}
-.stepper {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0;
-}
-.step {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  flex: 1;
-  min-width: 110px;
-  padding-right: 14px;
-  position: relative;
-}
-.step:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  top: 8px;
-  left: 18px;
-  right: 0;
-  height: 2px;
-  background: rgba(11, 31, 51, 0.14);
-}
-.stepDone:not(:last-child)::after,
-.stepCurrent:not(:last-child)::after {
-  background: #28be46;
-}
-.stepDot {
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  background: #ffffff;
-  border: 2px solid rgba(11, 31, 51, 0.18);
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  color: transparent;
-  z-index: 1;
-}
-.stepDone .stepDot,
-.stepCurrent .stepDot {
-  background: #28be46;
-  border-color: #28be46;
-  color: #003466;
-}
-.stepCurrentReady .stepDot {
-  animation: detailReadyPulse 2s ease-in-out infinite;
-}
-@keyframes detailReadyPulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(40, 190, 70, 0.6);
-  }
-  50% {
-    box-shadow: 0 0 0 8px rgba(40, 190, 70, 0);
-  }
-}
-.stepLabel {
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
-  color: #6c757d;
-  line-height: 13px;
-}
-.stepDone .stepLabel,
-.stepCurrent .stepLabel {
-  color: #10253a;
-}
-.stepPending .stepLabel {
-  color: rgba(11, 31, 51, 0.45);
-}
-
-@media (max-width: 560px) {
-  .stepper {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-  }
-  .step {
-    flex-direction: row;
-    align-items: center;
-    min-width: 0;
-    padding: 6px 0;
-  }
-  .step:not(:last-child) {
-    padding-bottom: 12px;
-  }
-  .step:not(:last-child)::after {
-    top: 24px;
-    left: 8px;
-    width: 2px;
-    height: calc(100% - 24px);
-  }
-  .stepDot {
-    flex-shrink: 0;
-  }
-  .stepLabel {
-    margin-left: 10px;
-  }
-}
-
-/* Код получения «из рук в руки» (вопрос 2 аудита): главный блок
- * страницы готового заказа — крупные цифры + копирование одним тапом. */
-.pickupCodeBlock {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 18px 20px;
-  margin: 16px 0 4px;
-  background: rgba(40, 190, 70, 0.07);
-  border: 1px solid rgba(40, 190, 70, 0.35);
-  border-left: 4px solid #28be46;
-  border-radius: 14px;
-}
-.pickupCodeKicker {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: #1d7a2f;
-}
-.pickupCodeRow {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-.pickupCodeValue {
-  font-size: 34px;
-  font-weight: 800;
-  letter-spacing: 8px;
-  color: #003466;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
-.pickupCodeCopy {
-  padding: 9px 16px;
+  gap: var(--space-2xs, 4px);
   min-height: 40px;
-  border: 1.5px solid #003465;
-  border-radius: 99px;
+  padding: var(--space-2xs, 8px) var(--space-md, 16px);
+  border: 1px solid var(--brand-fill);
+  border-radius: var(--radius-control, 6px);
   background: transparent;
-  color: #003465;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  color: var(--brand-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-xs, 14px);
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: -0.01em;
   cursor: pointer;
   transition:
-    background-color 200ms ease,
-    color 200ms ease;
-}
-.pickupCodeCopy:hover {
-  background: #003465;
-  color: #ffffff;
-}
-.pickupCodeCopy:focus-visible {
-  outline: 2px solid #28be46;
-  outline-offset: 2px;
-}
-.pickupCodeHint {
-  margin: 0;
-  font-size: 13px;
-  color: #6c757d;
-  line-height: 18px;
+    background-color var(--dur-hover, 150ms) var(--ease-out-quart),
+    color var(--dur-hover, 150ms) var(--ease-out-quart),
+    transform var(--dur-press, 150ms) var(--ease-out-quart);
 }
 
-/* Причина отмены (D8): плашка исхода вместо степпера. */
-.cancelReasonBlock {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 16px 20px;
-  margin: 16px 0 4px;
-  background: rgba(214, 69, 69, 0.05);
-  border: 1px solid rgba(214, 69, 69, 0.3);
-  border-left: 4px solid #d64545;
-  border-radius: 14px;
-}
-.cancelReasonTitle {
-  font-size: 14px;
-  font-weight: 800;
-  color: #d64545;
-}
-.cancelReasonText {
-  margin: 0;
-  font-size: 13px;
-  color: #6c757d;
-  line-height: 18px;
+.errorRetry:active {
+  transform: scale(0.97);
 }
 
-/* Текст диалога отмены (внутри ConfirmDialog). */
-.cancelDialogText {
-  margin: 0 0 10px;
+.errorRetry:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .stepCurrentReady .stepDot {
-    animation: none;
+@media (hover: hover) {
+  .errorRetry:hover {
+    background: var(--brand-tint);
+  }
+}
+
+/* ── Телефон: позиция — компактная строка, итог ниже ─────────────────── */
+@media (max-width: 768px) {
+  .item {
+    grid-template-columns: 56px 1fr;
+    grid-template-areas:
+      "img name"
+      "img total";
+    align-items: center;
+  }
+  .itemImage {
+    grid-area: img;
+    width: 56px;
+    height: 56px;
+  }
+  .itemInfo {
+    grid-area: name;
+  }
+  .itemTotal {
+    grid-area: total;
+    align-self: start;
+    font-size: var(--text-md, 16px);
+  }
+  .codeValue {
+    font-size: 26px;
+    letter-spacing: 5px;
   }
 }

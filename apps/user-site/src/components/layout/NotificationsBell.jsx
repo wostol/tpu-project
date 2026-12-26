@@ -1,19 +1,35 @@
-/* NotificationsBell.jsx — переписан. Колокол уведомлений в шапке (Р3/F-132 + аудит §3).
-   Поведение сохранено: последние 7 уведомлений, оптимистичные пометки,
-   прочтение при наведении 700 мс, опрос 60с пока панель закрыта,
-   обновление при focus/visibility, диплинки, «Прочитать все», «Пока тихо»,
-   Esc/клик мимо/смена маршрута закрывают, фокус на первую строку.
-   Исправлено позиционирование: useAnchoredPanel вместо разового
-   left: rect.left в рендере (панель «уходила вправо» и не следовала за шапкой). */
+/* NotificationsBell.jsx — колокол уведомлений в шапке (Р3/F-132 + аудит §3).
+ *
+ * После перехода на notificationsStore компонент — чистая ПРЕЗЕНТАЦИЯ
+ * панели: список, бейдж, оптимистичные пометки, hover-прочтение 700 мс,
+ * диплинки, «Прочитать все», «Пока тихо», Esc/клик мимо/смена маршрута
+ * закрывают, фокус на первую строку. ВСЯ логика поступления данных —
+ * первичная загрузка, live-SSE, fallback-опрос 60с, ресинк на фокус —
+ * живёт в глобальном сторе (см. src/notifications/notificationsStore.js):
+ * один источник правды для колокола, вкладки «Уведомления» и бейджа
+ * профиля. Баг «бейдж только после перезагрузки» умер вместе с
+ * локальным опросом: после мутаций (checkout/регистрация) страницы
+ * дёргают store.refresh(), а записи от ДРУГИХ (админ отметил присутствие,
+ * заказ готов) приходят серверным пушем по SSE.
+ *
+ * Позиционирование панели: useAnchoredPanel (панель «уходила вправо»
+ * на разовом left: rect.left — исправлено в предыдущей итерации). */
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
-import { apiRequest } from "../../auth/apiClient";
-import { error as logError } from "../../lib/logger";
 import useAnchoredPanel from "./useAnchoredPanel";
+import useNotificationsStore, {
+  useNotificationsItems,
+  useNotificationsUnread,
+  useNotificationsError,
+  useNotificationsLoading,
+} from "../../notifications/notificationsStore";
+// Диплинк-резолвер переехал в чистый модуль (нужен стору для тостов),
+// здесь реэкспорт — NotificationsTab продолжaет импортировать его
+// из колокольчика.
+export { routeForNotification } from "../../notifications/notificationLinks";
+import { routeForNotification } from "../../notifications/notificationLinks";
 
-const PANEL_ITEMS = 7;
-const POLL_MS = 60_000;
 const MOBILE_QUERY = "(max-width: 768px)";
 const HOVER_READ_MS = 700;
 
@@ -46,50 +62,6 @@ const unreadLabel = (n) => {
   const mod100 = n % 100;
   const one = mod10 === 1 && mod100 !== 11;
   return `${n} непрочитанн${one ? "ое" : "ых"}`;
-};
-
-/* ─── Диплинки: резолвер маршрута по форме уведомления ────────────────────
-   event/team → /event/{id} (заявки в команду рассматриваются на странице
-   мероприятия); order → /profile/orders/{id}; achievement →
-   /profile?tab=achievements; points/level/profile → /profile;
-   прочее → /profile (страницы /notifications нет — осознанный фолбэк). */
-const linkIdOf = (n) =>
-  n.linkId ?? n.entityId ?? n.data?.eventId ?? n.data?.orderId ?? null;
-const linkTypeOf = (n) => n.linkType ?? n.entityType ?? null;
-
-export const routeForNotification = (n) => {
-  if (!n) return "/profile";
-  if (
-    typeof n.link === "string" &&
-    n.link.startsWith("/") &&
-    !n.link.startsWith("//")
-  ) {
-    return n.link;
-  }
-  const id = linkIdOf(n);
-  switch (linkTypeOf(n)) {
-    case "event":
-    case "team":
-      return id != null ? `/event/${id}` : "/events";
-    case "order":
-      return id != null ? `/profile/orders/${id}` : "/profile?tab=orders";
-    case "achievement":
-      return "/profile?tab=achievements";
-    case "profile":
-    case "points":
-    case "shop":
-      return "/profile";
-    default:
-      break;
-  }
-  const text = `${n.type ?? ""} ${n.title ?? ""}`.toLowerCase();
-  if (/заявк|команд/.test(text)) return id != null ? `/event/${id}` : "/events";
-  if (/меропри|событ|регистрац/.test(text)) {
-    return id != null ? `/event/${id}` : "/events";
-  }
-  if (/заказ/.test(text)) return "/profile?tab=orders";
-  if (/достиж/.test(text)) return "/profile?tab=achievements";
-  return "/profile";
 };
 
 /* ─── Иконки типов: заказ / событие / уровень / достижение / команда ────
@@ -188,10 +160,12 @@ export const KIND_TINT = {
 
 const NotificationsBell = ({ showLabel = false }) => {
   const [open, setOpen] = useState(false);
-  const [items, setItems] = useState([]);
-  const [unread, setUnread] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  // Данные — из общего стора; refresh и оптимистичные пометки — его экшены.
+  const items = useNotificationsItems();
+  const unread = useNotificationsUnread();
+  const error = useNotificationsError();
+  const loading = useNotificationsLoading();
+  const store = useNotificationsStore.getState;
   const btnRef = useRef(null);
   const panelRef = useRef(null);
   const hoverTimersRef = useRef(new Map());
@@ -206,63 +180,6 @@ const NotificationsBell = ({ showLabel = false }) => {
     anchorRef: btnRef,
     panelRef,
   });
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      // Постраничный контракт (аудит профиля, P0): totalUnread — честный
-      // бейдж по ВСЕЙ истории, а не по 7 видимым строкам. Фолбэк на голый
-      // массив — старый бэкенд без page-параметра.
-      const data = await apiRequest(
-        `/notifications?page=1&limit=${PANEL_ITEMS}`,
-        { method: "GET" },
-      );
-      if (Array.isArray(data)) {
-        setItems(data);
-        setUnread(data.filter((n) => !n.isRead).length);
-      } else {
-        const list = Array.isArray(data?.items) ? data.items : [];
-        setItems(list);
-        setUnread(
-          Number(data?.totalUnread) || list.filter((n) => !n.isRead).length,
-        );
-      }
-    } catch (e) {
-      logError("Не удалось загрузить уведомления:", e?.message);
-      setError("Не удалось загрузить уведомления");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // Первый заход — тихо тянем счётчик (панель ещё закрыта).
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  // Опрос каждые 60с, ПОКА ПАНЕЛЬ ЗАКРЫТА + обновление при возврате
-  // фокуса на окно (вкладка снова видна).
-  useEffect(() => {
-    if (typeof document === "undefined") return undefined;
-    const tick = () => {
-      if (document.visibilityState === "visible" && !open) load();
-    };
-    const onFocus = () => {
-      if (!open) load();
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "visible" && !open) load();
-    };
-    const timer = setInterval(tick, POLL_MS);
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [load, open]);
 
   // Смена маршрута закрывает панель.
   useEffect(() => {
@@ -295,7 +212,7 @@ const NotificationsBell = ({ showLabel = false }) => {
     if (hoverTimersRef.current.has(n.id)) return;
     const t = setTimeout(() => {
       hoverTimersRef.current.delete(n.id);
-      markOneReadRef.current?.(n.id);
+      markOneReadRef.current?.(n);
     }, HOVER_READ_MS);
     hoverTimersRef.current.set(n.id, t);
   }, []);
@@ -330,7 +247,7 @@ const NotificationsBell = ({ showLabel = false }) => {
   // Фокус на первую строку; повторные загрузки не выдёргивают фокус,
   // если пользователь уже работает внутри списка.
   useEffect(() => {
-    if (!open || loading || error) return undefined;
+    if (!open || error) return undefined;
     const t = setTimeout(() => {
       const panel = panelRef.current;
       if (!panel || panel.contains(document.activeElement)) return;
@@ -339,7 +256,7 @@ const NotificationsBell = ({ showLabel = false }) => {
         ?.focus({ preventScroll: true });
     }, 0);
     return () => clearTimeout(t);
-  }, [open, loading, error, items.length]);
+  }, [open, error, items.length]);
 
   // Фокус ушёл из панели и не на колокол — панель закрывается.
   const onPanelFocusOut = (e) => {
@@ -351,37 +268,20 @@ const NotificationsBell = ({ showLabel = false }) => {
   };
 
   const toggle = () => {
-    if (!open) load(); // свежие данные на каждое открытие
+    if (!open) store().refresh(); // свежие данные на каждое открытие
     setOpen(!open);
   };
 
-  /* Оптимистично: локальное состояние меняется СРАЗУ, запрос летит следом;
-     при сбое — тихий лог и ресинк списком. */
-  const markAllRead = () => {
-    setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
-    setUnread(0);
-    apiRequest("/notifications/read-all", { method: "PUT" }).catch((e) => {
-      logError("Не отметить уведомления:", e?.message);
-      load();
-    });
-  };
+  /* Оптимистичные операции — в общем сторе: прочитал здесь — бейдж
+     профиля и вкладка «Уведомления» синхронизированы сразу. */
+  const markAllRead = () => store().markAllRead();
 
-  const markOneRead = (id) => {
-    const target = items.find((n) => n.id === id);
-    if (!target || target.isRead) return;
-    setItems((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
-    );
-    setUnread((prev) => Math.max(0, prev - 1));
-    apiRequest(`/notifications/${id}/read`, { method: "PUT" }).catch((e) => {
-      logError("Не отметить уведомление:", e?.message);
-    });
-  };
+  const markOneRead = (n) => store().markOneRead(n);
 
   markOneReadRef.current = markOneRead;
 
   const openItem = (n) => {
-    if (!n.isRead) markOneRead(n.id);
+    if (!n.isRead) markOneRead(n);
     setOpen(false);
     navigate(routeForNotification(n));
   };
@@ -442,7 +342,7 @@ const NotificationsBell = ({ showLabel = false }) => {
               <span className="notifications-panel__title">Уведомления</span>
             </div>
             <div className="notifications-panel__list">
-              {loading ? (
+              {loading && items.length === 0 ? (
                 <p className="notifications-panel__hint">Загрузка…</p>
               ) : error ? (
                 <p className="notifications-panel__hint">{error}</p>
@@ -519,8 +419,8 @@ const NotificationsBell = ({ showLabel = false }) => {
               >
                 Смотреть все
                 <svg
-                  width="14"
-                  height="14"
+                  width={14}
+                  height={14}
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"

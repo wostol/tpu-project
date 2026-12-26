@@ -12,16 +12,18 @@ import { pluralizePoints } from "./pointsUtils";
 import {
   statusLabel,
   statusTone,
-  ORDER_MILESTONES,
-  milestoneIndex,
   isTerminalStatus,
   isCancelledStatus,
   canCancelOrder,
 } from "../../lib/orderStatus";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
-// Иконки — только функциональные (стрелки, Check степпера, Retry):
-// декоративные глифы у меток убраны вместе с SVG-избытком (ревью табов).
-import { ChevronDown, Check, ArrowRight, Retry } from "./icons";
+// Иконки — только функциональные (стрелки, Retry): декоративные глифы
+// у меток убраны вместе с SVG-избытком (ревью табов).
+import { ChevronDown, ArrowRight, Retry } from "./icons";
+// Степпер статуса — один компонент со страницей заказа (OrderStepper):
+// раньше тут жила собственная копия разметки и CSS, геометрия расползалась
+// с детальной страницей (16 против 17px, разные хардкод-цвета).
+import OrderStepper from "./OrderStepper";
 import useTabEntrance from "./useTabEntrance";
 
 /*
@@ -253,7 +255,6 @@ const OrdersTab = () => {
   const renderReceipt = (order) => {
     const cover = imageUrl(order.coverImage) || cap;
     const extra = Math.max(Number(order.itemsCount) - 1, 0);
-    const currentStepIdx = milestoneIndex(order.status);
     const cancelled = isCancelledStatus(order.status);
     const cancellable = canCancelOrder(order.status);
     const pickupAddress = order.pickupAddress || FALLBACK_PICKUP_ADDRESS;
@@ -339,35 +340,8 @@ const OrdersTab = () => {
             </div>
           ) : (
             <>
-              <ol
-                className={styles.statusStepper}
-                aria-label={`Статус заказа: ${statusLabel(order)}`}
-              >
-                {ORDER_MILESTONES.map((step, idx) => {
-                  const isDone = idx < currentStepIdx;
-                  const isCurrent = idx === currentStepIdx;
-                  const isCurrentReady = isCurrent && order.status === "ready";
-                  const cls = `${styles.statusStep} ${
-                    isDone
-                      ? styles.statusStepDone
-                      : isCurrent
-                        ? isCurrentReady
-                          ? `${styles.statusStepCurrent} ${styles.statusStepCurrentReady}`
-                          : styles.statusStepCurrent
-                        : styles.statusStepPending
-                  }`;
-                  return (
-                    <li key={step.key} className={cls}>
-                      <span className={styles.statusStepDot} aria-hidden="true">
-                        {isDone || isCurrent ? <Check size={10} /> : null}
-                      </span>
-                      <span className={styles.statusStepLabel}>
-                        {step.label}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
+              {/* Степпер ЖЦ 1:1 с детальной страницей — общий OrderStepper. */}
+              <OrderStepper order={order} className={styles.statusStepper} />
 
               {showPickupCode && (
                 <div className={styles.pickupCode}>

@@ -1,6 +1,10 @@
 import { create } from "zustand";
 import { error as logError } from "../lib/logger";
 import { apiRequest } from "../auth/apiClient";
+// Регистрация на мероприятие создаёт уведомление «Регистрация
+// подтверждена» на бэкенде — тянем бейдж сразу после успешного POST,
+// не дожидаясь опроса/перезагрузки (общий стор уведомлений).
+import useNotificationsStore from "../notifications/notificationsStore";
 
 const normalizeEvent = (raw) => {
   if (!raw) return null;
@@ -198,6 +202,9 @@ const useEventStore = create((set, get) => ({
     });
     // Тихий рефреш: isRegistered/userRegistration приходят без скелетона.
     await get().fetchEventById(eventId, true);
+    // Уведомление «Регистрация подтверждена» уже создано на бэкенде —
+    // обновляем бейдж/список сразу (мутация своими руками → рефетч).
+    useNotificationsStore.getState().refresh();
     return result;
   },
 
